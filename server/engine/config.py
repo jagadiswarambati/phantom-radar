@@ -52,3 +52,18 @@ class EngineConfig:
     filter_log_odds_min: float = -12.0
     filter_log_odds_max: float = 12.0
     filter_eps: float = 1e-12
+
+    # Evidence features & typology (Prompt 7)
+    feature_recent_window_days: int = 7
+    feature_baseline_window_days: int = 28
+    feature_frozen_min_days: int = 5
+    feature_min_sibling_skus: int = 1
+    feature_min_baseline_rate: float = 0.05
+    typology_min_recorded_ratio: float = 0.5
+    typology_delisted_peer_max_ratio: float = 0.05
+    typology_delisted_min_silent_days: int = 5
+    typology_demand_drop_chain_max: float = 0.60
+    typology_demand_drop_peer_max: float = 0.45
+    typology_high_phantom_posterior: float = 0.85
+    typology_sibling_uplift_min: float = 0.25
+    reason_max_chars: int = 160

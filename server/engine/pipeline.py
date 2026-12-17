@@ -1,27 +1,35 @@
-"""Pure, causal store detection pipeline combining demand estimation and HMM suspicion filtering."""
+"""Pure causal detection pipeline combining demand, HMM filter, features, typology, reasons."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import date
+from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
 
 from engine.config import EngineConfig
 from engine.demand import ChainSignals, StoreDemandEstimate, estimate_store_demand
+from engine.features import (
+    StoreFeatureContext,
+    build_store_feature_context,
+    extract_candidate_features,
+)
 from engine.filter import (
     FilterDayState,
     FilterReplayResult,
     init_filter_state,
     step_filter_day,
 )
+from engine.reasons import build_reason
+from engine.typology import classify_candidate
 
 
 @dataclass(frozen=True)
 class EngineCandidate:
-    """Single ranked phantom-stockout alert emitted by the pure detection pipeline."""
+    """Single ranked alert emitted by the pure detection pipeline."""
 
     store_id: str
     sku_id: str
@@ -35,6 +43,8 @@ class EngineCandidate:
     expected_daily: float
     expected_lost_units: float
     last_on_hand: float
+    evidence: dict[str, Any] = field(default_factory=dict)
+    is_hypothesis: bool = False
 
 
 @dataclass(frozen=True)
@@ -55,6 +65,8 @@ def select_morning_candidates(
     expected_demand: NDArray[np.float64],
     abstain: NDArray[np.bool_],
     expected_lost_units: NDArray[np.float64] | None = None,
+    feature_context: StoreFeatureContext | None = None,
+    day_idx: int = 0,
     config: EngineConfig | None = None,
 ) -> list[EngineCandidate]:
     """Select at most `config.max_per_store_day` alerts using strictly `< target_date` state."""
@@ -97,11 +109,45 @@ def select_morning_candidates(
         sil = int(silent[k])
         exp_daily = float(expected_demand[k])
         oh_val = float(last_oh[k])
-        oh_display = round(oh_val) if abs(oh_val - round(oh_val)) < 1e-6 else round(oh_val, 1)
-        reason = (
-            f"0 sales for {sil} days despite {oh_display} on hand "
-            f"(~{exp_daily:.1f} expected/day; {score_val * 100:.0f}% suspicion)"
-        )
+        lost_rounded = round(lost_val, 2)
+        exp_rounded = round(exp_daily, 3)
+        oh_rounded = round(oh_val, 2)
+
+        if feature_context is not None:
+            feat_res = extract_candidate_features(
+                ctx=feature_context,
+                sku_idx=k,
+                day_idx=day_idx,
+                silent_days=sil,
+                expected_daily=exp_daily,
+                expected_lost_units=lost_val,
+                last_on_hand=oh_val,
+                posterior_phantom=score_val,
+                abstain=bool(abstain[k]),
+            )
+            ev_dict: dict[str, Any] = dict(feat_res.values)
+            disabled_feats = dict(feat_res.disabled_features)
+        else:
+            ev_dict = {
+                "days_silent_recorded": sil,
+                "expected_daily": exp_rounded,
+                "expected_lost_units": lost_rounded,
+                "last_on_hand": oh_rounded,
+                "posterior_phantom": score_val,
+                "abstain": bool(abstain[k]),
+            }
+            disabled_feats = {}
+
+        ev_dict["rank"] = rank
+        ev_dict["silent_days"] = sil
+        decision = classify_candidate(ev_dict, config=cfg)
+        ev_dict["trigger_evidence"] = dict(decision.trigger_evidence)
+        ev_dict["rule_id"] = decision.rule_id
+        ev_dict["is_hypothesis"] = decision.is_hypothesis
+        if disabled_feats:
+            ev_dict["disabled_features"] = disabled_feats
+
+        reason = build_reason(decision.candidate_type, ev_dict, config=cfg)
         out.append(
             EngineCandidate(
                 store_id=store_id,
@@ -109,13 +155,15 @@ def select_morning_candidates(
                 candidate_date=target_date,
                 rank=rank,
                 score=score_val,
-                candidate_type="phantom",
+                candidate_type=decision.candidate_type,
                 scope_flag="store_local",
                 reason=reason,
                 silent_days=sil,
-                expected_daily=round(exp_daily, 3),
-                expected_lost_units=round(lost_val, 2),
-                last_on_hand=round(oh_val, 2),
+                expected_daily=exp_rounded,
+                expected_lost_units=lost_rounded,
+                last_on_hand=oh_rounded,
+                evidence=ev_dict,
+                is_hypothesis=decision.is_hypothesis,
             )
         )
     return out
@@ -132,10 +180,12 @@ def run_store_pipeline(
     on_promo: NDArray[np.bool_] | None = None,
     store_format: str = "standard",
     chain_signals: ChainSignals | None = None,
+    sku_categories: Sequence[str | None] | Mapping[str, str | None] | None = None,
     config: EngineConfig | None = None,
     initial_state: FilterDayState | None = None,
+    log_disabled_features: bool = True,
 ) -> StorePipelineResult:
-    """Run causal demand estimation + two-state HMM filter across `(n_skus, n_days)`."""
+    """Run causal demand estimation, HMM filter, L4 features, L7 typology, and template reasons."""
     cfg = config if config is not None else EngineConfig()
     date_list = list(dates)
     sku_list = list(sku_ids)
@@ -153,6 +203,19 @@ def run_store_pipeline(
         recorded=recorded,
         chain_signals=chain_signals,
         config=cfg,
+    )
+
+    feat_ctx = build_store_feature_context(
+        dates=date_list,
+        sku_ids=sku_list,
+        units_sold=units_sold,
+        on_hand=on_hand,
+        recorded=recorded,
+        on_promo=on_promo,
+        chain_signals=chain_signals,
+        sku_categories=sku_categories,
+        config=cfg,
+        log_disabled=log_disabled_features,
     )
 
     state = (
@@ -173,7 +236,6 @@ def run_store_pipeline(
         sku_idx = np.arange(n_skus)
 
         for d_idx, target_date in enumerate(date_list):
-            # Morning check list for `target_date` uses strictly `< target_date` filter state
             if np.any(state.silent_days >= cfg.min_silent_days):
                 sil = state.silent_days
                 prev_idx = d_idx - 1
@@ -192,11 +254,12 @@ def run_store_pipeline(
                     expected_demand=demand_est.expected_demand[:, d_idx],
                     abstain=demand_est.abstain[:, d_idx],
                     expected_lost_units=lost_units,
+                    feature_context=feat_ctx,
+                    day_idx=d_idx,
                     config=cfg,
                 )
                 candidates.extend(day_cands)
 
-            # End-of-day filter update absorbs `target_date` observations for `d_idx + 1`
             step = step_filter_day(
                 state,
                 current_date=target_date,

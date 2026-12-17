@@ -154,6 +154,9 @@ def run_detect_basic(
             con.read_parquet(file_list).create_view("obs_source")
 
         store_formats = meta_repo.list_store_formats()
+        sku_categories = {
+            s.sku_id: s.category for s in meta_repo.list_skus() if s.category is not None
+        }
         store_rows = con.execute(
             "SELECT DISTINCT store_id FROM obs_source ORDER BY store_id"
         ).fetchall()
@@ -183,7 +186,7 @@ def run_detect_basic(
         # Pass 2: estimate demand, run HMM filter, and score each store one at a time
         all_candidates: list[Candidate] = []
         all_filter_states: list[FilterState] = []
-        for sid in store_ids:
+        for store_idx, sid in enumerate(store_ids):
             u_sold, on_h, on_p, rec = _load_store_arrays(con, sid, dates_d64, skus_arr)
             pipeline_res = run_store_pipeline(
                 store_id=sid,
@@ -195,9 +198,22 @@ def run_detect_basic(
                 on_promo=on_p,
                 store_format=store_formats.get(sid, "standard"),
                 chain_signals=chain_signals,
+                sku_categories=sku_categories if sku_categories else None,
                 config=cfg,
+                log_disabled_features=(store_idx == 0),
             )
             for cand in pipeline_res.candidates:
+                evidence_payload = (
+                    dict(cand.evidence)
+                    if cand.evidence
+                    else {
+                        "rank": cand.rank,
+                        "silent_days": cand.silent_days,
+                        "expected_daily": cand.expected_daily,
+                        "expected_lost_units": cand.expected_lost_units,
+                        "last_on_hand": cand.last_on_hand,
+                    }
+                )
                 all_candidates.append(
                     Candidate(
                         candidate_id=f"cand_{uuid.uuid4().hex[:16]}",
@@ -207,13 +223,7 @@ def run_detect_basic(
                         score=cand.score,
                         candidate_type=CandidateType(cand.candidate_type),
                         reason=cand.reason,
-                        evidence={
-                            "rank": cand.rank,
-                            "silent_days": cand.silent_days,
-                            "expected_daily": cand.expected_daily,
-                            "expected_lost_units": cand.expected_lost_units,
-                            "last_on_hand": cand.last_on_hand,
-                        },
+                        evidence=evidence_payload,
                         onset_earliest=None,
                         onset_most_likely=None,
                         cause_hypotheses=[],

@@ -15,7 +15,9 @@ interface DailyCandidateItem {
   sku_id: string;
   confidence: number;
   type: string;
+  is_hypothesis?: boolean;
   reason: string;
+  evidence?: Record<string, unknown>;
   source: string;
 }
 
@@ -162,7 +164,10 @@ export default function SkeletonPage() {
                   <td>{item.rank}</td>
                   <td>{item.sku_id}</td>
                   <td>{item.confidence.toFixed(4)}</td>
-                  <td>{item.type}</td>
+                  <td>
+                    {item.type}
+                    {item.is_hypothesis ? " (hypothesis)" : ""}
+                  </td>
                   <td>{item.reason}</td>
                   <td>{item.source}</td>
                 </tr>

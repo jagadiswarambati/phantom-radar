@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict
@@ -44,7 +44,9 @@ class DailyCandidateItemSchema(BaseModel):
     sku_id: str
     confidence: float
     type: str
+    is_hypothesis: bool
     reason: str
+    evidence: dict[str, Any]
     source: str
 
 
@@ -103,7 +105,9 @@ async def get_daily_list(
                 sku_id=item.sku_id,
                 confidence=item.score,
                 type=str(item.candidate_type),
+                is_hypothesis=bool(item.evidence.get("is_hypothesis", False)),
                 reason=item.reason,
+                evidence=dict(item.evidence),
                 source=str(item.source),
             )
             for idx, item in enumerate(result.items, start=1)

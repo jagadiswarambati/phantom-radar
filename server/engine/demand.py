@@ -29,6 +29,10 @@ class ChainSignals:
     sku_cum_count: NDArray[np.int64]  # (n_skus, n_days) inclusive prefix count
     format_wd_cum_sales: dict[str, NDArray[np.float64]]  # fmt -> (7, n_days)
     format_wd_cum_count: dict[str, NDArray[np.int64]]  # fmt -> (7, n_days)
+    sku_obs_cum_sales: NDArray[np.float64] | None = None
+    sku_obs_cum_count: NDArray[np.int64] | None = None
+    chain_obs_cum_sales: NDArray[np.float64] | None = None
+    chain_obs_cum_count: NDArray[np.int64] | None = None
 
 
 @dataclass(frozen=True)
@@ -115,6 +119,8 @@ class ChainSignalAccumulator:
         n_days = len(dates)
         self._sku_daily_sales = np.zeros((n_skus, n_days), dtype=np.float64)
         self._sku_daily_count = np.zeros((n_skus, n_days), dtype=np.int64)
+        self._sku_obs_daily_sales = np.zeros((n_skus, n_days), dtype=np.float64)
+        self._sku_obs_daily_count = np.zeros((n_skus, n_days), dtype=np.int64)
         self._format_wd_sales: dict[str, NDArray[np.float64]] = {}
         self._format_wd_count: dict[str, NDArray[np.int64]] = {}
         self._weekdays = np.array([d.weekday() for d in dates], dtype=np.int64)
@@ -141,6 +147,10 @@ class ChainSignalAccumulator:
         self._sku_daily_sales += clean_sales
         self._sku_daily_count += count_int
 
+        obs_valid = recorded & (~np.isnan(units_sold)) & (units_sold >= 0.0)
+        self._sku_obs_daily_sales += np.where(obs_valid, units_sold, 0.0)
+        self._sku_obs_daily_count += obs_valid.astype(np.int64)
+
         if store_format not in self._format_wd_sales:
             self._format_wd_sales[store_format] = np.zeros((7, len(self._dates)), dtype=np.float64)
             self._format_wd_count[store_format] = np.zeros((7, len(self._dates)), dtype=np.int64)
@@ -165,6 +175,10 @@ class ChainSignalAccumulator:
             format_wd_cum_count={
                 fmt: np.cumsum(arr, axis=1) for fmt, arr in self._format_wd_count.items()
             },
+            sku_obs_cum_sales=np.cumsum(self._sku_obs_daily_sales, axis=1),
+            sku_obs_cum_count=np.cumsum(self._sku_obs_daily_count, axis=1),
+            chain_obs_cum_sales=np.cumsum(self._sku_obs_daily_sales.sum(axis=0)),
+            chain_obs_cum_count=np.cumsum(self._sku_obs_daily_count.sum(axis=0)),
         )
 
 
