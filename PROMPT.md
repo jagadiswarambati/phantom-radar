@@ -59,7 +59,7 @@ Facts measured from the labels, used in the design: phantom episodes are short (
 | 4 | **10B** Submission package and as-of proof | a valid submission exists early; protects against a rule 6 to 8 failure |
 | 5 | **10** Impact calculator | the rupee estimate the problem statement asks for |
 | 6 | **7A, 7B, 7C, 7D** Insight layers, then re-run Prompt 9 | the differentiators (routing, onset, blind spots, fix closure) |
-| 7 | **11 to 14B** Secure server, API, jobs, logging, Docker | the demo app needs a real backend |
+| 7 | **11 to 14B** Secure server, API, jobs, **13B dataset upload and re-run (product path)**, logging, Docker | the demo app needs a real backend; 13B is what lets you upload new data later and get the same engine result, while the competition path stays file-based and untouched |
 | 8 | **15 to 22** Frontend, then **23 to 25** performance, tests, security review | the visible product |
 | 9 | **28, 29, 31** (and 26, 27, 27A only if you deploy) | demo mode, surprise challenge, truth audit |
 
@@ -102,7 +102,7 @@ Every prompt box has the same skeleton so Antigravity cannot skip parts: **ROLE,
 | Layer | Prompts | Role |
 |---|---|---|
 | 3 | 8, 9, 9B, 10, 10B, 7A to 7D | ranking engineer, ML-evaluation engineer, ML engineer, analytics engineer, release engineer, data scientists |
-| 4 | 11 to 14B | application-security, API, SRE, DevOps engineers |
+| 4 | 11 to 14B (incl. 13B) | application-security, API, data-platform, SRE, DevOps engineers |
 | 5 | 15 to 22 | design-system engineer, creative technologists (R3F, shaders, Lenis, GSAP), accessibility and front-end engineers |
 | 6 | 23 to 25 | web-performance, QA automation, independent security reviewer |
 | 7 | 26, 27, 27A | database, cloud and AWS engineers |
@@ -848,6 +848,69 @@ MSG
 git push -u origin HEAD; }
 ```
 
+### Prompt 13B — Dataset upload and re-run (product path; competition path stays untouched)
+
+**Copy the box below into Antigravity:**
+
+```text
+PROMPT 13B — Dataset upload and re-run (product path; competition path stays untouched)
+
+ROLE: You are a senior full-stack data-platform engineer who builds a safe dataset-upload and re-run path without touching the competition path. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
+
+Read README.md and RULES.md first; they are binding. Never claim what you did not run.
+
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
+
+EXECUTION MODE (read carefully):
+- This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
+- Do not wait for approval of your plan. Write a plan of at most 15 lines to docs/plans/PROMPT-13B.md and carry on. Stop only if you are blocked by a missing input or a decision that changes the design; then state exactly what you need.
+- Task 0 is always: list the existing files and read those related to this prompt. Extend existing files. Never recreate or overwrite work from earlier prompts. Never create files that belong to later prompts.
+- Write real code and real tests; documents alone do not complete this prompt.
+- Do NOT run git commit or git push. The human does that.
+- If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets, no private network access and NO official data files (data/raw is absent in CI). If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally before you finish.
+
+GOAL: Let an admin upload a new daily table in the web app and run the SAME engine on it, with immutable dataset versions and results that are reproducible from (data fingerprint, config fingerprint, code version). The competition path (file-based `cli.submit` from the official pack) must not change at all.
+
+INPUT: Two separate paths. PATH 1, competition: the submission is reproduced from the official pack in data/ with one command and also on an earlier-ending copy; it never reads uploads, never reads the database for data. PATH 2, product: uploads are stored privately, validated against the same schema map, registered as immutable versions, and run as background jobs. Same inputs must always give the same stored result.
+
+TASKS (execute all, in order):
+T0. List existing files; read server/app/services/ingest, server/config/schema_map.yaml, docs/DATA_CONTRACT.md, the jobs code from Prompt 13, the security and API code from Prompts 11 and 12, and docs/API.md.
+T1. Migration and models (next free migration number): table `datasets` (id, name, sha256, byte size, row count, date_min, date_max, store count, SKU count, status uploaded|validating|ready|rejected, validation_report path, uploaded_by, created_at, storage_path, schema_map_version) and table `dataset_runs` (id, dataset_id, config_hash, code_version, as_of_from, as_of_to, status queued|running|done|failed|cancelled, progress, started_at, finished_at, result_hash, report_path). Result tables are keyed by run_id. All access goes through scoped repositories; only admins may create datasets or runs.
+T2. Storage: write uploads to a private folder under DATA_DIR/uploads/<sha256>/ . The path comes from the content hash, never from the user's file name. Convert to Parquet after validation. Never write uploads into data/raw or any git-tracked folder; add a test that the repository .gitignore covers the upload folder.
+T3. Endpoints, versioned and admin-only with the CSRF header and Origin checks from Prompt 11: POST /v1/datasets (multipart: one observations file plus optional store master, SKU master, promotion calendar, holiday calendar, and an optional labels file in dev_truth format), GET /v1/datasets, GET /v1/datasets/{id}, POST /v1/datasets/{id}/runs (as-of date or date range, named config), GET /v1/runs/{id}, GET /v1/runs/{id}/lists?date=&store_id=, POST /v1/runs/{id}/cancel. Streaming upload with a running SHA-256, a hard size limit from the setting MAX_UPLOAD_MB (default 500), and rejection of anything over it before it is fully stored.
+T4. Validation (reuse the existing ingest pipeline and schema map, do not write a second one): sniff the file type from its first bytes (CSV or Parquet only), reject archives and executables, limit column count and row length, check required columns (date, store_id, sku_id, units_sold, on_hand_eod, on_promo), types, duplicate keys, negative values, date gaps, share of missing on_hand_eod. Bad rows go to a quarantine report with reasons; a file with a structural problem is rejected with a readable message. CSV cells starting with = + - @ are never written back into exports unescaped.
+T5. Idempotence: uploading identical bytes returns the existing dataset (same sha256, no duplicate). Requesting a run with the same (dataset, config_hash, code_version, as_of range) returns the existing finished run instead of recomputing.
+T6. Background runs: use the job runner from Prompt 13; one active run per dataset; progress updates; cancellation; resumable after a restart; the engine is called as a pure function with the dataset path, config and as-of date (no database reads inside the engine).
+T7. Cold start and honesty: mark stores and SKUs with too little history as `low_evidence` in the results instead of scoring them as normal. If a labels file was uploaded, compute precision@20 with the local scorer and store it with the run; if not, the run says 'accuracy unmeasured' and the API never returns an accuracy number.
+T8. Separation tests (server/tests/integration/test_datasets.py): (a) `cli.submit` output on the synthetic sample is byte-identical before and after an upload and a run exist; (b) uploading the same file twice gives one dataset; (c) running the same config twice gives identical result_hash; (d) a truncated copy of a dataset gives identical lists for every date whose D-1 is in the truncated data (as-of equality); (e) hostile files are rejected: a renamed executable, a zip, an oversize file, a Parquet with the wrong types, a CSV with duplicate keys; (f) a manager or analyst gets 403 on every dataset endpoint; (g) no upload path ever appears in git status. Use only the small synthetic sample in CI.
+T9. Document in docs/API.md and a new docs/DATASETS.md: the two paths, the lifecycle (uploaded, validated, ready, run, results), what makes a result reproducible, limits, and how to re-run an old result. Add the datasets screen requirements for Prompt 22 (upload with progress, validation report, run button, compare two versions).
+T10. Run the full local gate (make ci, or its underlying commands if make is missing) and fix until green.
+
+CONSTRAINTS: Never change the behaviour of the competition path. Never store an upload in git or in data/raw. Never run uploaded content as code. No second ingest implementation. No accuracy number without labels. Official data files are never needed in CI.
+
+ACCEPTANCE (every item must be true before you stop): The separation and determinism tests pass; hostile uploads are rejected; two identical uploads make one dataset; identical runs give identical result_hash; cli.submit output is unchanged; docs/DATASETS.md exists; local gate green.
+
+GATE (run each command and paste the real output): pytest server/tests/integration/test_datasets.py -v; a before/after checksum of submission/R1_predictions.csv generated from the synthetic sample; the local gate.
+
+FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
+```
+
+**After the Gate is green, paste this into Git Bash (or WSL / macOS / Linux terminal) in the repo root. It refuses to commit if a secret, raw-data or database file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i:**
+
+```bash
+git status --short
+git add -A
+git diff --cached --name-only | grep -E '(^|/)\.env$|^data/raw/|\.(db|sqlite3?)$' && echo "STOP: a secret or data file is staged. Run: git reset" || { git commit -F - <<'MSG'
+feat(data): add dataset upload and versioned re-run (product path)
+
+Admin-only uploads, immutable dataset versions with SHA-256, validation and
+quarantine, background runs with reproducible results. Competition path unchanged.
+MSG
+git push -u origin HEAD; }
+```
+
+
 ### Prompt 14 — Logging and audit views
 
 **Copy the box below into Antigravity:**
@@ -1516,7 +1579,7 @@ GOAL: Operability and trust.
 TASKS (execute all, in order):
 T0. List existing files and read those related to this prompt (and README.md, RULES.md).
 T1. Create admin pages: invite management (create single-use code bound to role and store with expiry, revoke, see use), access-request queue with approve or deny and scope assignment, user and store-access management, admin-issued password reset links.
-T2. Upload page with mapping preview and quality report; ingest history; quarantine browser.
+T2. Datasets screen on the Prompt 13B API: upload with progress (observations file plus optional masters, calendars and labels), mapping preview and validation report, quarantine browser, dataset list with fingerprints, run button with progress, and a compare view of two dataset versions. Show 'accuracy unmeasured' when no labels were uploaded.
 T3. Config versions with diff and rollback (audited); audit viewer with a verify button; job status; health.
 T4. Playwright tests: a hostile upload is rejected with a readable message; a config rollback changes the next run and is audited; an invite cannot be used twice.
 T5. Design review: take screenshots at 1440x900 and 390x844 into reports/screens/, write a short critique against README sections 7.2 (anti-slop rules) and 7.3 (colour), and fix anything that looks templated before reporting.
@@ -2842,7 +2905,7 @@ git push -u origin HEAD; }
 Event: ZENITH '26, 17 to 19 Dec 2026; the 36-hour on-site build is 18 Dec; the surprise challenge is revealed on site. Times below are IST and are guesses, not measurements; re-plan after every gate.
 
 **Non-negotiable:** a green CI baseline (M34); Prompts 8, 9 and 10B (a better, validated, reproducible submission); the invariant and as-of tests; honest README and `docs/EVIDENCE.md`; the final audit (Prompt 31).
-**Next most valuable:** 9B (if M31 allows), Prompt 10 (rupees), Login/Sign-up and Today's 20 with the sales-vs-stock chart (Prompts 11, 12, 15B, 19), the landing page with the static fallback (Prompts 16, 17), pillars P1 and P4 in basic form (7A, 7D).
+**Next most valuable (product):** Prompt 13B (upload and re-run) once 11 to 13 exist; and 9B (if M31 allows), Prompt 10 (rupees), Login/Sign-up and Today's 20 with the sales-vs-stock chart (Prompts 11, 12, 15B, 19), the landing page with the static fallback (Prompts 16, 17), pillars P1 and P4 in basic form (7A, 7D).
 **First to trim:** Store health digest, Admin polish (22), Model Lab details (21), blind-spot map visuals (19B), Layer 7 cloud, Layer 9.
 
 | When | Do | Checkpoint |
@@ -2850,7 +2913,7 @@ Event: ZENITH '26, 17 to 19 Dec 2026; the 36-hour on-site build is 18 Dec; the s
 | Now (Fri 18 Dec, early) | M34 (push, Actions green), M30, M31 question to the organisers; Prompt 8 | dev score vs 0.3965 recorded |
 | Hours 0 to 4 | Prompt 9, then 9B if allowed, then 10B | validated zip; as-of check 0 differences |
 | Hours 4 to 8 | Prompt 29 as soon as the surprise challenge is known; Prompt 10 | invariants and as-of still green |
-| Hours 8 to 20 | Prompts 7A, 7D, 11, 12, 15, 15B, 16, 17, 19 | CI green after each |
+| Hours 8 to 20 | Prompts 7A, 7D, 11, 12, 13, 13B (if time), 15, 15B, 16, 17, 19 | CI green after each |
 | Hours 20 to 30 | Prompts 18, 20, 23, 24, 25 as time allows; re-run 9 and 10B | budgets met or misses listed |
 | Hours 30 to 36 | Prompt 28 demo mode, Prompt 31 audit, rehearsal, fallback video, final zip | final audit done; zip re-validated |
 
