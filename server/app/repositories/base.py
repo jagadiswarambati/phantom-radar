@@ -184,6 +184,8 @@ class SystemMetadataRepository(Protocol):
 
     def list_all_store_ids(self) -> tuple[str, ...]: ...
 
+    def list_store_formats(self) -> dict[str, str]: ...
+
     def replace_candidates_for_source(
         self,
         source: str,

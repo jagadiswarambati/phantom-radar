@@ -953,6 +953,12 @@ class SQLAlchemySystemMetadataRepository:
             stmt = select(StoreORM.store_id).order_by(StoreORM.store_id.asc())
             return tuple(db.scalars(stmt).all())
 
+    def list_store_formats(self) -> dict[str, str]:
+        """Return mapping of `store_id -> store_format` for batch demand estimation."""
+        with self._session_factory() as db:
+            rows = db.execute(select(StoreORM.store_id, StoreORM.store_format)).all()
+            return {str(sid): str(fmt) for sid, fmt in rows}
+
     def replace_candidates_for_source(
         self,
         source: str,

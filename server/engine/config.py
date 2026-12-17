@@ -1,0 +1,45 @@
+"""Central typed configuration for all detection engine layers.
+
+Invariants:
+    No magic numeric constants in engine code; all thresholds and priors live here.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class EngineConfig:
+    """Single source of configuration parameters for the detection engine."""
+
+    # Daily verification budget
+    max_per_store_day: int = 20
+
+    # Expected demand (L2)
+    refit_interval_days: int = 7
+    min_history_days: int = 7
+    suspicious_stretch_days: int = 5
+    store_shrinkage_weight: float = 7.0
+    weekday_prior_weight: float = 14.0
+    weekday_min_factor: float = 0.5
+    weekday_max_factor: float = 2.0
+    promo_prior_lift: float = 1.25
+    promo_prior_weight: float = 5.0
+    promo_min_lift: float = 1.0
+    promo_max_lift: float = 3.0
+    trend_recent_days: int = 28
+    trend_prior_days: int = 56
+    trend_min_factor: float = 0.75
+    trend_max_factor: float = 1.35
+    trend_damping: float = 0.5
+    nb_default_dispersion: float = 2.0
+    nb_min_dispersion: float = 0.25
+    nb_max_dispersion: float = 50.0
+    nb_prior_weight: float = 10.0
+
+    # Baseline suspicion scorer (Prompt 4B / refactored Prompt 5)
+    min_silent_days: int = 2
+    min_expected_daily_rate: float = 0.25
+    min_score_threshold: float = 0.20
+    score_scale_units: float = 6.0

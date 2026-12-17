@@ -1,4 +1,4 @@
-"""CLI runner for the Prompt 4B causal baseline detector (`detect_basic`)."""
+"""Two-pass CLI runner for causal demand + baseline phantom detection."""
 
 from __future__ import annotations
 
@@ -22,7 +22,10 @@ from app.domain.models import (
 )
 from app.repositories.sqlite import SQLAlchemySystemMetadataRepository, create_session_factory
 from app.settings import get_database_url
-from engine.baseline import BaselineConfig, score_store_matrix
+from engine.baseline import score_store_matrix
+from engine.config import EngineConfig
+from engine.demand import ChainSignalAccumulator
+from numpy.typing import NDArray
 
 
 def _run_migrations(database_url: str) -> None:
@@ -69,19 +72,56 @@ def _load_sample_catalog(
     meta_repo.upsert_stores_and_skus(stores, skus)
 
 
+def _load_store_arrays(
+    con: duckdb.DuckDBPyConnection,
+    store_id: str,
+    dates_d64: NDArray[np.datetime64],
+    skus_arr: NDArray[np.str_],
+) -> tuple[
+    NDArray[np.float64],
+    NDArray[np.float64],
+    NDArray[np.bool_],
+    NDArray[np.bool_],
+]:
+    n_skus = len(skus_arr)
+    n_days = len(dates_d64)
+    units_sold = np.full((n_skus, n_days), np.nan, dtype=np.float64)
+    on_hand = np.full((n_skus, n_days), np.nan, dtype=np.float64)
+    on_promo = np.zeros((n_skus, n_days), dtype=bool)
+    recorded = np.zeros((n_skus, n_days), dtype=bool)
+
+    arrs = con.execute(
+        "SELECT CAST(date AS DATE) AS d, sku_id, units_sold, on_hand, on_promo "
+        "FROM obs_source WHERE store_id = ?",
+        [store_id],
+    ).fetchnumpy()
+    if len(arrs["d"]) == 0:
+        return units_sold, on_hand, on_promo, recorded
+
+    d_pos = np.searchsorted(dates_d64, arrs["d"].astype("datetime64[D]"))
+    k_pos = np.searchsorted(skus_arr, arrs["sku_id"].astype(str))
+    recorded[k_pos, d_pos] = True
+    units_sold[k_pos, d_pos] = np.ma.filled(arrs["units_sold"], np.nan).astype(np.float64)
+    on_hand[k_pos, d_pos] = np.ma.filled(arrs["on_hand"], np.nan).astype(np.float64)
+    on_promo[k_pos, d_pos] = np.ma.filled(arrs["on_promo"], False).astype(bool)
+
+    return units_sold, on_hand, on_promo, recorded
+
+
 def run_detect_basic(
     *,
     database_url: str,
     parquet_dir: Path,
     samples_dir: Path,
     use_sample: bool = False,
-    config: BaselineConfig | None = None,
+    config: EngineConfig | None = None,
 ) -> tuple[SourceKind, list[Candidate]]:
-    """Run baseline detection store-by-store and persist candidates to the app DB."""
+    """Run two-pass causal demand + detection one store at a time and persist candidates."""
     _run_migrations(database_url)
     session_factory = create_session_factory(database_url)
     meta_repo = SQLAlchemySystemMetadataRepository(session_factory)
     now = datetime.now(UTC)
+    cfg = config if config is not None else EngineConfig()
 
     con = duckdb.connect(":memory:")
     try:
@@ -90,8 +130,7 @@ def run_detect_basic(
             sample_csv = samples_dir / "observations_sample.csv"
             if not sample_csv.is_file():
                 raise FileNotFoundError(f"Sample dataset not found: {sample_csv}")
-            rel = con.read_csv(str(sample_csv), header=True)
-            rel.create_view("obs_source")
+            con.read_csv(str(sample_csv), header=True).create_view("obs_source")
             source_kind = SourceKind.SYNTHETIC
         else:
             real_files = sorted(
@@ -113,6 +152,7 @@ def run_detect_basic(
                 )
             con.read_parquet(file_list).create_view("obs_source")
 
+        store_formats = meta_repo.list_store_formats()
         store_rows = con.execute(
             "SELECT DISTINCT store_id FROM obs_source ORDER BY store_id"
         ).fetchall()
@@ -124,39 +164,36 @@ def run_detect_basic(
         sku_rows = con.execute("SELECT DISTINCT sku_id FROM obs_source ORDER BY sku_id").fetchall()
         sku_ids = [str(r[0]) for r in sku_rows]
 
-        date_idx = {d: i for i, d in enumerate(dates)}
-        sku_idx = {s: i for i, s in enumerate(sku_ids)}
-        n_skus = len(sku_ids)
-        n_days = len(dates)
+        dates_d64 = np.array([d.isoformat() for d in dates], dtype="datetime64[D]")
+        skus_arr = np.array(sku_ids, dtype=str)
 
+        # Pass 1: accumulate chain-wide causal signals one store at a time
+        accumulator = ChainSignalAccumulator(dates=dates, sku_ids=sku_ids, config=cfg)
+        for sid in store_ids:
+            u_sold, on_h, _on_p, rec = _load_store_arrays(con, sid, dates_d64, skus_arr)
+            accumulator.add_store(
+                store_format=store_formats.get(sid, "standard"),
+                units_sold=u_sold,
+                on_hand=on_h,
+                recorded=rec,
+            )
+        chain_signals = accumulator.build()
+
+        # Pass 2: estimate demand and score each store one at a time
         all_candidates: list[Candidate] = []
         for sid in store_ids:
-            units_sold = np.full((n_skus, n_days), np.nan, dtype=np.float64)
-            on_hand = np.full((n_skus, n_days), np.nan, dtype=np.float64)
-            recorded = np.zeros((n_skus, n_days), dtype=bool)
-
-            rows = con.execute(
-                "SELECT CAST(date AS DATE), sku_id, units_sold, on_hand "
-                "FROM obs_source WHERE store_id = ?",
-                [sid],
-            ).fetchall()
-            for obs_date, sku_id, sales_val, stock_val in rows:
-                k_i = sku_idx[str(sku_id)]
-                d_i = date_idx[obs_date]
-                recorded[k_i, d_i] = True
-                if sales_val is not None:
-                    units_sold[k_i, d_i] = float(sales_val)
-                if stock_val is not None:
-                    on_hand[k_i, d_i] = float(stock_val)
-
+            u_sold, on_h, on_p, rec = _load_store_arrays(con, sid, dates_d64, skus_arr)
             store_cands = score_store_matrix(
                 store_id=sid,
                 dates=dates,
                 sku_ids=sku_ids,
-                units_sold=units_sold,
-                on_hand=on_hand,
-                recorded=recorded,
-                config=config,
+                units_sold=u_sold,
+                on_hand=on_h,
+                recorded=rec,
+                on_promo=on_p,
+                store_format=store_formats.get(sid, "standard"),
+                chain_signals=chain_signals,
+                config=cfg,
             )
             for cand in store_cands:
                 all_candidates.append(
