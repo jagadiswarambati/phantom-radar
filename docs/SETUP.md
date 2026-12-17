@@ -18,7 +18,9 @@ Per `README.md` §5.1 and `PROMPT.md` §0.1, the following tools are required fo
 | **uv** | Latest stable (Python env & lockfile manager) | `uv --version` | Installed: `uv 0.11.28 (ebf0f43d7 2026-07-07 x86_64-pc-windows-msvc)` |
 | **Chromium browser** | Any modern Chromium (Playwright & 3D checks) | Check Chrome / Edge version | Installed: Google Chrome `159.0.8154.60`, Microsoft Edge `159.0.4402.55` |
 | **GNU Make** | Required for `Makefile` targets (`make setup`, `make test`, etc.) | `make --version` | **MISSING** on Windows host PowerShell |
-| **gitleaks** | Secret scanning (pre-commit hook & CI per `RULES.md` §43) | `gitleaks version` | **MISSING** on Windows host PATH |
+| **gitleaks** | Secret scanning (pre-commit hook & CI per `RULES.md` §48) | `gitleaks version` | **MISSING** on Windows host PATH |
+| **actionlint** | GitHub Actions workflow linter (`RULES.md` §56) | `actionlint -version` | **MISSING** on Windows host PATH |
+| **pre-commit** | Local Git hook runner (`PROMPT.md` Prompt 1 T8) | `pre-commit --version` | **MISSING** on Windows host PATH |
 | **WSL2** *(Windows only)* | Recommended Linux-like shell (`PROMPT.md` §0.1) | `wsl --status` | **UNKNOWN** in sandbox (`Wsl/E_ACCESSDENIED`; verify in your own PowerShell) |
 | **Docker Desktop** | Optional (`PROMPT.md` §0.1); not required to run | `docker --version` | Installed: `Docker version 29.6.2, build dfc4efb` |
 | **Gemini Antigravity** | Coding agent IDE | — | Running |
@@ -34,6 +36,8 @@ python --version
 uv --version
 make --version
 gitleaks version
+actionlint -version
+pre-commit --version
 docker --version
 wsl --status
 ```
@@ -48,8 +52,10 @@ wsl --status
 2. **GNU `make` & Linux-like shell (Windows):**
    - **Recommended (`PROMPT.md` §0.1):** Use **WSL2** (Ubuntu) and keep the repo inside the WSL2 filesystem, with `make`, `git`, `python3.12+`, `uv`, `node`, `pnpm`, and `gitleaks` installed inside WSL2.
    - **Native Windows alternative:** Install GNU Make via winget (`winget install ezwinports.make` or `GnuWin32.Make`) or Chocolatey (`choco install make`).
-3. **`gitleaks`:**
-   - Install via winget (`winget install Gitleaks.Gitleaks`) or inside WSL2 (`apt` / GitHub release binary), or let `pre-commit` manage its hook binary in Prompt 1.
+3. **`gitleaks` & `actionlint`:**
+   - Install via winget (`winget install Gitleaks.Gitleaks` / `winget install rhysd.actionlint`) or inside WSL2 (`apt` / GitHub release binary).
+4. **`pre-commit`:**
+   - Install once Python tooling is ready via `uv tool install pre-commit` (or inside `server/` dev dependencies / WSL2) before running Prompt 1 T8.
 
 ---
 
@@ -98,7 +104,7 @@ Per `README.md` §3.1, §6.2 and `PROMPT.md` §0.3, M10, Prompt 11:
 - The first `admin` account is created locally via the `create-admin` CLI command under `server/cli/` (**[Pending Prompt 11 — Security core]**).
 - When running `create-admin`:
   1. Ensure `.env` is configured (`DATABASE_URL`, `SESSION_SECRET`, etc.) and migrations are applied (`make migrate` — `[Pending Prompt 1 / Prompt 3]`).
-  2. Run the `create-admin` CLI command from `server/` (exact `uv run ...` command will be documented here once implemented in Prompt 11).
+  2. Run `uv run python -m server.cli create-admin` from `server/` (`[Pending Prompt 11]`, per `PROMPT.md` Prompt 11 T4).
   3. Enter the admin email/username and type a **long passphrase** interactively at the terminal prompt (never pass the password on the command line or store it in `.env`).
   4. Save the passphrase in your password manager.
 
