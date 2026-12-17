@@ -29,7 +29,7 @@ lint-web:
 typecheck: typecheck-server typecheck-web
 
 typecheck-server:
-	cd server && uv run mypy app engine tests
+	cd server && uv run mypy app cli engine tests
 
 typecheck-web:
 	cd web && pnpm exec next typegen && pnpm exec tsc --noEmit
@@ -60,8 +60,7 @@ ci-full: ci e2e
 # --- Stubs for later prompts (must fail non-zero until implemented) ---
 
 profile:
-	@echo "not implemented yet (Prompt 2)" >&2
-	@exit 1
+	cd server && uv run python -m cli.profile
 
 migrate:
 	@echo "not implemented yet (Prompt 3)" >&2
