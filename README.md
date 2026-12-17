@@ -5,7 +5,7 @@
 <p align="center">ZENITH '26 · Retail · RT-01 "Phantom Stock-Out Detector" · Team Trailblazers, MLRIT Hyderabad</p>
 
 > [!NOTE]
-> **Status (v3).** This repository starts as the **specification** the build follows. Items marked **[Target]** are design commitments, not claims that they already work. No metric (precision, recall, rupees, latency, FPS, Lighthouse) may appear in this repo unless a command listed in `docs/EVIDENCE.md` produced it, on the dataset named next to it. Results on synthetic data are always labelled *synthetic*.
+> **Status (v4, final).** This repository starts as the **specification** the build follows. Spec files: `README.md`, `RULES.md`, `PROMPT.md` at the root; `docs/ARCHITECTURE.md`, `docs/CI.md`, `docs/SETUP.md`. Items marked **[Target]** are design commitments, not claims that they already work. No metric (precision, recall, rupees, latency, FPS, Lighthouse) may appear in this repo unless a command listed in `docs/EVIDENCE.md` produced it, on the dataset named next to it. Results on synthetic data are always labelled *synthetic*.
 
 ## At a glance
 
@@ -16,9 +16,10 @@
 | **Idea** | A causal hidden-state detector, plus routing (chain-wide vs one store), onset and cause hypotheses, a blind-spot map, and a verify-and-fix loop |
 | **Stack** | Next.js + React Three Fiber + Lenis/GSAP (web) · FastAPI + NumPy/pandas + DuckDB (server) · SQLite locally, Supabase Postgres in the cloud step |
 | **Security** | Argon2id, server-side sessions, invite-only sign-up, per-store data scoping, row-level security after the cloud step, audit log |
-| **Look** | Bright, colourful, retail-native 3D scroll story ("The Shadow Shelf"), no dark neon, no purple gradients |
+| **Look** | Bright, colourful, retail-native 3D scroll story ("The Shadow Shelf"), no dark neon, no purple gradients. Quality bar and budgets in §7.9 |
 | **Architecture** | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): context, containers, data, engine, security, ML decision, deployment options |
-| **Build files** | [`PROMPT.md`](PROMPT.md) (ordered build prompts) · [`RULES.md`](RULES.md) (standing rules for the coding agent) |
+| **Build files** | [`PROMPT.md`](PROMPT.md) (ordered build prompts, each with a ROLE, tasks, gate and report) · [`RULES.md`](RULES.md) (standing rules for the coding agent) |
+| **CI** | [`docs/CI.md`](docs/CI.md): pinned, linted GitHub Actions workflow; "green" means the required check `ci-green` on GitHub; `make ci-full` reproduces it locally |
 
 ## Contents
 
@@ -55,11 +56,14 @@
   - [7.3 Colour system](#73-colour-system)
   - [7.4 Typography and iconography](#74-typography-and-iconography)
   - [7.5 Scroll story (public landing)](#75-scroll-story-public-landing)
+    - [7.5.1 Act sheet](#751-act-sheet)
   - [7.6 Pages and in-app 3D](#76-pages-and-in-app-3d)
   - [7.7 References (technique study)](#77-references-technique-study)
   - [7.8 Performance and accessibility rules](#78-performance-and-accessibility-rules)
+  - [7.9 3D quality bar and budgets](#79-3d-quality-bar-and-budgets)
 - [8. Data flow and daily operation](#8-data-flow-and-daily-operation)
 - [9. Quality gates (what an automated code evaluator will look for)](#9-quality-gates-what-an-automated-code-evaluator-will-look-for)
+  - [9.1 Continuous integration](#91-continuous-integration)
 - [10. Setup and run](#10-setup-and-run)
 - [11. Plan for the 36-hour event](#11-plan-for-the-36-hour-event)
   - [Jury Q&A topics](#jury-qa-topics)
@@ -250,7 +254,7 @@ These run after typology (L7) and before the budget optimiser (L8). All are pure
 |---|---|---|
 | Web framework | **Next.js (App Router) + React + TypeScript strict** | Server-rendered landing text paints before 3D loads |
 | 3D | **three.js through React Three Fiber + drei** (+ postprocessing on `high` tier only) | Geometry is **procedural** (boxes, lines, points), so there is no model/texture asset pipeline to break |
-| Scroll and motion | **Lenis + GSAP ScrollTrigger**, camera and shader uniforms driven through refs | Real DOM scroll keeps accessibility and native feel |
+| Scroll and motion | **Lenis + GSAP ScrollTrigger on one GSAP-ticker clock** that also advances the canvas; camera and shader uniforms driven through refs | Real DOM scroll keeps accessibility and native feel; an idle page renders nothing |
 | State and data fetching | **Zustand** (UI) + **TanStack Query** (server data) | No per-frame React state |
 | Styling / UI | **Tailwind CSS + design tokens + Radix primitives** | |
 | Charts / lists | **Apache ECharts** (canvas) and **TanStack Virtual** | Dense time series and 800 rows on a phone |
@@ -262,12 +266,12 @@ These run after typology (L7) and before the budget optimiser (L8). All are pure
 | Browser storage | **IndexedDB/localStorage only for:** UI preferences, the offline verdict queue, and the optional offline demo snapshot | **Never** for the dataset, credentials, or any authorisation decision |
 | Same-origin API | Next.js **rewrites** proxy `/api/*` to FastAPI | Browser sees one origin, so `SameSite` cookies work (see §6) |
 | Jobs | **CLI commands + a FastAPI background task** for "run now"; Phase B schedule via GitHub Actions cron or host cron | No queue server |
-| Quality tooling | ruff, mypy strict, pytest, hypothesis, import-linter, ESLint, Prettier, Vitest, Playwright | |
-| Security tooling | gitleaks, pip-audit, npm audit (CI) | CodeQL via GitHub if available |
+| Quality tooling | ruff, mypy strict, pytest, hypothesis, import-linter, ESLint, Prettier, Vitest, Playwright with axe-core checks, actionlint | |
+| Security tooling | gitleaks (pinned binary), pip-audit, pnpm audit (CI) | CodeQL via GitHub if available |
 | Packaging | `make dev` (two processes) **and Docker Compose** (Prompt 14B) | Docker is how an evaluator or AWS runs the same images; it is not required for local development |
 | Hosting (Phase B) | **B1: AWS single EC2 box running Docker Compose with Postgres**, or **B2: Vercel (web) + Render (API) + Supabase (Postgres)** | Decision and trade-offs in `docs/ARCHITECTURE.md` section 10; free-tier facts below |
 
-Versions are pinned to the latest stable release at scaffold time, recorded in an ADR, and locked (`uv.lock`, `pnpm-lock.yaml`). Floating versions are not allowed.
+Versions are pinned to the latest stable release at scaffold time, recorded in an ADR, and locked (`uv.lock`, `pnpm-lock.yaml`). Floating versions are not allowed. GitHub Actions are pinned to full commit SHAs (`docs/CI.md`).
 
 **Removed from the earlier draft and why:** Redis, MinIO, arq, Caddy, OpenTelemetry/Prometheus/Grafana, Trivy, k6, TOTP, LightGBM. Each added setup time and failure modes for little expected benefit before the event. They are listed as Phase C.
 
@@ -339,7 +343,8 @@ flowchart LR
 ```
 phantom-radar/
 ├─ README.md  RULES.md  PROMPT.md  .env.example  Makefile
-├─ docs/  ARCHITECTURE ENGINE SECURITY THREAT_MODEL API DATA_CONTRACT IMPACT EVIDENCE RUNBOOK EXTENDING SETUP adr/
+├─ docs/  ARCHITECTURE ENGINE SECURITY THREAT_MODEL API DATA_CONTRACT SCORER IMPACT EVIDENCE RUNBOOK EXTENDING CI SETUP
+│         DEPLOY_AWS QA problem_statement openapi.json adr/ plans/ security/audit-exceptions.md
 ├─ server/
 │  ├─ app/        routers, services, repositories, domain, security, settings
 │  ├─ engine/     contract, demand, filter, features, typology, optimise, impact, (stretch: rerank, calibrate)
@@ -349,12 +354,13 @@ phantom-radar/
 ├─ web/
 │  ├─ app/        routes
 │  ├─ components/
-│  ├─ three/      scenes, shaders, quality tiers
+│  ├─ three/      scenes, materials, shaders, camera paths, quality tiers
 │  ├─ lib/        api client, motion, tokens, offline queue
 │  └─ tests/      unit, e2e, visual
+├─ scripts/       check_ci.py, contrast_check.ts, smoke_test.py (and the AWS backup/restore scripts if Phase B1 is built)
 ├─ data/          raw/ (git-ignored), parquet/ (git-ignored), samples/ (synthetic only)
 ├─ reports/       generated, stamped with commit and dataset hash
-└─ .github/workflows/
+└─ .github/       workflows/ci.yml (from docs/CI.md), dependabot.yml
 ```
 
 ### 5.5 Extensibility (for the surprise on-site challenge)
@@ -430,6 +436,8 @@ Not "unhackable", "military-grade" or "OWASP compliant". We will say which OWASP
 | 10 | The AI evaluator may run the repo from a clean clone | README run steps are tested from a clean clone (Prompt 31); synthetic sample data ships in the repo |
 | 11 | Antigravity may produce plausible but wrong code or invent library APIs | One prompt per layer, pinned versions, mandatory gates with real output, independent audit prompt |
 | 12 | Raw `localStorage` as a database is insecure (readable by any script on the page, ~5 MB limit, per-browser) | Browser storage is restricted to the three uses in §5.1 |
+| 13 | CI is red when it matters, or an agent declares it green without proof | `docs/CI.md`: aggregate `ci-green` check, every gate is a `make` target, pinned and linted workflow, `scripts/check_ci.py`, and a human verification step after every push (the agent reports `CI on GitHub: unverified`) |
+| 14 | The 3D looks generic, or runs badly on the evaluator's machine or a phone | §7.9 quality bar (Q1–Q12) and per-tier budgets, a specimen page to judge materials, one-clock render loop, automatic tier downgrade, complete `static` tier |
 
 ---
 
@@ -441,7 +449,7 @@ Not "unhackable", "military-grade" or "OWASP compliant". We will say which OWASP
 
 In the 3D world, real stock is a **solid, matte, colourful clay-toy box** in soft daylight. A phantom is a box whose object has vanished but whose **soft shadow and a dotted outline remain**. The whole product speaks this language: solid colour = confirmed stock, outline-and-shadow = suspicion. It is bright, warm and tactile, like a sunlit shop, not a dark neon dashboard.
 
-The twelve reference sites are used for **technique only** (scroll choreography, camera moves, instancing, transitions). Many of them are dark and cinematic; our look is deliberately different. Before implementation the team opens each, notes the signature interaction in `docs/adr/0001-motion-references.md`, and records what is borrowed as a technique and what is original. This spec was written without re-browsing them live. Copy no assets, layouts, code or branding.
+The twelve reference sites are used for **technique only** (scroll choreography, camera moves, instancing, transitions). Many of them are dark and cinematic; our look is deliberately different. Before implementation the team opens each, notes the signature interaction in `docs/adr/0001-motion-references.md`, and records what is borrowed as a technique and what is original. On 2026-12-17 only lusion.co and unseen.co were re-confirmed to exist (by web search); the other ten were not re-opened, so Prompt 17 opens every one in a real browser first and replaces any dead link. Copy no assets, layouts, code or branding.
 
 ### 7.2 Anti-"AI slop" rules
 
@@ -459,7 +467,7 @@ The twelve reference sites are used for **technique only** (scroll choreography,
 
 ### 7.3 Colour system
 
-Bright, varied, warm. Seven hues plus neutrals; **starting values**, which the agent must check for contrast and may nudge, recording the final values in `docs/adr/0003-colour.md`.
+Bright, varied, warm. Seven hues plus neutrals; **starting values**, which the agent must check for contrast and may nudge, recording the final values in `docs/adr/0003-fonts-colour.md`.
 
 | Role | Name | Starting value | Use |
 |---|---|---|---|
@@ -498,27 +506,45 @@ Rules: text contrast ≥ 4.5:1 and large text/UI ≥ 3:1, **computed by a script
 
 Background colour wipes between acts (§7.3). Copy is short and uses the real RT-01 example.
 
+### 7.5.1 Act sheet
+
+*[Target] values: the build measures and may adjust them, recording changes in `docs/adr/0001-motion-references.md`. Instances are listed as high / medium / low tier. Every act has one message, one hero object and one driver.*
+
+| Act | Scroll length | Camera | Hero objects and instances | Driver | DOM anchor (readable without 3D) |
+|---|---|---|---|---|---|
+| 0 Preloader | pinned until loaded | fixed three-quarter view | 24 / 24 / 12 boxes drop onto a shelf | real loading progress fills a price tag | a `<progress>` element and the product name |
+| 1 "The screen says 6." | 120 vh | dolly-in along a short curve to one slot, FOV about 35° | shelf wall plus one hero box; shelf-tag counter | scroll progress | the heading and the number 6 |
+| 2 "The shelf says 0." | 120 vh | near-static, orbit at most 12° | hero box lifts and dissolves; its shadow decal and dotted outline stay | `uPhantom` 0 → 1 | heading and a one-line description |
+| 3 "Nobody noticed for 26 days." | 150 vh | side pull-back | two ribbons of 26 bars each (stock steady, sales flat): 52 / 52 / 52 | scrubbed day index 0 → 26 | a day counter in text |
+| 4 "How strange is the silence?" | 150 vh, pinned | static | three comparison boxes (slow, medium, fast seller) | draggable days-silent slider | the slider with `aria-valuetext`; labelled *illustration, synthetic parameters* |
+| 5 "Your shelf, or the chain's?" | 150 vh | rise to a wide view of a 5 × 5 store grid | 25 store tiles with mini shelves: 600 / 300 / 150 boxes; flagged tiles fly to an HQ tray | progress | "9 of 25 stores" as text (synthetic) |
+| 6 "20 slots. The best 20." | 150 vh | tracks the flow into a stack | tags: 480 / 240 / 96, ending in a ranked stack of 20 | progress | the heading and the number 20 |
+| 7 "Fix it, then prove it." | 150 vh | settles back on the first shelf | box returns, sales ribbon resumes, rupee counter | progress plus the arithmetic | the arithmetic as text, labelled synthetic |
+| 8 Call to action | 100 vh | passes through the shelf gap into Login | the shelf frame only | progress; route change at the end | a real link to `/login` |
+
+Total scroll is about 1,100 vh. No act is longer than 2.5 viewport heights.
+
 ### 7.6 Pages and in-app 3D
 
-- **Login / Sign-up:** a split layout with a live miniature shelf scene (cheap, instanced) on one side; form on the other; invite code field with clear error states; access-request fallback; accessible labels; no placeholder-only inputs; password manager friendly.
+- **Login / Sign-up:** a split layout with a live miniature shelf scene (cheap, instanced) on one side (Prompt 15B builds the page with a designed static panel; Prompt 17B mounts the live scene into it); form on the other; invite code field with clear error states; access-request fallback; accessible labels; no placeholder-only inputs; password manager friendly.
 - A persistent canvas behind routes keeps transitions continuous. The **store twin** is one instanced mesh: solid colour for confirmed stock, outline and shadow for suspicion; hover or tap selects a SKU, which opens the detail drawer.
 - Every fact shown only in 3D also exists as DOM text.
 
 ### 7.7 References (technique study)
 
-| Reference | Technique to study | Used for |
-|---|---|---|
-| palmo.co.in | Scroll-led narrative with hero object transforming through sections | Landing act structure |
-| lusion.co | Physics-feeling motion, soft lighting, playful hover reactions | Micro-interactions, product-box hover |
-| unseen.co | Cinematic camera moves, big typographic scale, page transitions | Camera dolly through the shelf, route transitions |
-| petralithe.com | Material/shader showcase, mineral-like surfaces | Clay material and outline-and-shadow shader |
-| cornrevolution.resn.global | Instanced objects en masse, scroll-triggered transformations | Thousands of instanced products on the shelf wall |
-| xr.noomoagency.com | Immersive UI, depth, HUD overlays | In-app HUD over the 3D twin |
-| vision.avatr.com | Product-reveal lighting and slow orbit | Hero reveal |
-| porsche.com/motorsport | Data-meets-speed storytelling, strong grid and type | Data typography and number counters |
-| lunarwheel.it | Scroll-scrubbed timeline of a single object | Sales-vs-stock ribbon scrub |
-| awwwards three.js / animation lists | Pattern catalogue | Review for performance tricks and pitfalls |
-| teasertrack.cc, scrollytelling.ai | Scroll-story catalogues | Pacing and section length |
+| Reference | Technique to study | Used for | Acceptance test: what must be true in our build |
+|---|---|---|---|
+| palmo.co.in | Scroll-led narrative with a hero object transforming through sections | Landing act structure | One hero box persists across at least six acts and visibly changes state (stock → phantom → fixed) |
+| lusion.co | Physics-feeling motion, soft lighting, playful hover reactions | Micro-interactions, product-box hover | Every hero object shows a visible hover or tap response and returns to rest; no dead hover |
+| unseen.co | Cinematic camera moves, big typographic scale, page transitions | Camera dolly through the shelf, route transitions | The move into Login leaves no empty-canvas flash; the same WebGL context survives the route change |
+| petralithe.com | Material and shader showcase, mineral-like surfaces | Clay material and outline-and-shadow shader | The specimen page shows both at three tiers; both appear in the shader inventory |
+| cornrevolution.resn.global | Instanced objects en masse, scroll-triggered transformations | Hundreds of instanced products on the shelf wall | At least 480 instances transform in one scroll beat with one draw call per instanced mesh (`renderer.info` recorded) |
+| xr.noomoagency.com | Immersive UI, depth, HUD overlays | In-app HUD over the 3D twin | HUD values are DOM text, readable by a screen reader |
+| vision.avatr.com | Product-reveal lighting and slow orbit | Hero reveal | Orbit at most 12°, eased light, no spin; reduced motion shows a still pose |
+| porsche.com/motorsport | Data-meets-speed storytelling, strong grid and type | Data typography and number counters | Numbers use tabular mono figures; a counter animates only when its value really changes |
+| lunarwheel.it | Scroll-scrubbed timeline of a single object | Sales-vs-stock ribbon scrub | Scrolling back restores the earlier day exactly (automated pose test) |
+| awwwards three.js / animation lists | Pattern catalogue | Review for performance tricks and pitfalls | The ADR lists at least three pitfalls found and how the build avoids each |
+| teasertrack.cc, scrollytelling.ai | Scroll-story catalogues | Pacing and section length | No act exceeds 2.5 viewport heights; each act carries one message |
 
 ### 7.8 Performance and accessibility rules
 
@@ -530,6 +556,40 @@ Background colour wipes between acts (§7.3). Copy is short and uses the real RT
 - `prefers-reduced-motion` honoured; every animation has a still equivalent; keyboard navigable; focus order logical; contrast checked; all information in 3D is repeated in DOM text for screen readers.
 - Pause rendering when the tab is hidden; dispose geometries and textures on route change; no layout thrash.
 - **Targets to verify, not promises:** LCP < 2.5 s on throttled mobile for the landing text; CLS < 0.1; sustained ~60 fps on a mid-range phone in `medium`, ≥ 30 fps floor in `low`. Test in headless Chromium with software GL gives *pessimistic* numbers; final figures must come from a real phone and be recorded with the device model.
+
+### 7.9 3D quality bar and budgets
+
+Every 3D prompt (15B, 16, 16B, 17, 17B, 18) answers Q1–Q12 in its report with evidence (a screenshot path, a number or a test name). A "no" is fixed or listed as a known miss. Numbers below are **[Target]**; measured values go to `docs/EVIDENCE.md` with the device and browser.
+
+| # | Quality item | How it is checked |
+|---|---|---|
+| Q1 | **Silhouette.** Each hero object (box, shelf, tag, crate) reads as a recognisable flat silhouette at 160 px wide | Contact-sheet screenshot on the specimen page |
+| Q2 | **One light story.** A single key-light direction in every scene; shadows soft and on the same side | Contact-sheet comparison |
+| Q3 | **Tokens only.** No colour literal in `web/three/` | Automated test fails the build |
+| Q4 | **Matte clay.** Roughness inside a recorded band, no emissive, no specular glare, no bloom or glow | Material parameter test and screenshot |
+| Q5 | **Clean edges.** Bevelled boxes; no shimmer in a slow camera move | 2-second capture and review; anti-aliasing mode recorded per tier |
+| Q6 | **Motion has a cause.** Each moving thing has a one-line reason in the act sheet; durations and easings come from motion tokens; scrub is reversible | Act sheet review; automated pose test |
+| Q7 | **Camera is continuous.** No pops in a scripted scroll; field of view 28–45°; no roll except Act 8 | Scripted scroll records the largest per-frame position jump |
+| Q8 | **Budgets met** (table below) | `renderer.info` and frame-time capture, saved under `reports/perf/` |
+| Q9 | **Fallbacks.** `static` tier complete; reduced-motion poses; context loss handled | Playwright with forced tier and `WEBGL_lose_context` |
+| Q10 | **Accessible.** Canvas is `aria-hidden`; every 3D fact also exists as DOM text; keyboard path | Automated test plus axe-core |
+| Q11 | **Not templated.** Written critique against §7.2 using the screenshots | Critique file in `reports/3d/` |
+| Q12 | **Clean lifecycle.** After 10 route changes the geometry and texture counts in `renderer.info.memory` return to baseline; zero console errors or warnings | Playwright script |
+
+Budgets by tier **[Target]**:
+
+| | `high` | `medium` | `low` | `static` |
+|---|---|---|---|---|
+| Pixel-ratio cap | 2 | 1.5 | 1 | n/a |
+| Landing instances, peak act | 600 | 300 | 150 | 0 |
+| Store twin instances | 800 | 800 | 400, top-ranked first | 0 (accessible list only) |
+| Draw calls, landing peak | ≤ 60 | ≤ 45 | ≤ 30 | 0 |
+| Triangles, landing peak | ≤ 400 k | ≤ 200 k | ≤ 80 k | 0 |
+| Shadows | one soft shadow map for the hero, plus contact shadows | contact shadows only | pre-drawn blob shadows | none |
+| Post-processing | subtle ambient occlusion and SMAA only | none | none | none |
+| Frame-time goal | p95 ≤ 16.7 ms on a desktop GPU | p95 ≤ 16.7 ms on a mid-range laptop or phone | p95 ≤ 33 ms | n/a |
+
+Motion tokens (defined once in `web/lib/tokens.ts`, **[Target]** ranges): micro feedback 120–180 ms, interface transitions 200–300 ms, scene beats 600–900 ms; ease-out for arrivals, ease-in-out for camera, linear only for scroll-scrubbed values.
 
 ---
 
@@ -565,7 +625,12 @@ Real-time stance: the data is daily, so the honest design is a **scheduled incre
 | Reproducible | `make setup`, `make dev`, `make test`, `make backtest` work from a clean clone (verified in Prompt 31) |
 | Dataset utilisation | Every provided file is used and `docs/DATA_CONTRACT.md` says how |
 | Honest docs | `docs/EVIDENCE.md` lists each claim, the command, the date, the data |
-| Documentation | Architecture, engine, API (OpenAPI), security, runbook, extending guide, ADRs |
+| Documentation | Architecture, engine, API (OpenAPI), security, runbook, extending guide, CI, ADRs |
+| Continuous integration | `ci-green` required check; pinned, linted workflow; `make ci-full` reproduces it locally (`docs/CI.md`) |
+
+### 9.1 Continuous integration
+
+GitHub Actions runs `server`, `web`, `e2e`, `audit` and `secrets` jobs, and an aggregate job `ci-green` that fails if any required job failed, was cancelled or was skipped. Each job only calls `make` targets. After every push the human waits for `ci-green`; an agent can never declare CI green because it cannot push. The full contract, the reference workflow (linted with actionlint on 2026-12-17, **not yet run on GitHub**), the failure catalogue and the verification steps are in [`docs/CI.md`](docs/CI.md).
 
 ---
 
@@ -578,7 +643,10 @@ make setup            # installs server and web dependencies (checks tool versio
 make seed-synthetic   # builds clearly labelled synthetic data and the app database
 make dev              # API on :8000, web on :3000 (two processes)
 make submit           # writes the ranked list in the organisers' exact format (from the walking skeleton onward)
-make test             # all suites
+make test             # unit, property, integration and security suites
+make e2e              # Playwright end-to-end tests (needs a browser)
+make ci               # lint, types, tests, audits (fast)
+make ci-full          # ci plus e2e: what GitHub runs, on your laptop
 make backtest         # writes reports/ stamped with commit and dataset hash
 make seed-real        # after placing official files in data/raw/
 ```
@@ -605,7 +673,7 @@ Why a hidden-state model and not a classifier · how leakage is prevented (show 
 
 ## 12. Honesty and AI-use declaration
 
-The code, documentation and this specification were produced with AI assistance (Claude for specification and prompts, Gemini Antigravity for implementation). The team declares this as the organisers require, reads and understands every module, and verifies behaviour through the tests listed above. Metrics are reported only from commands in `docs/EVIDENCE.md`. Confirm with the organisers that AI-written code is permitted for the prototype stage.
+The code, documentation and this specification were produced with AI assistance (Claude for specification, prompts and review, Gemini Antigravity for implementation). The team declares this as the organisers require, reads and understands every module, and verifies behaviour through the tests listed above. Metrics are reported only from commands in `docs/EVIDENCE.md`. Confirm with the organisers that AI-written code is permitted for the prototype stage.
 
 ## 13. Team
 
