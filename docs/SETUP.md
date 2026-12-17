@@ -120,3 +120,17 @@ Defined in `README.md` §10 and `PROMPT.md` Prompt 1 (`Makefile` targets not cre
 - `make test` / `make lint` / `make typecheck` — run quality gates (`[Pending Prompt 1]`)
 - `make submit` — produce ranked submission file (`[Pending Prompt 4B]`)
 - `make backtest` — run rolling-origin backtest & write `reports/` (`[Pending Prompt 9]`)
+
+
+---
+
+## 6. Pre-commit Hooks
+
+`.pre-commit-config.yaml` runs `ruff`, `ruff-format`, `gitleaks`, `actionlint`, and `prettier` locally before each commit.
+
+Install and verify hooks once `pre-commit` is available:
+
+```bash
+pre-commit install
+pre-commit run --all-files
+```
