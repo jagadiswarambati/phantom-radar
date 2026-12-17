@@ -1,153 +1,119 @@
-# PROMPT.md — Build prompts for Gemini Antigravity (v3)
+# PROMPT.md — Build prompts for Gemini Antigravity (R1 pack edition, from Prompt 8)
 
-Read `README.md` (what we build and why) and `RULES.md` (binding rules) first. This file is the **ordered build script**. Prompts contain no code on purpose; the agent writes it.
+This file replaces the earlier PROMPT.md. Prompts 0 to 7 (and the extra Prompt 7R you ran) are **already done in your repository**, so they are not repeated here. Start at **Prompt 8**. README.md and RULES.md in your repository are the versions your Antigravity run already updated (Rule 31 slot filling, Rule 33 gated learner); **do not replace them** with older copies.
+
+## State of the project (from your Prompt 7R report, Thu 17 Dec 21:46)
+
+| Item | Status |
+|---|---|
+| Official R1 pack (Saffron Retail, 25 stores, 800 SKUs, 548 days, 7,970,112 rows) | in git-ignored `data/raw/`, `evaluate.py` unmodified, schema map and ingest done |
+| Engine L1 to L7 (demand, suspicion filter, features, typology, pipeline) | done; causal `on_hand_eod` outage carry-forward and closed-store-day immunity done |
+| Official export (`predicted_type`, slot fill to 20, `cli.submit` with `--as-of`) | done; `submission/R1_predictions.csv` has 14,000 rows (28 days x 25 stores x 20) |
+| Local gate | 58 backend tests, mypy strict, ruff, import-linter 3 contracts, frontend lint and 1 Vitest test all passed |
+| Dev score (13 dev stores, official `evaluate.py`) | precision@20 **0.3649**, ceiling 0.8656, row recall 0.3728, episode recall 0.1799, delisted share 0.0486 |
+| Official baseline for comparison | precision@20 **0.3965** (N = 7 silent days, rank = rate x run) |
+| GitHub Actions | **unverified**: the agent cannot push. You must push and look |
+| Not done yet | optimiser (Prompt 8), backtest (9), learned ranker (9B), impact (10), submission package (10B), insight layers (7A to 7D), secure server, API, frontend, hardening, deployment, audit |
+
+## Repository reality (every prompt box repeats this, because boxes are pasted alone)
+
+- The **Python project root is `server/`** (its `pyproject.toml` is there). Modules are `app`, `engine`, `cli`. Commands run from `server/`: `uv run python -m cli.submit`, `uv run python -m cli.profile`, `uv run pytest`. Do not move the project to the repository root.
+- Tests: `server/tests` run in CI. `server/tests_real` need the official pack and run only locally through `make verify-real`; they must never run in CI.
+- Config files: `server/config/schema_map.yaml`, `server/config/submission_format.yaml`. Data location setting: `RAW_DATA_DIR` (see `.env.example`, `resolve_r1_data_dir`).
+- This is a **Windows** machine. GNU `make`, `gitleaks` and `actionlint` were not on the PATH. If `make` is missing, run the commands inside the Makefile target (read the Makefile) from the right folder, use `corepack pnpm` for the web app, and say which you ran. You may install make yourself (manual item M30).
+- `docs/adr/` already has ADRs up to 0006; use the next free number. `docs/plans/PROMPT-7R.md` exists.
+
+## Official pack: every file, and how it is used
+
+| File in the pack | Rows | Used for | Never used for |
+|---|---:|---|---|
+| `data/daily_sales_inventory.parquet` | 7,970,112 | the only observations table (date, store_id, sku_id, units_sold, on_hand_eod, on_promo). Full panel; some `on_hand_eod` missing (about 0.06 percent) and some whole-store feed outages: carry the last known value forward, causally | anything dated after D-1 when listing day D |
+| `data/daily_sales_inventory_sample_2stores.csv` | 110,400 | a quick look, and a tiny fixture idea only | training or scoring (it duplicates the main table for 2 stores) |
+| `data/store_master.csv` | 25 | format (Hyper, Market, Express), size, city, state, tier, region, opening date as features; `label_split` only to know which stores are dev (13) and test (12) | a model feature (it would leak the split) |
+| `data/sku_master.csv` | 800 | category, sub-category, brand, pack size, price, cost, margin, shelf-life class, case pack: features, the business objective, and the rupee estimate | |
+| `data/promotion_calendar.csv` | 1,789 | already summarised in `on_promo`; promo history before D-1 as a feature; the promo of day D itself only through the `use_target_day_promo` option (default off, because the rule is data up to D-1) | |
+| `data/holiday_calendar.csv` | 27 | holiday proximity features; `scope` is regional and `date_certainty` varies (moon-sighting dates can shift by a day) | |
+| `data/dev_labels.csv` | 2,905 episodes | evaluation, list-behaviour analysis, and (only Prompt 9B, only if the organisers allow) training the gated learner | any test-store decision; hidden test labels do not exist |
+| `data/dev_truth.csv` | 24,639 label-days | the input of `evaluate.py` on dev; training targets in 9B | |
+| `sample_submission.csv` | 14,000 | format reference only | |
+| `evaluate.py` | | official scorer, called unmodified; K = 20 | never edited |
+| `baseline/baseline.py` | | the reference to beat (0.3965 dev) and a comparison inside the backtest | never copied as the solution |
+
+Facts measured from the labels, used in the design: phantom episodes are short (median about 3 days, 2,039 episodes), misplaced about 5 days (829 episodes), delisted episodes are very long (median about 37 days, only 37 episodes but 1,483 labelled days). Positives are about 3 percent of store-SKU-days. The pack says stock counts happen at the start of each month and that labels do not react to your lists.
 
 ## How to use
 
-1. Put `README.md`, `RULES.md`, `PROMPT.md` in an empty Git repo. Load `RULES.md` as the workspace rule in Antigravity.
-2. Do the **Layer 0 manual work** below.
-3. Every prompt below is in a **box**. Copy the whole box (the copy icon at the box's top-right on GitHub, or select all inside it) into a new Antigravity task. Each box already contains the short working rules. Run prompts **in order, one per task**. Never merge two.
-4. After every prompt, read its Report, then run the **Gate** yourself. Move on only when it is green.
-5. Items in `[square brackets]` are yours to fill. Items marked **YOU** are manual steps the agent cannot or must not do.
-6. **Never paste a password, key, or connection string into the Antigravity chat or into any file that is committed.** Secrets go only in `.env` (git-ignored) and in the hosting dashboards.
+1. Open the repository in Antigravity with `RULES.md` loaded as the workspace rule.
+2. Do the **manual items** below that apply to the next prompt.
+3. Copy **one prompt box** into a new Antigravity task. Run prompts in order. Never merge two.
+4. When the agent finishes, run the Gate yourself, then paste the bash box below the prompt into Git Bash. **Open the GitHub Actions tab; the run must be green before the next prompt.** If it is red, use Prompt 30i.
+5. **Never paste a password, key or connection string into the Antigravity chat or any committed file.** Secrets live only in `.env` (git-ignored) and hosting dashboards.
 
----
+## Order of prompts from here (and why)
 
-## Start here (5 steps, in order)
+| Step | Prompt | Why now |
+|---|---|---|
+| 1 | **8** Ranking optimiser, decoy control | closes the verified gap to the baseline (0.3649 to at least 0.3965) |
+| 2 | **9** Backtest, store-grouped splits, list behaviour | one honest yardstick for everything after it |
+| 3 | **9B** Learned re-ranker (gated; needs M31) | the main lever toward the 0.8656 ceiling |
+| 4 | **10B** Submission package and as-of proof | a valid submission exists early; protects against a rule 6 to 8 failure |
+| 5 | **10** Impact calculator | the rupee estimate the problem statement asks for |
+| 6 | **7A, 7B, 7C, 7D** Insight layers, then re-run Prompt 9 | the differentiators (routing, onset, blind spots, fix closure) |
+| 7 | **11 to 14B** Secure server, API, jobs, logging, Docker | the demo app needs a real backend |
+| 8 | **15 to 22** Frontend, then **23 to 25** performance, tests, security review | the visible product |
+| 9 | **28, 29, 31** (and 26, 27, 27A only if you deploy) | demo mode, surprise challenge, truth audit |
 
-1. Do the **manual checklist M1–M6** below (installs, GitHub repo, rules, data, problem text). Put the three spec files in the repo root and commit.
-2. Put the official RT-01 files in `data/raw/` if you have them (never commit them).
-3. In Antigravity: load `RULES.md` as the workspace rule, then copy the **Prompt 0** box.
-4. Run Prompts 1 → 2 → 3 → 4 → **4B (walking skeleton)**. Do not start the frontend polish before 4B passes.
-5. Then follow the order of the layers. After every prompt: read the Report, run the Gate yourself, commit.
+If time is short, do steps 1 to 4, then Prompt 28 (demo mode) and Prompt 31 (audit). Never skip 31.
 
-**Minimum winning slice (protect this; build everything else only after it works):** the engine with its invariant tests; the official-format `make submit` export; Today's 20 with the sales-vs-stock chart; Login/Sign-up with invites; the landing page with a working `static` fallback; the basic verify-and-fix loop; chain-wide routing in basic form; an honest README and EVIDENCE file.
+## Your manual work (only what is still open)
 
-## Your manual work: master checklist (do these yourself, at these moments)
-
-The agent cannot or must not do these. Each item says **when** (before which prompt), **how**, and **why it matters**. Tick them off as you go.
-
-### Before you start (today)
-
-| # | Do before | Task | Step by step | Why it is useful |
+| # | Do before | Task | Step by step | Why |
 |---|---|---|---|---|
-| M1 | Prompt 0 | Install tools | Install Git, Node.js LTS, Python 3.12+, `uv`, a Chromium browser, Antigravity. Windows: install WSL2 and work inside it. Then in a terminal run each tool's version command and keep the output | Prompt 0 compares these against what the project needs; missing tools stop the build later |
-| M2 | Prompt 1 | Create the GitHub repository | github.com → New repository → name it → private → add no files. On your laptop: `git init`, add the remote GitHub shows you, copy `README.md`, `RULES.md`, `PROMPT.md` into the folder, `git add .`, `git commit`, `git push` | Gives version history and lets CI checks (Prompt 1) run; you can roll back any bad agent change |
-| M3 | Prompt 0 | Load the rules into Antigravity | Open the repo folder in Antigravity. In its settings find where workspace rules or custom instructions go and paste the contents of `RULES.md` (exact menu names not verified; look in settings). Keep terminal command approval on | Every prompt then runs under the same binding rules (truthfulness, security, design). Approval-on stops accidental deletes or secret leaks |
-| M4 | Prompt 1 | Prepare the secrets file | Prompt 1 creates `.env.example`. Copy it to `.env`. Generate the random `SESSION_SECRET` with the command that `docs/SETUP.md` (Prompt 0) gives you. Never paste real values into the chat or commit `.env` | The server refuses to start without valid settings, and secrets never reach GitHub |
-| M5 | Prompt 2 | Get the real data | Log in to https://www.zenith2k26.tech/ → problem statements / datasets for RT-01 → download every data file and `evaluate.py` into `data/raw/` in the repo. Do not commit them | Real files let Prompt 2 write a verified data contract and Prompt 4B produce a real score. Without them everything runs on synthetic data |
-| M6 | Prompt 2 | Save the problem text | Create `docs/problem_statement.md`, paste the RT-01 problem statement (the same text you attached to our chat) | Gives the agent the exact output format and scoring rule when `data/raw/` is empty or incomplete |
+| M30 | Prompt 8 | Make `make` work on Windows (optional) | Either install GNU Make (for example with a package manager such as winget or Chocolatey; the exact package name was not verified) or run the Makefile commands the agent prints. Git Bash from Git for Windows is enough to run the commit boxes | The prompts say `make <target>`; without it the agent runs the underlying commands |
+| M31 | Prompt 9B | Ask the organisers if training on the public `dev_labels` is allowed | Ask at the help desk or in the event channel: "May we train a model on dev_labels.csv / dev_truth.csv? The test is on different stores." Write the answer and time in `docs/EVIDENCE.md` | Using labels the rules forbid could void your score. If they say no, skip Prompt 9B |
+| M32 | Prompt 10B | Save the Participant Coding Guidelines text | Copy the text of rule 12 (README requirements) and anything about the zip into `docs/participant_guidelines.md` and commit it | Lets the agent follow the exact README requirements instead of guessing |
+| M33 | Prompt 10B | Choose your team ID | The organisers' `teamID_R1.zip` uses your assigned team ID. Keep it handy for `--team-id` | Wrong zip name can cause trouble at submission |
+| M34 | Now | Push and look at Actions | `git push`, open the repository's Actions tab, and confirm the latest run is green. If it is red, copy the first error lines into Prompt 30i. Do this before Prompt 8 | The agent could not verify CI; this is the first real proof |
+| M10 | Prompt 11 | Create the first admin | Run the create-admin command the agent documents; type a long passphrase at the prompt (never in a file); store it in a password manager | Without an admin nobody can create invites |
+| M11 | Prompt 15B onward | Create test users | Log in as admin, create one invite per role, sign up in a private window | Proves invites and store isolation as a real user sees them |
+| M12 | Prompts 15 to 22 | Review every screenshot | Open the agent's screenshots in `reports/screens/`: templated? bright? readable? Reply with specific complaints | You are the design judge |
+| M13 | Prompts 17, 20, 23 | Test on a real phone | Same Wi-Fi, open the laptop's local address, scroll the landing page, try Verify mode; note model and stutter in `docs/EVIDENCE.md` | Headless tests cannot show phone smoothness |
+| M16 | When announced | Paste the surprise challenge | Verbatim into Prompt 29's `[PASTE...]` slot | Keeps the new requirement inside the architecture |
+| M17 | Before the demo | Record a fallback video | Screen-record a full run-through | Insurance against Wi-Fi or laptop failure |
+| M18 | Before submitting | Team details and AI-use declaration | README team names; the declaration must be true; confirm with organisers that AI-written code is allowed | False declarations risk disqualification |
+| M19 | Before submitting | Final audit | Prompt 31 in a new session, then follow the README yourself from a fresh clone | Catches unsupported claims and broken setup steps |
 
-### While building Layers 1–4
-
-| # | Do at | Task | Step by step | Why it is useful |
-|---|---|---|---|---|
-| M7 | After every prompt | Run the Gate yourself | Open a terminal in the repo, run the exact Gate command the prompt lists, read the output. Green → `git commit`. Red → paste the failing output back to the agent and ask it to fix, not to skip the test | The agent can report success wrongly. Your own run is the only trustworthy check |
-| M8 | After Prompt 1 | Push and watch CI | `git push`, open the repo's Actions tab on GitHub, confirm the workflow runs | Proves checks work off your machine too; the automated evaluator may also see this |
-| M9 | After Prompt 4B | Check the submission file | Open the file `make submit` wrote. Compare its columns and format with what `evaluate.py` or the problem statement expects. If anything looks off, tell the agent | The organisers' evaluator reads this format first. A wrong format can zero the score |
-| M10 | Prompt 11 | Create the first admin | Run the `create-admin` command the agent documents; type a long passphrase at the prompt (not in a file). Store it in a password manager | Without an admin nobody can create invite codes, so nobody else can sign up |
-| M11 | Prompt 15B onward | Create test users | Log in as admin → Admin → Invites → create one invite per role (manager for one store, analyst, HQ planner) and sign up through the Sign-up page in a private window | Proves invites and store isolation work as a real user would experience them |
-
-### While building Layer 5 (frontend)
-
-| # | Do at | Task | Step by step | Why it is useful |
-|---|---|---|---|---|
-| M12 | Prompts 15–22 | Review every screenshot | The agent saves screenshots (desktop and phone) in `reports/`. Open each. Ask: does it look templated? is it bright and colourful? is any text hard to read? Reply with specific complaints | You are the design judge. The agent cannot reliably see "AI slop" in its own work |
-| M13 | Prompt 17, 20, 23 | Test on your real phone | Make sure phone and laptop are on the same Wi-Fi. Start the dev server so it listens on the network (the agent documents how), open the laptop's local address on the phone. Scroll the landing page, try Verify mode, note any stutter and your phone model | Headless tests cannot measure real phone smoothness. This is the only true mobile check |
-| M14 | Prompt 15 | Approve fonts and colours | Look at the type and colour specimen the agent produces; confirm or request changes | These set the whole look; cheap to change now, expensive later |
-
-### Before and during the event
-
-| # | Do at | Task | Step by step | Why it is useful |
-|---|---|---|---|---|
-| M15 | Event hour 0 | Swap in real data | Put the official files into `data/raw/` (replace any earlier ones), then ask the agent to repeat Prompt 2, Prompt 4, run `make submit` and the official `evaluate.py` | First real score and first real backtest; this tells you whether the engine needs tuning |
-| M16 | When announced | Paste the surprise challenge | Copy the organisers' text verbatim into Prompt 29's `[PASTE VERBATIM]` slot and run it | Keeps the new requirement inside the architecture instead of breaking it |
-| M17 | Before the demo | Record a fallback video | Screen-record a full run-through on the local demo | If Wi-Fi or the laptop fails, you still show the product |
-| M18 | Before submitting | Fill team details and declaration | README §13 team names and roles; README §12 AI-use declaration must be true. Confirm with the organisers that AI-written code is allowed | Honest declarations are required by the rules; false ones risk disqualification |
-| M19 | Before submitting | Run the final audit | Run Prompt 31 in a **new** Antigravity session, then follow the README from a fresh clone yourself | Catches claims without evidence and setup steps that fail on a clean machine |
-
-### Only if you do the cloud step (Layer 7, Phase B)
-
-| # | Do before | Task | Step by step | Why it is useful |
-|---|---|---|---|---|
-| M20 | Prompt 26 | Create the Supabase project | supabase.com → sign up → New project → name, strong database password (save in a password manager), nearest region → wait until ready → *Connect* panel → copy the pooler connection string. Put it only in your local `.env` and later in Render. Do not use the `anon` or `service_role` keys | Gives the free Postgres database that enables row-level security |
-| M21 | Prompt 27 | Deploy the API on Render | render.com → New → Web Service → connect the GitHub repo → root directory `server` → free instance → paste the environment variables from §0.3 in Render's dashboard → health check path `/healthz`. Build and start commands come from `docs/SETUP.md` | Hosts the API for a live link. Free services sleep after 15 minutes of no traffic and take about a minute to wake |
-| M22 | Prompt 27 | Deploy the web app on Vercel | vercel.com → Add New → Project → import the repo → root directory `web` → set `BACKEND_URL` to the Render address → deploy. Then in Render set `ALLOWED_ORIGINS` to the Vercel address and `COOKIE_SECURE=true` | Public front door; the browser then talks to one address, so login cookies work |
-| M23 | Prompt 27 | Load data and check the size | Run `export-snapshot` from your laptop with the cloud connection string in your terminal environment; read the size report; stop if it exceeds the budget | Free Supabase has 500 MB; going over breaks the project |
-| M24 | Demo week | Keep it alive and backed up | Log in to the live site at least weekly (free Supabase projects pause after a week of inactivity); take the documented database export (no automatic backups on the free plan); wake Render two minutes before any live demo | Avoids a dead or empty demo |
-
-
-### AWS option (Layer 7, only if you choose AWS instead of Supabase, Render and Vercel)
-
-| # | Do before | Task | Step by step | Why it is useful |
-|---|---|---|---|---|
-| M25 | Prompt 27A | Create the AWS account safely | Sign up at aws.amazon.com; turn on multi-factor sign-in for the root user; do not create root access keys; create a normal admin user for daily work | The root user can do anything and cannot be recovered easily if stolen |
-| M26 | Prompt 27A | Set a cost alarm first | In the AWS console open Budgets, create a monthly cost budget with an email alert at a small amount you choose. Read the Free Tier terms: the credits page says new accounts get $100 in credits plus up to $100 to earn, usable up to 6 months, and does not say what happens when they end | Avoids a surprise bill |
-| M27 | Prompt 27A | Launch the instance and bucket | Follow `docs/DEPLOY_AWS.md`: create a key pair (keep the private key file out of the repo), launch a free-plan-eligible instance, open only ports 80 and 443, create a private S3 bucket with encryption and public access blocked | The agent cannot do this for you and must never receive your keys |
-| M28 | Prompt 27A | Decide HTTPS route | Option 1: you have a domain, point it at the instance and the reverse proxy gets a certificate. Option 2: use CloudFront's default address. Tell the agent which one | Browsers and secure cookies need HTTPS |
-
-> Items M1–M14 are needed for the core product (Phase A). M20–M24 (Supabase, Render, Vercel) or M25–M28 (AWS) are needed only if you deploy to the cloud. If you skip the cloud, demo from your laptop with the offline demo mode (Prompt 28).
+Cloud items (only if you deploy): **M20 to M24** (Supabase, Render, Vercel) or **M25 to M28** (AWS) are listed under Prompts 26, 27 and 27A.
 
 ### How to commit and push after each prompt (do this every time)
 
-1. Run the Gate yourself and read the output. If it is red, paste the failing output back to the agent and ask it to fix the cause.
-2. Paste the **bash box** under the prompt into your terminal (Git Bash, WSL or macOS/Linux terminal; PowerShell will not run these). It shows `git status`, stages everything, **refuses to commit if `.env`, `data/raw/` or a database file is staged**, then commits with the message and pushes the current branch.
+1. Run the Gate yourself and read the output. If red, paste the failing output back to the agent and ask it to fix the cause.
+2. Paste the **bash box** below the prompt into Git Bash (PowerShell will not run it). It stages everything, **refuses to commit if `.env`, `data/raw/` or a database file is staged**, then commits and pushes.
 3. The agent never commits or pushes; only you do.
-4. First push only: if Git says no remote exists, run `git remote add origin <your GitHub repo URL>` once, then paste the box again.
-5. Optional honesty trailer: add a last line such as `Co-authored-by: Gemini Antigravity` inside the message if you want the history to show AI assistance, consistent with your AI-use declaration.
-6. If the agent did less than the prompt asked, edit the message to describe what the commit really contains.
+4. If Git says no remote exists, run `git remote add origin <your GitHub repo URL>` once.
+5. **Keep GitHub Actions green.** Open the Actions tab after every push. A green `make ci` (or its commands) plus a green Actions run is the definition of done. If red, use Prompt 30i.
+6. CI never needs the official data or secrets. If a CI job needs either, that is a bug: use Prompt 30i.
+7. If the agent did less than the prompt asked, reply: `You stopped early. Continue with the remaining tasks T<n> to the end of the TASKS list, then run the GATE and print the FINISH report. Do not redo finished tasks.`
 
-**If Antigravity only did part of a prompt** (for example only wrote a document): reply in the same task with: `You stopped early. Continue with the remaining tasks T<n> to the end of the TASKS list, then run the GATE and print the FINISH report. Do not redo finished tasks.` If it keeps stopping, check whether Antigravity is in a planning mode that waits for approval (exact setting names not verified), approve the plan and tell it to continue.
+### Who the agent plays (every box starts with a ROLE line)
 
-## Layer map (what gets built, in plain words)
+Every prompt box has the same skeleton so Antigravity cannot skip parts: **ROLE, EXECUTION MODE, GOAL, TASKS (T0 to Tn), CONSTRAINTS, ACCEPTANCE, GATE, FINISH**.
 
-| Layer | Name | What it is | You will have afterwards | Phase |
-|---|---|---|---|---|
-| 0 | Environment and accounts | Your computer and online accounts prepared | Tools installed, accounts created, `.env` rules understood | A |
-| 1 | Foundation | Project skeleton, quality checks, and the real data studied | Repo that fails builds when rules break; a data contract written from the real files | A |
-| 2 | Storage and ingest | Database design, safe loading of data, synthetic test data | Data loaded safely, bad rows quarantined, SQLite app database | A |
-| 3 | Detection engine and insight layers | The maths that decides which SKUs look phantom, plus: chain-wide vs local routing, when and why it started, what the data cannot see, and what to do after a find | Ranked lists, reasons, HQ queue, blind-spot map, backtest report, rupee estimate | A |
-| 4 | Secure server | Login, permissions, store isolation, API, daily jobs, audit log | A running API where a manager can see only their store | A |
-| 5 | Frontend | Bright colourful design system, 3D engine, Login/Sign-up, scroll-story landing, store twin, lists, charts, fix card, HQ queue, blind-spot map, verify mode, impact, admin | The product people see | A |
-| 6 | Hardening | Speed, mobile, accessibility, tests, independent security review | Evidence that it works and is safe | A |
-| 7 | Cloud | Supabase database, row-level security, Vercel + Render deployment | A live link | B |
-| 8 | Demo and event day | Offline fallback, proof page, surprise-challenge prompt, maintenance prompts, final truth audit | Something you can demo even with no Wi-Fi | A/B |
-| 9 | Stretch | Learned re-ranker, admin 2FA, Redis, dashboards, load tests | Extras if time remains | C |
-
-**Phases:** A = runs on one laptop with zero accounts. B = free cloud. C = optional extras. Never start B until A is green.
+| Layer | Prompts | Role |
+|---|---|---|
+| 3 | 8, 9, 9B, 10, 10B, 7A to 7D | ranking engineer, ML-evaluation engineer, ML engineer, analytics engineer, release engineer, data scientists |
+| 4 | 11 to 14B | application-security, API, SRE, DevOps engineers |
+| 5 | 15 to 22 | design-system engineer, creative technologists (R3F, shaders, Lenis, GSAP), accessibility and front-end engineers |
+| 6 | 23 to 25 | web-performance, QA automation, independent security reviewer |
+| 7 | 26, 27, 27A | database, cloud and AWS engineers |
+| 8 | 28, 29, 30a to 30i, 31 | reliability, staff, debugging, release, incident, CI/CD engineers; independent auditor |
+| 9 | S1 to S5 | optional stretch specialists |
 
 ---
 
-# LAYER 0 — Environment and accounts (manual)
+## Environment values reference
 
-**What this layer is:** your machine and accounts. Nothing is coded.
-
-### 0.1 Tools to install (YOU)
-
-| Tool | Needed for | Notes |
-|---|---|---|
-| Git | version control | |
-| Node.js, current LTS (check nodejs.org for 22 or 24) | web app | then run `corepack enable` so `pnpm` is available |
-| Python 3.12 or newer | server and engine | |
-| `uv` (Python package manager) | locked installs | install from the official Astral docs |
-| Gemini Antigravity | the coding agent | sign in with your Google account |
-| A Chromium browser | tests and 3D checks | |
-| Docker Desktop | **optional**, nothing requires it | skip if your laptop is slow |
-| Windows only | Linux-like shell | use **WSL2** and keep the repo inside the WSL filesystem. This is advice; it was not tested on your machine |
-
-### 0.2 Accounts (YOU) — needed for different layers
-
-| Account | Needed from | Cost | What you do |
-|---|---|---|---|
-| GitHub | Layer 1 | free | Create the repo (private until the event rules say public), enable Dependabot alerts |
-| Supabase | Layer 7 only | free | See Layer 7 manual steps |
-| Vercel | Layer 7 only | free (Hobby) | See Layer 7 |
-| Render | Layer 7 only | free web service | See Layer 7 |
-| Any email for demo users | Layer 4 | — | Not needed; demo users are created by a command |
-
-There are **no third-party APIs and no API keys** needed for Phase A. The only secrets are the ones you generate yourself (below).
-
-### 0.3 Secrets and environment values (YOU generate; agent never sees real values)
+### Secrets and environment values (you generate; the agent never sees real values)
 
 The agent creates `.env.example` with these names and dummy values. You copy it to `.env` and replace each placeholder.
 
@@ -164,512 +130,28 @@ The agent creates `.env.example` with these names and dummy values. You copy it 
 
 **Replacing values later (Phase A → B):** change `DATABASE_URL`, `ALLOWED_ORIGINS`, `COOKIE_SECURE`, `BACKEND_URL` in the hosting dashboards. Do not edit code. Rotate `SESSION_SECRET` by changing it in the dashboard; everyone is logged out, which is fine.
 
-### 0.4 Antigravity safety setup (YOU)
 
-- Keep terminal command approval on for anything that reads `.env`, touches the network, installs packages or deletes files. (Exact setting names in Antigravity were not verified; look in its settings.)
-- Never put `.env` contents in a prompt. Never let the agent print it.
-
-### 0.5 Real data (YOU)
-
-Download the official RT-01 files and `evaluate.py` from https://www.zenith2k26.tech/ and place them in `data/raw/` once the repo exists. They are **not** committed. Also paste the RT-01 problem statement text (the one you attached to our chat earlier) into `docs/problem_statement.md`; it can be committed, since it is public task text. Check that the organisers allow committing it; if unsure, keep it out of git. If you do not have them yet, Layers 1–4 run on synthetic data and **Prompt 2 is repeated** when the real files arrive.
-
-### 0.6 Prompt 0 — Environment check (agent)
-
-**Copy the box below into Antigravity:**
-
-```text
-PROMPT 0 — Environment check
-
-EXECUTION MODE: do ALL the steps below in order in this single run; do not stop after planning; do not wait for plan approval; do NOT run git commit or git push (the human does that); if something fails, fix and rerun; never claim what you did not run.
-
-Read README.md and RULES.md first; they are binding. Work ONLY on this prompt. Before coding, list the files you will touch and your plan in at most 10 lines. Check library APIs in their real documentation or by running them; do not guess. Run the Gate commands and paste the real output. End with a Report: Done / Not done / Evidence / Risks / Next. Never claim what you did not run. If a default is not obvious, stop and ask; otherwise choose the documented default and record an ADR in docs/adr/.
-
-Read README.md and RULES.md. Write `docs/SETUP.md` covering: tool versions required, how to check each (print the actual installed versions), the `.env` table from PROMPT.md §0.3, the exact command to generate a random secret, and how to create the first admin. Then run the version checks on this machine and report which tools are missing. Do not install anything without telling me what and why. Do not create any code yet.
-
-Gate: the report lists real installed versions; missing tools are named.
-```
-
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
-
-```bash
-git status --short
-git add -A
-git diff --cached --name-only | grep -E '(^|/)\.env$|^data/raw/|\.(db|sqlite3?)$' && echo "STOP: a secret or data file is staged. Run: git reset" || { git commit -F - <<'MSG'
-docs: add setup guide and environment check
-
-Document required tool versions, the .env table and first-admin steps.
-Record the versions found on this machine.
-MSG
-git push -u origin HEAD; }
-```
-
+Already in `.env.example` from earlier prompts: `RAW_DATA_DIR` (folder holding the official pack; git-ignored data). `docs/SETUP.md` has the secret-generation command.
 
 ---
 
-## Preamble (paste at the start of every prompt below)
+# LAYER 3 — Detection engine (continues from Prompt 8)
 
-**Copy the box below if you start a fresh Antigravity session (every prompt box already contains a short version):**
+**What this layer is now:** the engine exists and exports an official-format file. These prompts make the ranking trustworthy (8, 9), lift it with a gated learned ranker (9B), package the submission exactly as the organisers require (10B), add the rupee estimate (10) and the differentiating insight layers (7A to 7D).
+**After it:** dev precision@20 above the 0.3965 baseline (or an honest explanation), a validated `dist/<team-id>_R1.zip`, and evidence for every claim.
 
-```text
-You are the lead engineer on "Phantom Radar" (Retail RT-01). Read README.md and RULES.md; they are binding. Work on ONLY the prompt below. Before coding, list the files you will touch and your plan in at most 10 lines. Write typed, documented, tested code. Check any library API in its real documentation or by running it; do not guess. After finishing, run the Gate commands and paste the real output. End with the Report: Done / Not done / Evidence / Risks / Next. If a default is not obvious, stop and ask; otherwise choose the documented default and record an ADR in `docs/adr/`. Never claim what you did not run.
-```
-
----
-
-# LAYER 1 — Foundation
-
-**What this layer is:** the empty-but-strict project skeleton (so mistakes are caught automatically) and a written understanding of the real data (so nothing else is built on guesses).
-**After it:** a repo whose checks fail when rules are broken, and `docs/DATA_CONTRACT.md`.
-
-### Prompt 1 — Scaffold, tooling, CI
+### Prompt 8 — Ranking optimiser, decoy control and tie-breaking (R1)
 
 **Copy the box below into Antigravity:**
 
 ```text
-PROMPT 1 — Scaffold, tooling, CI
+PROMPT 8 — Ranking optimiser, decoy control and tie-breaking (R1)
+
+ROLE: You are a senior ranking and optimisation engineer who removes decoys and ties from a budgeted top-20 list. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
 
 Read README.md and RULES.md first; they are binding. Never claim what you did not run.
 
-EXECUTION MODE (read carefully):
-- This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
-- Do not wait for approval of your plan. Write a plan of at most 15 lines to docs/plans/PROMPT-1.md and carry on. Stop only if you are blocked by a missing input or a decision that changes the design; then state exactly what you need.
-- Task 0 is always: list the existing files and read those related to this prompt. Extend existing files. Never recreate or overwrite work from earlier prompts. Never create files that belong to later prompts.
-- Write real code and real tests; documents alone do not complete this prompt.
-- Do NOT run git commit or git push. The human does that.
-- If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
-
-GOAL: A strict, working project skeleton so mistakes are caught automatically. No business logic.
-
-TASKS (execute all, in order):
-T0. List existing files and read those related to this prompt (and README.md, RULES.md).
-T1. Create the repository layout from README section 5.4: folders server/app, server/engine, server/cli, server/migrations, server/tests, web, data/raw, data/parquet, data/samples, reports, docs/adr, docs/plans, scripts, .github/workflows. Add a .gitkeep in folders that would otherwise be empty.
-T2. Backend: create server/pyproject.toml (Python >= 3.12) with runtime dependencies fastapi, uvicorn, pydantic, pydantic-settings, sqlalchemy, alembic, duckdb, numpy, pandas, pyarrow, argon2-cffi, httpx, and dev dependencies pytest, hypothesis, ruff, mypy, import-linter, pip-audit. Use uv to install and create the lockfile (uv.lock).
-T3. Backend code (minimal): server/app/__init__.py, server/app/settings.py (typed settings read from environment, fail with a clear message if a required value is missing), server/app/main.py with a FastAPI app and a GET /healthz endpoint that returns no data, server/engine/__init__.py. Add server/tests/test_health.py (calls /healthz) and server/tests/test_engine_import.py (engine imports without app).
-T4. Configure ruff, mypy (strict) and pytest in pyproject.toml. Configure import-linter contracts in server/.importlinter: routers -> services -> repositories/domain, and 'engine imports nothing from app'. Create the empty packages needed (server/app/routers, services, repositories, domain, security) so the contracts are meaningful.
-T5. Frontend: inside web/, create a Next.js App Router project with TypeScript, Tailwind, ESLint, no src directory, using pnpm. Use create-next-app non-interactive flags (run `pnpm create next-app@latest --help` to confirm the flags). Turn on TypeScript strict mode. Add Vitest and Playwright with one trivial passing unit test and one trivial Playwright test that opens the home page. Install with pnpm so pnpm-lock.yaml exists.
-T6. Create the root Makefile with REAL targets: setup (uv sync in server, pnpm install in web), dev (API on port 8000 and web on port 3000), test (pytest and vitest), lint (ruff, import-linter, eslint), typecheck (mypy, tsc), audit (pip-audit, pnpm audit). Create the targets submit, backtest, seed-synthetic, seed-real, profile, migrate as stubs that print 'not implemented yet (Prompt N)' and exit with a non-zero status, so nothing is falsely green. Do not call the stubs from test or lint.
-T7. Create .env.example (names and dummy values only, one comment per variable) for: APP_ENV, DATABASE_URL, SESSION_SECRET, DATA_DIR, ALLOWED_ORIGINS, COOKIE_SECURE, BACKEND_URL. Create .gitignore covering .env, data/raw, data/parquet, *.db, *.sqlite, *.sqlite3, node_modules, .venv, __pycache__, .next, reports/*.tmp, test and coverage output. Create .editorconfig.
-T8. Create .pre-commit-config.yaml (ruff, ruff-format, gitleaks, prettier) and describe in docs/SETUP.md how to install it. If docs/SETUP.md already exists from Prompt 0, only append a short section; do not recreate it.
-T9. Create .github/workflows/ci.yml with jobs: lint, typecheck, test (server and web), audit (pip-audit and pnpm audit), secrets scan (gitleaks). Use pinned action versions.
-T10. Prove the guard works: temporarily add an import of server.app inside server/engine, run make lint and show it FAILS, then revert the change and show lint passes.
-T11. Run make setup, make lint, make typecheck and make test. Fix every failure until all pass. Record the exact installed versions of Python, uv, Node, pnpm, Next.js, FastAPI and the main tools in docs/adr/0002-versions.md.
-
-CONSTRAINTS: No business logic. Do not create files that belong to later prompts. Do not run git commit or git push.
-
-ACCEPTANCE (every item must be true before you stop): make lint, make typecheck and make test all pass from a clean state; the deliberate import violation made lint fail and was reverted; every file named above exists (not only docs/SETUP.md).
-
-GATE (run each command and paste the real output): make lint typecheck test (paste the output) and the output of the deliberate failure.
-
-FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
-```
-
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
-
-```bash
-git status --short
-git add -A
-git diff --cached --name-only | grep -E '(^|/)\.env$|^data/raw/|\.(db|sqlite3?)$' && echo "STOP: a secret or data file is staged. Run: git reset" || { git commit -F - <<'MSG'
-chore: scaffold monorepo with strict tooling and CI
-
-Add server/web layout, Makefile targets, ruff, mypy strict, pytest,
-import-linter layer contracts, ESLint, Vitest, Playwright, pre-commit
-and GitHub Actions (lint, types, tests, audits, gitleaks).
-Add .env.example and .gitignore for secrets and raw data.
-MSG
-git push -u origin HEAD; }
-```
-
-**YOU:** push to GitHub; confirm Actions runs.
-
-### Prompt 2 — Data intake and contract
-
-**Copy the box below into Antigravity:**
-
-```text
-PROMPT 2 — Data intake and contract
-
-Read README.md and RULES.md first; they are binding. Never claim what you did not run.
-
-EXECUTION MODE (read carefully):
-- This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
-- Do not wait for approval of your plan. Write a plan of at most 15 lines to docs/plans/PROMPT-2.md and carry on. Stop only if you are blocked by a missing input or a decision that changes the design; then state exactly what you need.
-- Task 0 is always: list the existing files and read those related to this prompt. Extend existing files. Never recreate or overwrite work from earlier prompts. Never create files that belong to later prompts.
-- Write real code and real tests; documents alone do not complete this prompt.
-- Do NOT run git commit or git push. The human does that.
-- If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
-
-GOAL: Understand the real data (or the problem text if data is missing) and write it down as a contract that later prompts follow.
-
-TASKS (execute all, in order):
-T0. List existing files and read those related to this prompt (and README.md, RULES.md).
-T1. Check data/raw/ and docs/problem_statement.md. If data/raw/ is empty, continue in PROVISIONAL mode: derive everything only from the problem statement text; mark each unverified fact UNKNOWN. Never invent a column the statement does not mention.
-T2. Create server/cli/profile.py (run with `make profile`) that uses DuckDB, read-only, to write reports/data_profile.md with: files found, row counts, column names and types, date range, number of stores, number of SKUs, grain (one row per what?), whether zero-sale days exist as rows or are missing, duplicate keys, negative values, stock distribution, share of rows with stock equal to zero, promotion coverage, store attributes and cardinalities, whether price/cost/category/location columns exist, label-file shape if any, and the SHA-256 of every file. If no data exists, the report says so and lists what the problem statement implies.
-T3. Replace the profile stub in the Makefile with a real target that runs the profiler.
-T4. Write docs/DATA_CONTRACT.md: canonical tables, every column with meaning, unit and nullability, how EVERY provided file is used (or why it is not), and the rules: no record is not zero, negative sales are not evidence, closed days, duplicates. Mark the document PROVISIONAL or VERIFIED at the top.
-T5. If data/raw/evaluate.py exists: write docs/SCORER.md with its expected input format; run it once on a trivial dummy submission to prove it can be called; never modify it. If it does not exist, write docs/SCORER.md from the scoring rule in the problem statement and mark it UNKNOWN where unclear.
-T6. Add server/tests/unit/test_profile.py that runs the profiler on a tiny in-test CSV fixture and checks the report fields.
-T7. Run make profile, make lint, make typecheck, make test and fix failures.
-
-CONSTRAINTS: No ingestion code yet. No assumed column names. Never modify files in data/raw/.
-
-ACCEPTANCE (every item must be true before you stop): reports/data_profile.md exists; docs/DATA_CONTRACT.md and docs/SCORER.md exist and say whether they are PROVISIONAL or VERIFIED; every unknown is written as UNKNOWN with how to resolve it; tests pass.
-
-GATE (run each command and paste the real output): make profile output; make lint typecheck test.
-
-FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
-```
-
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
-
-```bash
-git status --short
-git add -A
-git diff --cached --name-only | grep -E '(^|/)\.env$|^data/raw/|\.(db|sqlite3?)$' && echo "STOP: a secret or data file is staged. Run: git reset" || { git commit -F - <<'MSG'
-docs: add data profiling command and data contract
-
-Add read-only DuckDB profiling and docs/DATA_CONTRACT.md.
-Mark unverified facts as UNKNOWN (or PROVISIONAL when raw data is absent).
-Record the dataset fingerprint in reports/data_profile.md.
-MSG
-git push -u origin HEAD; }
-```
-
----
-
-# LAYER 2 — Storage and ingest
-
-**What this layer is:** where data lives and how it gets in safely. Raw history goes to Parquet files; application state (users, candidates, verdicts, audit) goes to a small database behind an interface, so Phase B can swap SQLite for Supabase without touching business code.
-**After it:** loaded data, a quarantine of bad rows, and synthetic test data.
-
-### Prompt 3 — Application database and repository interface
-
-**Copy the box below into Antigravity:**
-
-```text
-PROMPT 3 — Application database and repository interface
-
-Read README.md and RULES.md first; they are binding. Never claim what you did not run.
-
-EXECUTION MODE (read carefully):
-- This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
-- Do not wait for approval of your plan. Write a plan of at most 15 lines to docs/plans/PROMPT-3.md and carry on. Stop only if you are blocked by a missing input or a decision that changes the design; then state exactly what you need.
-- Task 0 is always: list the existing files and read those related to this prompt. Extend existing files. Never recreate or overwrite work from earlier prompts. Never create files that belong to later prompts.
-- Write real code and real tests; documents alone do not complete this prompt.
-- Do NOT run git commit or git push. The human does that.
-- If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
-
-GOAL: Create the app database (SQLite now, Postgres-compatible later) and repositories where every store-scoped query requires a Scope.
-
-TASKS (execute all, in order):
-T0. List existing files and read those related to this prompt (and README.md, RULES.md).
-T1. Create server/app/domain/scope.py with a Scope value object (user id, role, allowed store ids) and server/app/domain/models.py with plain domain entities for: user, invite, access request, store, sku, candidate, verdict, stock adjustment, audit entry.
-T2. Create SQLAlchemy 2 models in server/app/repositories/orm.py and an Alembic setup in server/migrations/ with an initial migration for these tables: users, user_store_access, stores, skus, invites (hashed code, role, store scope, expiry, used flag), access_requests (status pending/approved/denied), candidates (date, store, sku, score, type, reason, evidence json, onset window, cause hypotheses json, scope flag), systemic_issues, detectability, reorder_suggestions, recovery_tracking, store_health_weekly, chart_series, verdicts (append-only, enumerated reason code, idempotency key unique), stock_adjustments, filter_state, config_versions, audit_log (append-only, previous-hash and hash columns), ingest_runs, quarantine_rows, sessions (stores only a hash of the session id). Use types that work on SQLite and Postgres; no SQLite-only features. Every row has a source column (synthetic or real).
-T3. Create repository interfaces in server/app/repositories/base.py (Protocols) and an SQLite adapter in server/app/repositories/sqlite.py. Every method that returns store-scoped data takes a Scope as a required argument and filters by it. There must be no method that reads store data without a Scope.
-T4. Create server/app/repositories/history.py with a HistoryReader interface that reads raw history from Parquet through DuckDB (implementation can be a stub that raises NotImplementedError until Prompt 4).
-T5. Remove any UPDATE or DELETE path for verdicts and audit_log in the repository layer.
-T6. Make `make migrate` real: runs Alembic upgrade head against DATABASE_URL.
-T7. Tests in server/tests/integration/test_scope_isolation.py: create two stores with data, then for EVERY scoped repository method assert that a Scope for store A returns nothing from store B, and that an empty Scope returns nothing. Add a test that no repository method for verdicts or audit_log can modify or delete a row.
-T8. Run make migrate on a fresh SQLite file, then make lint typecheck test, and fix failures.
-
-CONSTRAINTS: No store data may be returned without a Scope. No business logic beyond data access. Do not touch the web folder.
-
-ACCEPTANCE (every item must be true before you stop): Migration applies to a clean database; isolation tests pass for every scoped method; verdict and audit tables have no modification path.
-
-GATE (run each command and paste the real output): make migrate output; pytest server/tests/integration/test_scope_isolation.py; make lint typecheck test.
-
-FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
-```
-
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
-
-```bash
-git status --short
-git add -A
-git diff --cached --name-only | grep -E '(^|/)\.env$|^data/raw/|\.(db|sqlite3?)$' && echo "STOP: a secret or data file is staged. Run: git reset" || { git commit -F - <<'MSG'
-feat(db): add application schema and scoped repositories
-
-Add Alembic migrations for users, invites, access requests, candidates,
-verdicts, audit log and related tables. Every store-scoped repository
-method requires a Scope. Add isolation tests.
-MSG
-git push -u origin HEAD; }
-```
-
-### Prompt 4 — Ingest and synthetic data
-
-**Copy the box below into Antigravity:**
-
-```text
-PROMPT 4 — Ingest and synthetic data
-
-Read README.md and RULES.md first; they are binding. Never claim what you did not run.
-
-EXECUTION MODE (read carefully):
-- This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
-- Do not wait for approval of your plan. Write a plan of at most 15 lines to docs/plans/PROMPT-4.md and carry on. Stop only if you are blocked by a missing input or a decision that changes the design; then state exactly what you need.
-- Task 0 is always: list the existing files and read those related to this prompt. Extend existing files. Never recreate or overwrite work from earlier prompts. Never create files that belong to later prompts.
-- Write real code and real tests; documents alone do not complete this prompt.
-- Do NOT run git commit or git push. The human does that.
-- If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
-
-GOAL: Load data safely and idempotently, and generate clearly labelled synthetic data for tests and demos.
-
-TASKS (execute all, in order):
-T0. List existing files and read those related to this prompt (and README.md, RULES.md).
-T1. Create server/app/services/ingest/ with an adapter registry (registry.py), a schema-mapping config file (config/schema_map.yaml; renamed columns are config, not code) and the first adapter that reads the files described in docs/DATA_CONTRACT.md.
-T2. Implement the pipeline stages: copy the raw file immutably into data/raw_store/ named by its SHA-256; stream-validate types, ranges, dates and keys; quarantine bad rows into the quarantine_rows table with a reason; write canonical Parquet into data/parquet/; produce a data-quality report (rows in, out, quarantined, gaps, duplicates, impossible values, late or back-dated rows) into reports/ingest_<runid>.md and the ingest_runs table.
-T3. Make it idempotent: re-running the same file changes nothing and says so. Add quality gates: refuse the run if the quarantine rate or the missing-day rate exceeds limits set in config; an override option exists for admins and writes an audit entry.
-T4. Add upload safety helpers: size cap, content sniffing (do not trust the file extension), row and column caps, parse timeout using a separate process.
-T5. Create server/cli/seed_synthetic.py (make seed-synthetic): 25 stores x 800 SKUs x 18 months with planted phantom episodes, promotions, store closures, chain-wide delists, slow movers, new SKUs, and a hidden truth file; explicit random seeds; every output and database row labelled source=synthetic. Write a small sample (3 stores, 40 SKUs, 120 days) to data/samples/ for committing.
-T6. Make seed-synthetic and seed-real targets real (seed-real ingests everything in data/raw/ through the adapter).
-T7. Tests in server/tests/integration/test_ingest.py: re-ingest is a no-op; a corrupt file, an oversized file, a wrong-type column, duplicate keys and a file with formula-injection cells (=, +, -, @ at the start) are rejected or quarantined with readable reasons; missing rows stay missing and are not turned into zeros.
-T8. Run make seed-synthetic, make lint typecheck test, and fix failures.
-
-CONSTRAINTS: no record must stay distinguishable from zero. Never silently coerce or drop a value. Do not write any detection logic.
-
-ACCEPTANCE (every item must be true before you stop): Synthetic data and the committed sample exist and are labelled synthetic; hostile-file tests pass; re-ingest is a no-op; quality report is produced.
-
-GATE (run each command and paste the real output): make seed-synthetic output; pytest server/tests/integration/test_ingest.py; make lint typecheck test.
-
-FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
-```
-
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
-
-```bash
-git status --short
-git add -A
-git diff --cached --name-only | grep -E '(^|/)\.env$|^data/raw/|\.(db|sqlite3?)$' && echo "STOP: a secret or data file is staged. Run: git reset" || { git commit -F - <<'MSG'
-feat(ingest): add safe ingest pipeline and synthetic generator
-
-Add adapter registry, schema-mapping config, quarantine, quality report,
-idempotent loads and hostile-file tests. Add labelled synthetic data.
-MSG
-git push -u origin HEAD; }
-```
-
-### Prompt 4B — Walking skeleton (thin end-to-end slice, before any polish)
-
-**Copy the box below into Antigravity:**
-
-```text
-PROMPT 4B — Walking skeleton (thin end-to-end slice, before any polish)
-
-Read README.md and RULES.md first; they are binding. Never claim what you did not run.
-
-EXECUTION MODE (read carefully):
-- This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
-- Do not wait for approval of your plan. Write a plan of at most 15 lines to docs/plans/PROMPT-4B.md and carry on. Stop only if you are blocked by a missing input or a decision that changes the design; then state exactly what you need.
-- Task 0 is always: list the existing files and read those related to this prompt. Extend existing files. Never recreate or overwrite work from earlier prompts. Never create files that belong to later prompts.
-- Write real code and real tests; documents alone do not complete this prompt.
-- Do NOT run git commit or git push. The human does that.
-- If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
-
-GOAL: Something demoable exists from day one: data to engine to API to a plain page, plus a submission file in the official format.
-
-TASKS (execute all, in order):
-T0. List existing files and read those related to this prompt (and README.md, RULES.md).
-T1. Read docs/SCORER.md and docs/problem_statement.md and extract the exact submission format. If it is UNKNOWN, STOP and tell me what you need; do not guess.
-T2. Create server/engine/baseline.py with a minimal pure-function detector: expected daily demand per SKU-store from past data only (simple rate with weekday factor), and a suspicion score that grows with the number of recorded silent days relative to expected demand. Stock-out days (on-hand zero) are not evidence. Missing rows are not zero.
-T3. Create server/cli/detect_basic.py that runs the baseline for every store and day in the data (synthetic if no real data), keeps at most 20 per store per day, builds a one-line reason from templates (days silent, expected units, system stock), and writes rows to the candidates table.
-T4. Create the endpoint GET /v1/stores/{store_id}/daily-list?date=... behind a STUB login (a fixed dev user, clearly marked as a stub to be replaced in Prompt 11) using the scoped repository.
-T5. Create a plain web page at web/app/skeleton/page.tsx (no styling work) that lists the ranked rows for a chosen store and date from the API through the /api rewrite.
-T6. Make `make submit` real: write the submission file to reports/submission.csv in the organisers' exact format (at least date, store, SKU, rank, confidence, one-line reason, in whatever order and names the scorer requires).
-T7. Run the official evaluate.py on the submission if it exists in data/raw/ (otherwise a clearly named local clone of precision@20 per store-day and recall in server/engine/evaluation/local_scorer.py) and print the score.
-T8. Add `make submit` and a scorer run on the synthetic sample to the CI workflow so it can never silently break.
-T9. Tests: server/tests/integration/test_skeleton.py checks that the list has at most 20 rows per store per day and that the submission file has the required columns. Run make lint typecheck test.
-
-CONSTRAINTS: No 3D, no styling, no extras. Every later layer replaces a stub; it must never break this path.
-
-ACCEPTANCE (every item must be true before you stop): make submit followed by the scorer prints a score; the plain page opens and shows ranked rows; at most 20 per store per day; CI runs it.
-
-GATE (run each command and paste the real output): make submit output; the scorer output; a note of where the plain page is and how to open it.
-
-FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
-```
-
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
-
-```bash
-git status --short
-git add -A
-git diff --cached --name-only | grep -E '(^|/)\.env$|^data/raw/|\.(db|sqlite3?)$' && echo "STOP: a secret or data file is staged. Run: git reset" || { git commit -F - <<'MSG'
-feat: add end-to-end walking skeleton with make submit
-
-Thin path from data to engine to API to a plain page, plus a submission
-file in the organisers' format. Evaluate step runs end to end.
-MSG
-git push -u origin HEAD; }
-```
-
----
-
-# LAYER 3 — Detection engine
-
-**What this layer is:** the brain. Pure maths with no web or database code. It estimates how much each SKU *should* have sold, tracks how suspicious each silent SKU has become, explains why, picks at most 20 per store, and measures itself honestly.
-**After it:** a backtest report, ranked lists, rupee arithmetic.
-
-### Prompt 5 — Expected demand
-
-**Copy the box below into Antigravity:**
-
-```text
-PROMPT 5 — Expected demand
-
-Read README.md and RULES.md first; they are binding. Never claim what you did not run.
-
-EXECUTION MODE (read carefully):
-- This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
-- Do not wait for approval of your plan. Write a plan of at most 15 lines to docs/plans/PROMPT-5.md and carry on. Stop only if you are blocked by a missing input or a decision that changes the design; then state exactly what you need.
-- Task 0 is always: list the existing files and read those related to this prompt. Extend existing files. Never recreate or overwrite work from earlier prompts. Never create files that belong to later prompts.
-- Write real code and real tests; documents alone do not complete this prompt.
-- Do NOT run git commit or git push. The human does that.
-- If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
-
-GOAL: For each store, SKU and day, estimate the units that would have sold if stock were really there.
-
-TASKS (execute all, in order):
-T0. List existing files and read those related to this prompt (and README.md, RULES.md).
-T1. Create server/engine/demand.py as pure functions (no I/O, no clock): a shrunk SKU-store rate (shrink toward peer stores and the chain when history is thin), weekday factors by store format, promotion lift, a slow trend, and negative-binomial dispersion estimated from data.
-T2. Fit using past data only. Refit every N days (N from the config object). Exclude stock-out days and already-suspicious stretches from fitting.
-T3. Add a cold-start rule: when a SKU-store has too little history, return an abstain flag instead of a number.
-T4. Create server/engine/config.py with one config dataclass holding every parameter and its default; no magic numbers elsewhere.
-T5. Process one store at a time with a first pass that computes chain-wide signals, to keep memory small.
-T6. Property tests with hypothesis in server/tests/property/test_demand.py: scaling all sales by k scales expected demand by k; adding a promo flag never lowers expected demand on promo days; a brand-new SKU abstains; results do not change if data from the future is changed.
-T7. Replace the baseline's demand part in server/engine/baseline.py with this module (keep make submit passing), then run make lint typecheck test make submit.
-
-CONSTRAINTS: No I/O in the engine. No future data. No magic constants.
-
-ACCEPTANCE (every item must be true before you stop): Property tests pass; make submit still runs; the engine imports nothing from server.app.
-
-GATE (run each command and paste the real output): pytest server/tests/property/test_demand.py; make lint typecheck test; make submit.
-
-FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
-```
-
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
-
-```bash
-git status --short
-git add -A
-git diff --cached --name-only | grep -E '(^|/)\.env$|^data/raw/|\.(db|sqlite3?)$' && echo "STOP: a secret or data file is staged. Run: git reset" || { git commit -F - <<'MSG'
-feat(engine): add expected-demand model
-
-Shrinkage rate, weekday and format factors, promo lift, negative-binomial
-dispersion, cold-start abstention. Past data only. Property tests.
-MSG
-git push -u origin HEAD; }
-```
-
-### Prompt 6 — Suspicion filter and causality tests
-
-**Copy the box below into Antigravity:**
-
-```text
-PROMPT 6 — Suspicion filter and causality tests
-
-Read README.md and RULES.md first; they are binding. Never claim what you did not run.
-
-EXECUTION MODE (read carefully):
-- This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
-- Do not wait for approval of your plan. Write a plan of at most 15 lines to docs/plans/PROMPT-6.md and carry on. Stop only if you are blocked by a missing input or a decision that changes the design; then state exactly what you need.
-- Task 0 is always: list the existing files and read those related to this prompt. Extend existing files. Never recreate or overwrite work from earlier prompts. Never create files that belong to later prompts.
-- Write real code and real tests; documents alone do not complete this prompt.
-- Do NOT run git commit or git push. The human does that.
-- If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
-
-GOAL: Track, per SKU-store and day, how suspicious a silent record is, and prove the list never uses future data.
-
-TASKS (execute all, in order):
-T0. List existing files and read those related to this prompt (and README.md, RULES.md).
-T1. Create server/engine/filter.py: a two-state hidden model (healthy to phantom with a small daily hazard from config). A recorded sale or a genuine stock-out resets the state; missing or closed days add only the hazard. Work in log-odds for numerical stability.
-T2. Provide two modes with identical results: incremental (update saved state with one new day) and full replay. State must be serialisable (to the filter_state table).
-T3. Wire the filter into server/engine/pipeline.py and the CLI so make submit uses it; keep it passing.
-T4. Write the four mandatory tests under server/tests/causality/: (1) causality: for many random days and seeds, perturb all data on or after day t and assert the day-t list is unchanged; (2) incremental equals replay exactly; (3) removing a row (making it no record) never raises a score; (4) a day with on-hand stock of zero is never phantom evidence.
-T5. Run make lint typecheck test make submit and fix failures.
-
-CONSTRAINTS: Deterministic, numerically stable (no NaN propagation), no future data.
-
-ACCEPTANCE (every item must be true before you stop): All four tests pass with real output; make submit still runs.
-
-GATE (run each command and paste the real output): pytest server/tests/causality -v; make lint typecheck test; make submit.
-
-FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
-```
-
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
-
-```bash
-git status --short
-git add -A
-git diff --cached --name-only | grep -E '(^|/)\.env$|^data/raw/|\.(db|sqlite3?)$' && echo "STOP: a secret or data file is staged. Run: git reset" || { git commit -F - <<'MSG'
-feat(engine): add suspicion filter with causality tests
-
-Two-state hidden model with incremental and replay modes. Tests for
-causality, incremental equals replay, no-record and stock-out immunity.
-MSG
-git push -u origin HEAD; }
-```
-
-### Prompt 7 — Evidence, typology and reasons
-
-**Copy the box below into Antigravity:**
-
-```text
-PROMPT 7 — Evidence, typology and reasons
-
-Read README.md and RULES.md first; they are binding. Never claim what you did not run.
-
-EXECUTION MODE (read carefully):
-- This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
-- Do not wait for approval of your plan. Write a plan of at most 15 lines to docs/plans/PROMPT-7.md and carry on. Stop only if you are blocked by a missing input or a decision that changes the design; then state exactly what you need.
-- Task 0 is always: list the existing files and read those related to this prompt. Extend existing files. Never recreate or overwrite work from earlier prompts. Never create files that belong to later prompts.
-- Write real code and real tests; documents alone do not complete this prompt.
-- Do NOT run git commit or git push. The human does that.
-- If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
-
-GOAL: Explain each candidate with measurable evidence and give it a type.
-
-TASKS (execute all, in order):
-T0. List existing files and read those related to this prompt (and README.md, RULES.md).
-T1. Create server/engine/features.py: a registry of evidence features: days silent on recorded days, expected lost units, days of cover, peer-store sales ratio, chain-wide trend, frozen stock (on-hand never changes), replenishment gap, promotion overlap, and sibling or substitute uplift only if a category column exists. A feature whose input column is missing is disabled and logged, never faked.
-T2. Create server/engine/typology.py: classify into phantom, misplaced, delisted_or_range, demand_drop, data_gap or insufficient_evidence, each returning the evidence values that triggered it. Misplaced is labelled a hypothesis.
-T3. Create server/engine/reasons.py: build one-line reasons (at most 160 characters) from templates only, never free text.
-T4. Store evidence and type in the candidates table through the repository and show the reason in the skeleton page.
-T5. Tests in server/tests/unit/test_typology.py: each reason can be recomputed from the stored evidence values; each type has at least three synthetic cases; unknown situations return insufficient_evidence; disabled features are logged.
-T6. Run make lint typecheck test make submit.
-
-CONSTRAINTS: Evidence only from measured data. Never fabricate a feature.
-
-ACCEPTANCE (every item must be true before you stop): Typology and reason tests pass; submission still valid.
-
-GATE (run each command and paste the real output): pytest server/tests/unit/test_typology.py; make lint typecheck test.
-
-FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
-```
-
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
-
-```bash
-git status --short
-git add -A
-git diff --cached --name-only | grep -E '(^|/)\.env$|^data/raw/|\.(db|sqlite3?)$' && echo "STOP: a secret or data file is staged. Run: git reset" || { git commit -F - <<'MSG'
-feat(engine): add evidence features, typology and reasons
-
-Feature registry, type classification with cited evidence and
-template-built reason strings. Missing inputs disable features.
-MSG
-git push -u origin HEAD; }
-```
-
-### Prompt 8 — Budget optimiser
-
-**Copy the box below into Antigravity:**
-
-```text
-PROMPT 8 — Budget optimiser
-
-Read README.md and RULES.md first; they are binding. Never claim what you did not run.
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
 
 EXECUTION MODE (read carefully):
 - This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
@@ -678,49 +160,60 @@ EXECUTION MODE (read carefully):
 - Write real code and real tests; documents alone do not complete this prompt.
 - Do NOT run git commit or git push. The human does that.
 - If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets, no private network access and NO official data files (data/raw is absent in CI). If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally before you finish.
 
-GOAL: Choose at most 20 items per store per day.
+GOAL: Close the two verified gaps behind the dev score of 0.3649 versus the official baseline's 0.3965: (1) delisted decoys using top-20 slots, (2) saturated posteriors (many 1.0000 ties) outranking longer, steadier silences. Use all 20 slots every store-day.
+
+INPUT: Facts from the Prompt 7R report: dev precision@20 0.3649, ceiling 0.8656, row recall 0.3728, episode recall 0.1799, delisted flag share 0.0486; 967 rows predicted delisted still took top-20 slots; min_silent_days = 2 lets fast movers saturate at posterior 1.0. The official baseline (data/raw/baseline/baseline.py) scores 0.3965 using N=7 silent days and rank = rate x run. Data facts from the pack: delisted episodes are very long (median about 37 days, only 37 episodes but 1,483 labelled days); phantom episodes are short (median about 3 days); misplaced median about 5 days.
 
 TASKS (execute all, in order):
-T0. List existing files and read those related to this prompt (and README.md, RULES.md).
-T1. Create server/engine/optimise.py with an objective registry: benchmark (top 20 by score, deterministic tie-break) and business (only if price and margin columns exist: expected margin divided by check minutes, with a category-diversity cap).
-T2. Add a minimum-confidence floor from config; unfilled slots stay empty.
-T3. Add chain-wide-drop demotion as a config switch (a simple rule now; Prompt 7A refines it).
-T4. Use the optimiser in the CLI and make submit.
-T5. Property tests in server/tests/property/test_optimise.py: never more than 20; deterministic; raising one score never lowers its rank; business mode with equal margins equals benchmark mode.
-T6. Run make lint typecheck test make submit.
+T0. List existing files; read reports/r1_dev_score.json, docs/adr/0006-r1-official-contract-and-slot-filling.md, docs/SCORER.md, server/engine/pipeline.py, server/engine/config.py, server/engine/typology.py, server/engine/evaluation/local_scorer.py, data/raw/baseline/baseline.py and the Makefile.
+T1. If the Makefile has no `ci` or `e2e` target, add them: ci = lint, typecheck, test, audit (exactly what .github/workflows/ci.yml runs); e2e = the Playwright run. Keep `verify-real` as it is (local only).
+T2. Create or extend server/engine/optimise.py with an objective registry. `benchmark` ranks by expected hit value = P(wrong shelf) x (1 - P(delisted)) with an UNCLIPPED continuous evidence score (log-odds or posterior-with-evidence), never a clipped 1.0 value. Tie-breaks in this fixed order: higher expected lost units (usual daily rate x silent days, the baseline's strength), then longer silence, then sku_id. `business` (only if unit_margin_inr is available, which it is in sku_master.csv) ranks by expected margin per check minute with a category-diversity cap; it is NOT used for the official export.
+T3. Decoy control: add config `delist_run_days` (default from the evidence in the dev data, see T6) and `decoy_policy: demote`. A candidate whose signature looks delisted (continuous silence at least delist_run_days, flat on-hand, no on-hand increases) is placed behind every non-delisted candidate; it is used only to fill slots if fewer than 20 non-delisted candidates exist. Record how many decoys remain in the top 20.
+T4. Slot filling: keep the official slot-fill behaviour from ADR 0006 (always fill 20 when 20 candidates with on_hand > 0 exist), but fill only from the ranked candidate list, never with random items.
+T5. Wire the optimiser into the pipeline, `cli.submit` and the dev scorer. Keep the as-of behaviour and the causality tests green.
+T6. Measure on dev with the official evaluate.py: score with the new optimiser versus the Prompt 7R numbers and versus the official baseline. To choose `delist_run_days` and `min_silent_days`, evaluate a small grid ONLY on dev dates 2026-06-04..2026-07-15 and report the chosen values on 2026-07-16..2026-09-02 once. Do not retune after seeing the later window. Paste a before/after table: precision@20, row recall, episode recall, delisted share, decoys in top 20.
+T7. Tests: server/tests/property/test_optimise.py (never more than 20; deterministic; no ties in the final order; raising one score never lowers its rank; a predicted-delisted item never ranks above an eligible non-delisted item; 20 rows whenever 20 eligible candidates exist; business mode with equal margins equals benchmark mode). Keep server/tests/causality green.
+T8. Document the objective and the decoy rule in docs/ENGINE.md and an ADR (next free number). Run the full local gate (make ci, or its underlying commands if make is missing) and fix until green.
 
-CONSTRAINTS: No more than 20 per store per day, ever.
+CONSTRAINTS: At most 20 per store per day, ever. No use of dev labels as model inputs in this prompt (rule-based only; labels are used for scoring and for choosing the two thresholds on the earlier window). Never modify data/raw/evaluate.py. Never tune on 2026-07-16..2026-09-02.
 
-ACCEPTANCE (every item must be true before you stop): Property tests pass; submission still valid.
+ACCEPTANCE (every item must be true before you stop): The before/after table exists with real numbers; the delisted share in the top 20 is reported; if the dev score is still below 0.3965 the report says so and why; all tests and the local gate pass; make submit and evaluate.py still run with 0 missing store-days.
 
-GATE (run each command and paste the real output): pytest server/tests/property/test_optimise.py; make lint typecheck test.
+GATE (run each command and paste the real output): evaluate.py output before and after; pytest server/tests/property/test_optimise.py and server/tests/causality; the full local gate.
 
 FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into Git Bash (or WSL / macOS / Linux terminal) in the repo root. It refuses to commit if a secret, raw-data or database file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i:**
 
 ```bash
 git status --short
 git add -A
 git diff --cached --name-only | grep -E '(^|/)\.env$|^data/raw/|\.(db|sqlite3?)$' && echo "STOP: a secret or data file is staged. Run: git reset" || { git commit -F - <<'MSG'
-feat(engine): add budget optimiser
+feat(engine): continuous ranking with decoy control
 
-Benchmark and business objectives, minimum-confidence floor, at most 20
-per store per day, deterministic ordering. Property tests.
+Unclipped evidence score, deterministic tie-breaks, delisted demotion and
+slot filling from the ranked list. Thresholds chosen on earlier dev dates only.
+Property tests; before/after dev score recorded.
 MSG
 git push -u origin HEAD; }
 ```
 
-### Prompt 9 — Evaluation and backtest harness
+
+### Prompt 9 — Backtest harness aligned with the official pack
 
 **Copy the box below into Antigravity:**
 
 ```text
-PROMPT 9 — Evaluation and backtest harness
+PROMPT 9 — Backtest harness aligned with the official pack
+
+ROLE: You are a senior ML-evaluation engineer who builds honest, leakage-free, store-grouped backtests against the official scorer. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
 
 Read README.md and RULES.md first; they are binding. Never claim what you did not run.
+
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
 
 EXECUTION MODE (read carefully):
 - This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
@@ -729,50 +222,123 @@ EXECUTION MODE (read carefully):
 - Write real code and real tests; documents alone do not complete this prompt.
 - Do NOT run git commit or git push. The human does that.
 - If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets, no private network access and NO official data files (data/raw is absent in CI). If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally before you finish.
 
-GOAL: One trustworthy way to judge every change.
+GOAL: One trustworthy way to judge every change, using the official scorer, the public dev labels, store-grouped splits (the test is by store) and honest list-behaviour numbers.
+
+INPUT: Pack facts: dev window 2026-06-04..2026-09-02 with public labels for 13 dev_labelled stores (data/raw/data/dev_truth.csv, dev_labels.csv); test window 2026-09-03..2026-09-30 for 12 test_hidden stores with HIDDEN labels (never available, never estimated). Metric = mean over store-days of hits/20, hits = phantom or misplaced; delisted is a decoy. Labels do not react to earlier lists. The official baseline writes both dev and test files and scores about 0.3965 on dev.
 
 TASKS (execute all, in order):
-T0. List existing files and read those related to this prompt (and README.md, RULES.md).
-T1. Create server/engine/evaluation/ with: an adapter that runs the official evaluate.py unmodified if present (otherwise the clearly named local clone of precision@20 per store-day and recall), a rolling-origin backtest runner, and bootstrap confidence intervals.
-T2. Add baselines under identical rules: longest silence, rate times silence, fixed 7 days.
-T3. Add per-layer ablations (turn each engine feature off and report the change) and stress scenarios (chain-wide drops, promotion-heavy periods, low-volume stores, missing-data bursts) and a per-store breakdown.
-T4. Make `make backtest` real: write reports/backtest_<commit>_<datasetHash>.md and .json with seeds, config, timings and peak memory, and append the headline numbers to docs/EVIDENCE.md with the command, date and dataset name.
-T5. Parameters may be chosen only on earlier windows; the final test window is used once per report. Enforce this in code (the runner refuses to tune on the final window).
-T6. Tests in server/tests/unit/test_backtest.py: the runner uses only past data for each fold; the report names the dataset as synthetic or real.
-T7. Run make backtest on synthetic data, then make lint typecheck test.
+T0. List existing files; read docs/SCORER.md, docs/DATA_CONTRACT.md, server/engine/evaluation/local_scorer.py, data/raw/evaluate.py (read only), data/raw/baseline/baseline.py.
+T1. Create server/engine/evaluation/runner.py: runs the official evaluate.py UNMODIFIED as a subprocess on a given submission and dev_truth.csv and parses its printed report and score JSON; a unit test proves local_scorer.py gives the same primary score on a small fixture.
+T2. Splits: (a) time folds inside the dev window by week (rolling origin: parameters may only be chosen on earlier weeks); (b) store-grouped folds over the 13 dev stores (5 folds, deterministic assignment, stratified by store format) because the real test is on unseen stores. Provide `--split time|store|both`. The last three dev weeks (2026-08-13..2026-09-02) form the HOLDOUT: the runner refuses to use it for any tuning and prints a warning each time it is read; each report records that the holdout was read once.
+T3. Baselines under identical rules and the same scorer: the official baseline.py (N=7), the same with N in 3,5,10,14, longest silence, rate x silence, and the current engine. Run the official baseline code on the same as-of data.
+T4. Breakdowns: per store, per format (Hyper, Market, Express), per label type (recall of phantom vs misplaced vs delisted share), per weekday, first week of the month versus rest (the pack says stock counts happen at the start of each month, which fixes system stock), low-volume versus high-volume SKUs, and days since last on-hand change. Per-layer ablations: switch each engine feature off and report the change.
+T5. Uncertainty: bootstrap confidence intervals for mean precision@20 by resampling STORES (clusters), then store-days within store; report the interval next to every headline number.
+T6. List behaviour (the pack's judges read this under Real-world usability): compute and write docs/LIST_BEHAVIOUR.md with measured numbers: share of today's 20 that were also in yesterday's 20, median number of consecutive days an SKU stays listed, share of hits that are repeats of an already-listed shelf versus a new episode, how many distinct shelves a manager would have to check per week, and the hit rate of first-time versus repeat flags. Add a config `repeat_policy: official | product`. `official` keeps persistent shelves listed (labels do not react to lists). `product` rotates a shelf out for `recheck_days` after a manager verdict of clean (uses the verdict feedback loop built in Prompt 13). Report both on dev; the official export uses `official`.
+T7. Make `make backtest` real: write reports/backtest_<commit>_<datasetHash>.md and .json (seeds, config, timings, peak memory, dataset named 'R1 official synthetic pack, dev labels') and append the headline numbers to docs/EVIDENCE.md with the command and date.
+T8. Tests in server/tests/unit/test_backtest.py: each fold uses only earlier data; store folds never share a store between train and evaluate; the runner refuses tuning on the holdout; the report names the dataset. Tests that need the official pack live in server/tests_real and run only through `make verify-real`; CI tests use the small synthetic sample in data/samples.
+T9. Run the full local gate (make ci, or its underlying commands if make is missing) and fix until green.
 
-CONSTRAINTS: No tuning on the final test window. Synthetic results must say synthetic.
+CONSTRAINTS: No tuning on the holdout. Never use test-store information. Never fabricate a test-window score: it cannot exist. Synthetic-sample results must say synthetic.
 
-ACCEPTANCE (every item must be true before you stop): A report exists with baselines, ablations and intervals; EVIDENCE.md updated; tests pass.
+ACCEPTANCE (every item must be true before you stop): A report with baselines, ablations, per-format and per-store tables and bootstrap intervals exists; docs/LIST_BEHAVIOUR.md has measured numbers; EVIDENCE.md is updated; tests and the local gate pass.
 
-GATE (run each command and paste the real output): make backtest output; make lint typecheck test.
+GATE (run each command and paste the real output): make backtest output (or its underlying command); the head of the report; the local gate.
 
 FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into Git Bash (or WSL / macOS / Linux terminal) in the repo root. It refuses to commit if a secret, raw-data or database file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i:**
 
 ```bash
 git status --short
 git add -A
 git diff --cached --name-only | grep -E '(^|/)\.env$|^data/raw/|\.(db|sqlite3?)$' && echo "STOP: a secret or data file is staged. Run: git reset" || { git commit -F - <<'MSG'
-feat(eval): add backtest and evaluation harness
+feat(eval): add store-grouped backtest and list-behaviour analysis
 
-Rolling-origin backtest, baselines, ablations, stress cases and a
-report stamped with commit and dataset hash. Official scorer adapter.
+Runs the official evaluate.py unmodified, time and store folds, holdout guard,
+baselines, breakdowns, bootstrap intervals and docs/LIST_BEHAVIOUR.md.
 MSG
 git push -u origin HEAD; }
 ```
 
-### Prompt 10 — Impact calculator
+
+### Prompt 9B — Learned re-ranker trained on the public dev labels (gated)
 
 **Copy the box below into Antigravity:**
 
 ```text
-PROMPT 10 — Impact calculator
+PROMPT 9B — Learned re-ranker trained on the public dev labels (gated)
+
+ROLE: You are a senior machine-learning engineer who trains a small, deterministic, leakage-safe re-ranker on public labels and adopts it only if it wins on held-out stores. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
 
 Read README.md and RULES.md first; they are binding. Never claim what you did not run.
+
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
+
+EXECUTION MODE (read carefully):
+- This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
+- Do not wait for approval of your plan. Write a plan of at most 15 lines to docs/plans/PROMPT-9B.md and carry on. Stop only if you are blocked by a missing input or a decision that changes the design; then state exactly what you need.
+- Task 0 is always: list the existing files and read those related to this prompt. Extend existing files. Never recreate or overwrite work from earlier prompts. Never create files that belong to later prompts.
+- Write real code and real tests; documents alone do not complete this prompt.
+- Do NOT run git commit or git push. The human does that.
+- If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets, no private network access and NO official data files (data/raw is absent in CI). If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally before you finish.
+
+GOAL: Lift precision@20 toward the 0.8656 ceiling with a small, deterministic model trained ONLY on the public dev labels, adopted only if it beats the rule-based ranker on held-out stores.
+
+INPUT: Dev labels are public and meant for checking methods. Training on them is the main lever, but the rules say the test is by unseen store and no look-ahead. Before relying on this prompt confirm with the organisers that training on dev_labels is allowed (manual item M31) and say so in the README. If they say no, skip this prompt and keep the Prompt 8 ranker.
+
+TASKS (execute all, in order):
+T0. List existing files; read the engine pipeline, optimise.py, features.py, typology.py, the backtest runner and docs/LIST_BEHAVIOUR.md.
+T1. Candidate generation: for every store and day D take the top 200 candidates by the Prompt 8 rule score among SKUs with on_hand > 0 at D-1 (keeps the training table small; record the recall of positives inside the 200 on dev; if it is below 90 percent raise the number and record why).
+T2. Features, all computed from data up to D-1 only (one function shared by training and submission, plus a test that proves it): silent run length, usual rate over 7 and 28 days before the run, rate ratio, system on-hand level and its change over 7 and 28 days, days since the last on-hand increase (delivery) and since the last big on-hand jump (stock count or adjustment), days since month start (stock counts happen at the start of each month), weekday and day of month of D, case_pack, unit_price_inr, unit_margin_inr, shelf_life_class, category and sub_category codes, store format, size_sqft, city_tier, region, promo flags in the last 14 days (promo calendar of D itself is excluded unless the existing `use_target_day_promo` option is on, default off), holiday proximity from holiday_calendar (note date_certainty), share of stores silent on the same SKU at D-1, share of this store's SKUs silent at D-1 (feed outage or closure), cumulative zero days in the last 60, and the rule posterior and expected lost units. Do not use store_id, sku_id or label_split as features.
+T3. Targets: binary (phantom or misplaced) for ranking; three-class (phantom, misplaced, delisted) for predicted_type. Training rows are (store, SKU, D) with D inside the dev window and dev_truth labels for D. Episodes that start before the window do not leak: only features at D-1 are used.
+T4. Model: a small gradient-boosted tree model with a fixed seed (verify LightGBM installs on this machine and in CI; if not, use scikit-learn HistGradientBoosting). Class-weighting off; early stopping on an inner TIME validation block; hyper-parameters kept small and recorded.
+T5. Validation that mimics the real test: store-grouped 5-fold on the 13 dev stores (train on dates before a cutoff within training stores, score held-out stores on later dates). Dev predictions used for reporting come only from out-of-fold models. Report mean precision@20 on held-out stores for rules versus learned on identical store-days with bootstrap intervals, and per format.
+T6. Gate for adoption: config `ranker: rules | learned`. Adopt `learned` as default only if held-out mean precision@20 beats rules by at least the larger of 0.01 and half the interval width, and no format gets worse by more than 0.01. If it does not, keep `rules`, say 'tried, no gain' in docs/EVIDENCE.md, and still finish the prompt with all tests green.
+T7. Reproducibility: `make train` trains deterministically on dev_truth rows with date <= 2026-09-02 and writes the model to models/ (git-ignored). `make submit` trains first if the model file is missing so a clean clone reproduces the submission (record the training time; it must stay within a few minutes). For as-of runs, use only labels with date <= min(as_of - 1 day, 2026-09-02).
+T8. Reasons and confidence: keep the one-line plain-English reason built from rule evidence templates (days silent, system units, usual rate); the model never writes free text. Calibrate confidence on out-of-fold predictions (isotonic or Platt), publish the calibration table, and call it 'estimated hit chance (calibrated on dev stores)'.
+T9. Tests: leakage test (changing any data on or after D does not change the features for D); as-of equality (features and lists for dates up to the cut-off are identical when the data is truncated); no test-store rows or hidden labels in training (assert store ids and dates); a label-shuffle sanity test (shuffled labels give near-chance held-out precision); determinism (two training runs give identical predictions); no more than 20 rows per store-day.
+T10. Run the full local gate (make ci, or its underlying commands if make is missing) and fix until green.
+
+CONSTRAINTS: Only public dev labels, only dev stores and dates up to 2026-09-02. Never read, guess or estimate hidden test labels. No tuning on the holdout from Prompt 9. No model file in git. Keep the rule-based path working at all times.
+
+ACCEPTANCE (every item must be true before you stop): The comparison table (rules versus learned, held-out stores, intervals) is saved; the adoption decision follows the gate; make train and make submit work from a clean state; all leakage and as-of tests pass; local gate green.
+
+GATE (run each command and paste the real output): make train output; the held-out comparison; make submit followed by evaluate.py on dev; the as-of equality test; the local gate.
+
+FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
+```
+
+**After the Gate is green, paste this into Git Bash (or WSL / macOS / Linux terminal) in the repo root. It refuses to commit if a secret, raw-data or database file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i:**
+
+```bash
+git status --short
+git add -A
+git diff --cached --name-only | grep -E '(^|/)\.env$|^data/raw/|\.(db|sqlite3?)$' && echo "STOP: a secret or data file is staged. Run: git reset" || { git commit -F - <<'MSG'
+feat(ml): add gated learned re-ranker trained on public dev labels
+
+Causal feature builder shared by training and submission, store-grouped
+validation, calibration, adoption gate and leakage tests.
+MSG
+git push -u origin HEAD; }
+```
+
+
+### Prompt 10 — Rupee-impact calculator from the pack data
+
+**Copy the box below into Antigravity:**
+
+```text
+PROMPT 10 — Rupee-impact calculator from the pack data
+
+ROLE: You are a senior analytics engineer who turns measured detection results into a defensible, assumption-labelled rupee estimate. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
+
+Read README.md and RULES.md first; they are binding. Never claim what you did not run.
+
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
 
 EXECUTION MODE (read carefully):
 - This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
@@ -781,27 +347,30 @@ EXECUTION MODE (read carefully):
 - Write real code and real tests; documents alone do not complete this prompt.
 - Do NOT run git commit or git push. The human does that.
 - If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets, no private network access and NO official data files (data/raw is absent in CI). If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally before you finish.
 
-GOAL: Annual rupees recovered, shown as arithmetic with honest uncertainty.
+GOAL: Annual rupees recovered, shown as arithmetic: every number is either measured on the dev data or a labelled assumption, with a range and a sensitivity table.
+
+INPUT: Available data: sku_master.csv gives unit_price_inr, unit_cost_inr and unit_margin_inr for all 800 SKUs; dev labels give real episode counts and lengths; the backtest gives precision@20, days to first flag and recall. The chain has 25 stores; dev labels cover 13 stores for about 13 weeks.
 
 TASKS (execute all, in order):
-T0. List existing files and read those related to this prompt (and README.md, RULES.md).
-T1. Create server/engine/impact.py (pure): inputs tagged assumption or data-derived: episodes per year from the backtest at the achieved precision, units per day, price, margin, recovered days per catch, substitution rate, checks per year, minutes per check, wage. If price or margin are not in the data they are explicit assumptions.
-T2. Add a Monte-Carlo range with a fixed seed over stated uncertainty bands and a sensitivity table.
-T3. Write docs/IMPACT.md with the formula and a worked example.
-T4. Property tests in server/tests/property/test_impact.py: zero precision gives zero benefit; benefit is monotonic in precision; every check costs money, not only true ones.
-T5. Run make lint typecheck test.
+T0. List existing files; read docs/LIST_BEHAVIOUR.md, the latest backtest report, sku_master.csv column names.
+T1. Create server/engine/impact.py (pure functions) with inputs tagged DATA or ASSUMPTION: positive episode starts per store per year (from dev labels, annualised, with the annualisation stated), usual daily units of each flagged SKU (rate before the episode), unit_margin_inr from sku_master, days an episode lasts without detection (measured from dev_labels), days to first flag with our system (measured in the backtest), precision@20 (measured), checks per year and minutes per check and wage (ASSUMPTIONS), substitution rate (ASSUMPTION: share of customers who buy another item instead) and recovery rate (ASSUMPTION: share of verified shelves that are actually fixed).
+T2. Formula: recovered margin = episodes caught x recoverable days x daily units x margin x (1 - substitution) x recovery rate; cost = checks x minutes x wage; net = recovered minus cost. Cost counts every check, including false ones and delisted decoys.
+T3. Monte-Carlo range with a fixed seed over the stated bands for the assumptions only (never over measured data), plus a one-at-a-time sensitivity table. Scale from the 13 dev stores to all 25 stores only with the stated assumption that stores are similar.
+T4. Write docs/IMPACT.md with the formula, a worked example using real numbers from the pack, and the table of every input with its tag. Provide a JSON the web app can read later.
+T5. Property tests in server/tests/property/test_impact.py: zero precision gives zero benefit; benefit rises with precision; every check costs money; changing a tagged assumption changes only the outputs that depend on it. Run the full local gate (make ci, or its underlying commands if make is missing) and fix until green.
 
-CONSTRAINTS: Every number traces to an input; assumptions are labelled.
+CONSTRAINTS: Every number traces to an input. Assumptions are labelled in every output. No rupee figure appears in README unless docs/IMPACT.md produces it.
 
-ACCEPTANCE (every item must be true before you stop): Tests pass; docs/IMPACT.md explains the arithmetic.
+ACCEPTANCE (every item must be true before you stop): Tests pass; docs/IMPACT.md explains the arithmetic with real pack numbers; the JSON output exists.
 
-GATE (run each command and paste the real output): pytest server/tests/property/test_impact.py; make lint typecheck test.
+GATE (run each command and paste the real output): pytest server/tests/property/test_impact.py; the printed worked example; the local gate.
 
 FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into Git Bash (or WSL / macOS / Linux terminal) in the repo root. It refuses to commit if a secret, raw-data or database file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i:**
 
 ```bash
 git status --short
@@ -809,13 +378,74 @@ git add -A
 git diff --cached --name-only | grep -E '(^|/)\.env$|^data/raw/|\.(db|sqlite3?)$' && echo "STOP: a secret or data file is staged. Run: git reset" || { git commit -F - <<'MSG'
 feat(impact): add rupee-impact calculator
 
-Editable assumptions, Monte-Carlo range and sensitivity table.
-Property tests on monotonicity and check cost.
+Measured inputs from the pack, labelled assumptions, Monte-Carlo range and
+sensitivity table. Property tests.
 MSG
 git push -u origin HEAD; }
 ```
 
-**Run Prompts 7A–7D after Prompt 10, then re-run Prompt 9 so the backtest includes their ablations. Prompt 8's chain-drop demotion is a simple rule; 7A refines it.**
+
+### Prompt 10B — Official submission package, as-of proof and judge-ready README
+
+**Copy the box below into Antigravity:**
+
+```text
+PROMPT 10B — Official submission package, as-of proof and judge-ready README
+
+ROLE: You are a senior release engineer who packages a hackathon submission exactly as the organisers require and proves it reproduces, including on an as-of copy of the data. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
+
+Read README.md and RULES.md first; they are binding. Never claim what you did not run.
+
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
+
+EXECUTION MODE (read carefully):
+- This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
+- Do not wait for approval of your plan. Write a plan of at most 15 lines to docs/plans/PROMPT-10B.md and carry on. Stop only if you are blocked by a missing input or a decision that changes the design; then state exactly what you need.
+- Task 0 is always: list the existing files and read those related to this prompt. Extend existing files. Never recreate or overwrite work from earlier prompts. Never create files that belong to later prompts.
+- Write real code and real tests; documents alone do not complete this prompt.
+- Do NOT run git commit or git push. The human does that.
+- If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets, no private network access and NO official data files (data/raw is absent in CI). If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally before you finish.
+
+GOAL: A zip that follows the organisers' exact layout, reproduces the submission from the pack with one command, and survives their as-of check (rules 6 to 8).
+
+INPUT: Required layout of teamID_R1.zip (zip of a fresh git clone): at the top ONLY README.md, submission/R1_predictions.csv, FULL_CODE/ (all code: the demo app plus the code that creates the submission files), .gitignore, and optionally LICENSE. data/, models/, .env, .venv/, node_modules/ must be git-ignored and absent. The submission file has the columns date, store_id, sku_id, rank, confidence, reason and optional predicted_type; lists for all 25 stores and all dates 2026-09-03..2026-09-30; at most 20 rows per (date, store); no duplicate (date, store, SKU); rank unique in 1..20. The code must also run on a copy of the main table that ends earlier than 2026-09-30 and produce lists for the dates it can; the organisers compare those lists with the submitted ones. The Participant Coding Guidelines rule 12 lists what the README must cover; if the human has saved its text as docs/participant_guidelines.md, follow it, otherwise cover the items below and say that the guideline text was not available.
+
+TASKS (execute all, in order):
+T0. List existing files; read the Makefile, server/cli/submit.py, docs/SCORER.md, .gitignore, README.md and docs/participant_guidelines.md if it exists.
+T1. Add or confirm `--data-dir`, `--out-dir` and `--as-of YYYY-MM-DD` options on cli.submit (defaults from RAW_DATA_DIR). The one-line reproduce command must work from a fresh clone: from the code folder, `uv run python -m cli.submit --data-dir <path to the pack's data folder> --out-dir <submission folder>`. Show the exact command for Windows and for Linux/macOS in the README.
+T2. Create scripts/validate_submission.py (standard library plus pandas): checks the file against every format rule above, that every one of the 25 stores and 28 dates has a list, that reasons are non-blank, confidence is within 0..1, predicted_type is blank or valid, no duplicate keys, ranks 1..n without gaps. Exit non-zero with a clear message on failure. Run it, then run the official evaluate.py on the dev predictions and on the test file (dates not in the dev truth are ignored, but format errors still surface).
+T3. Create scripts/verify_asof.py: for three cut-off dates inside the test window (for example 2026-09-10, 2026-09-17, 2026-09-24), write a truncated copy of daily_sales_inventory.parquet that ends on the cut-off into a temporary folder, run the submission code on it, and compare with the full-data lists on every date D whose D-1 is in the truncated data. The number of differing rows must be 0. Also run once with the dev window. Save the result to reports/asof_check.json and add it to CI as a fast job on the small synthetic sample (the full-pack check runs locally through `make verify-real`).
+T4. Create scripts/package_submission.py (cross-platform): takes `--team-id`, runs `git archive` of the committed HEAD into a temporary folder (so only committed files are included), moves everything except README.md, submission/, .gitignore and LICENSE into FULL_CODE/, and writes dist/<team-id>_R1.zip. Refuse (non-zero exit) if data/raw content, .env, models/, .venv or node_modules is present, if submission/R1_predictions.csv is missing or fails the validator, or if the archive is larger than 100 MB. Print the tree of the zip.
+T5. Rewrite the top-level README.md for judges, keeping the project description: what it does, the zip layout, how to place the pack's data, the one-line reproduce command, the as-of command, how to run the demo app, architecture summary with a diagram, the method in plain words (what the engine does, what the learned ranker does if adopted, what the list does day to day with numbers from docs/LIST_BEHAVIOUR.md), the measured dev scores with their commands and the label 'dev labels, synthetic pack', limits, responsible-use notes, and the AI-use declaration (true: built with the Gemini Antigravity agent, reviewed and run by the team). Paths in the README must be correct INSIDE the zip (code lives under FULL_CODE/).
+T6. Dry-run in a fresh temporary clone: clone the repo, run the packaging script, unzip into an empty folder, follow the README exactly (install, point at the pack, run the one-line command), and compare the resulting submission with the committed one (identical bytes, or identical after sorting if the code is order-stable). List every step that failed and fix the README or code.
+T7. Tests for the validator and the packaging script using small fixtures; add them to CI. Run the full local gate (make ci, or its underlying commands if make is missing) and fix until green.
+
+CONSTRAINTS: Never commit data/raw, models/ or .env. Never edit evaluate.py. Do not claim a test-window score: it is hidden. Keep submission/ tracked by git.
+
+ACCEPTANCE (every item must be true before you stop): dist/<team-id>_R1.zip has the required layout; the validator passes; the as-of check reports 0 differing rows for every cut-off; the fresh-clone dry run reproduces the submission; the local gate is green.
+
+GATE (run each command and paste the real output): validator output; evaluate.py output; reports/asof_check.json; the zip tree; the dry-run log.
+
+FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
+```
+
+**After the Gate is green, paste this into Git Bash (or WSL / macOS / Linux terminal) in the repo root. It refuses to commit if a secret, raw-data or database file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i:**
+
+```bash
+git status --short
+git add -A
+git diff --cached --name-only | grep -E '(^|/)\.env$|^data/raw/|\.(db|sqlite3?)$' && echo "STOP: a secret or data file is staged. Run: git reset" || { git commit -F - <<'MSG'
+feat(release): add submission packaging, validator and as-of proof
+
+Zip layout per the organisers, format validator, as-of equality check,
+fresh-clone reproduction and a judge-facing README.
+MSG
+git push -u origin HEAD; }
+```
+
+
+**Run Prompts 7A to 7D after Prompt 10, then re-run Prompt 9 so the backtest includes their ablations. Prompt 8's chain-drop handling is a simple rule; 7A refines it.**
 
 ### Prompt 7A — Systemic router (pillar P1)
 
@@ -824,7 +454,11 @@ git push -u origin HEAD; }
 ```text
 PROMPT 7A — Systemic router (pillar P1)
 
+ROLE: You are a senior data scientist working on anomaly attribution (chain-wide versus local causes). You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
+
 Read README.md and RULES.md first; they are binding. Never claim what you did not run.
+
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
 
 EXECUTION MODE (read carefully):
 - This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
@@ -833,6 +467,7 @@ EXECUTION MODE (read carefully):
 - Write real code and real tests; documents alone do not complete this prompt.
 - Do NOT run git commit or git push. The human does that.
 - If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
 
 GOAL: Decide whether a silence is one store's problem or the chain's, and route chain-wide ones to an HQ queue.
 
@@ -843,18 +478,18 @@ T2. Systemic items are removed from store lists and written to the systemic_issu
 T3. Update the optimiser and CLI to use it; keep make submit working.
 T4. Tests in server/tests/unit/test_systemic.py: a systemic item never also appears in a store list; a single-store problem is never marked systemic; a SKU stocked in few stores is judged only against stores that stock it.
 T5. Add the on/off ablation to the backtest report; the switch defaults to ON only if it is neutral or better on earlier windows.
-T6. Run make backtest make lint typecheck test.
+T6. Run make backtest make ci.
 
-CONSTRAINTS: Thresholds learned on earlier windows only. No change to benchmark scoring unless the ablation justifies it.
+CONSTRAINTS: Use only columns of the official R1 pack (store_master, sku_master, promotion and holiday calendars). Dev labels are for evaluation or for the gated learner of Prompt 9B only, never as hidden inputs here. Thresholds learned on earlier windows only. No change to benchmark scoring unless the ablation justifies it.
 
 ACCEPTANCE (every item must be true before you stop): Tests pass; the ablation is in the report.
 
-GATE (run each command and paste the real output): pytest server/tests/unit/test_systemic.py; make backtest; make lint typecheck test.
+GATE (run each command and paste the real output): pytest server/tests/unit/test_systemic.py; make backtest; make ci.
 
 FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -875,7 +510,11 @@ git push -u origin HEAD; }
 ```text
 PROMPT 7B — Onset and cause hypotheses (pillar P2)
 
+ROLE: You are a senior data scientist working on change-point and cause-hypothesis analysis. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
+
 Read README.md and RULES.md first; they are binding. Never claim what you did not run.
+
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
 
 EXECUTION MODE (read carefully):
 - This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
@@ -884,6 +523,7 @@ EXECUTION MODE (read carefully):
 - Write real code and real tests; documents alone do not complete this prompt.
 - Do NOT run git commit or git push. The human does that.
 - If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
 
 GOAL: Estimate roughly when a phantom began and give ranked cause hypotheses.
 
@@ -893,18 +533,18 @@ T1. Create server/engine/onset.py (pure): an onset interval (earliest plausible 
 T2. Create server/engine/causes.py (pure): rules that return hypotheses with their evidence values: receiving_or_putaway (a stock increase shortly before onset with no matching sales; disabled automatically if deliveries cannot be seen in the data), transposition_or_misshelf (sibling SKU uplift at onset; disabled if no category field), record_frozen, unexplained_loss_or_damage.
 T3. Store onset and hypotheses in the candidates table; never use them to change the benchmark ranking.
 T4. Tests in server/tests/unit/test_onset_causes.py using planted synthetic cases: each cause is classified as designed; with deliveries hidden the receiving hypothesis never fires; onset interval contains the planted onset in most cases (report the rate as synthetic-only).
-T5. Run make lint typecheck test make submit.
+T5. Run make ci make submit.
 
-CONSTRAINTS: Hypotheses are never described as findings. They do not affect precision@20 ranking.
+CONSTRAINTS: Use only columns of the official R1 pack; dev labels are for evaluation or the gated learner of Prompt 9B, never hidden inputs. Hypotheses are never described as findings. They do not affect precision@20 ranking.
 
 ACCEPTANCE (every item must be true before you stop): Tests pass and the hit rate is reported as synthetic-only.
 
-GATE (run each command and paste the real output): pytest server/tests/unit/test_onset_causes.py; make lint typecheck test.
+GATE (run each command and paste the real output): pytest server/tests/unit/test_onset_causes.py; make ci.
 
 FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -925,7 +565,11 @@ git push -u origin HEAD; }
 ```text
 PROMPT 7C — Detectability and blind spots (pillar P3)
 
+ROLE: You are a senior data scientist working on detectability, coverage and sampling advice. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
+
 Read README.md and RULES.md first; they are binding. Never claim what you did not run.
+
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
 
 EXECUTION MODE (read carefully):
 - This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
@@ -934,6 +578,7 @@ EXECUTION MODE (read carefully):
 - Write real code and real tests; documents alone do not complete this prompt.
 - Do NOT run git commit or git push. The human does that.
 - If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
 
 GOAL: Say which SKU-store pairs sales data cannot catch quickly.
 
@@ -943,18 +588,18 @@ T1. Create server/engine/detectability.py (pure): days-to-detect per SKU-store (
 T2. Compute a coverage statistic: the share of SKU-stores detectable within 14 days.
 T3. Persist results in the detectability table through the repository.
 T4. Property tests in server/tests/property/test_detectability.py: higher expected demand never increases days-to-detect; a brand-new SKU is a blind spot.
-T5. Run make lint typecheck test.
+T5. Run make ci.
 
-CONSTRAINTS: A coverage statement only; never presented as a detection claim.
+CONSTRAINTS: Use only columns of the official R1 pack; dev labels are for evaluation or the gated learner of Prompt 9B, never hidden inputs. A coverage statement only; never presented as a detection claim.
 
 ACCEPTANCE (every item must be true before you stop): Tests pass; coverage number appears in the backtest report.
 
-GATE (run each command and paste the real output): pytest server/tests/property/test_detectability.py; make lint typecheck test.
+GATE (run each command and paste the real output): pytest server/tests/property/test_detectability.py; make ci.
 
 FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -974,7 +619,11 @@ git push -u origin HEAD; }
 ```text
 PROMPT 7D — Fix closure and recovery tracking (pillars P4 and P5)
 
+ROLE: You are a senior product-minded backend engineer who closes the loop from finding to fix to measured recovery. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
+
 Read README.md and RULES.md first; they are binding. Never claim what you did not run.
+
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
 
 EXECUTION MODE (read carefully):
 - This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
@@ -983,6 +632,7 @@ EXECUTION MODE (read carefully):
 - Write real code and real tests; documents alone do not complete this prompt.
 - Do NOT run git commit or git push. The human does that.
 - If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
 
 GOAL: Turn a confirmed find into a fix and measure whether sales really came back.
 
@@ -993,18 +643,18 @@ T2. Track sales after the fix against expected demand in the recovery_tracking t
 T3. Create the store-health aggregation (phantom-rate estimate with uncertainty, trend, cause mix, blind-spot count) into store_health_weekly and a weekly digest builder.
 T4. Implement the undo window: reversing a verdict within the window reverses the adjustment and the reset.
 T5. Tests in server/tests/integration/test_closure.py: a scripted synthetic simulation where fixed items resume selling shows measured recovery close to the planted truth (report as synthetic); non-phantom verdicts never change stock; undo restores state.
-T6. Run make lint typecheck test.
+T6. Run make ci.
 
-CONSTRAINTS: Never display measured recovery below the minimum number of fixes. Estimates are labelled estimates.
+CONSTRAINTS: Use only columns of the official R1 pack; dev labels are for evaluation or the gated learner of Prompt 9B, never hidden inputs. Never display measured recovery below the minimum number of fixes. Estimates are labelled estimates.
 
 ACCEPTANCE (every item must be true before you stop): Simulation and undo tests pass.
 
-GATE (run each command and paste the real output): pytest server/tests/integration/test_closure.py; make lint typecheck test.
+GATE (run each command and paste the real output): pytest server/tests/integration/test_closure.py; make ci.
 
 FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -1032,7 +682,11 @@ git push -u origin HEAD; }
 ```text
 PROMPT 11 — Security core
 
+ROLE: You are a senior application-security engineer who builds authentication, sessions, invites, CSRF defence, scoping and tamper-evident audit logs. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
+
 Read README.md and RULES.md first; they are binding. Never claim what you did not run.
+
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
 
 EXECUTION MODE (read carefully):
 - This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
@@ -1041,6 +695,7 @@ EXECUTION MODE (read carefully):
 - Write real code and real tests; documents alone do not complete this prompt.
 - Do NOT run git commit or git push. The human does that.
 - If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
 
 GOAL: Real authentication, authorisation, sessions, invites and the audit chain, replacing the stub login.
 
@@ -1049,26 +704,26 @@ T0. List existing files and read those related to this prompt (and README.md, RU
 T1. Create server/app/security/passwords.py: Argon2id hashing (record chosen parameters in docs/adr/0004-argon2.md), common-password rejection, constant-time compare.
 T2. Create server/app/security/sessions.py: opaque random 256-bit session ids; store only a hash in the sessions table; cookie HttpOnly, Secure when HTTPS, SameSite=Lax; idle and absolute timeouts; new id on login; revoke on logout and on password change.
 T3. Create server/app/security/lockout.py and rate_limit.py: lockout with back-off after failed logins; in-process rate limits for login, sign-up, invite, reset, upload and export (document that this protects a single instance only). Uniform responses so account existence is not revealed.
-T4. Create server/cli/create_admin.py (`python -m server.cli create-admin`): asks for the password at a prompt (never an argument or env var).
+T4. Create server/cli/create_admin.py (`python -m cli.create_admin`): asks for the password at a prompt (never an argument or env var).
 T5. Create server/app/services/access_service.py: admin creates single-use invite codes bound to a role and store scope with expiry (store only a hash); sign-up with a valid invite creates the account with exactly that scope; access requests stay pending and grant nothing until an admin approves and assigns scope; admin-issued one-time password-reset link (no email service). Nobody can choose their own role or store.
 T6. Create server/app/security/csrf.py: require a custom header and check Origin on every state-changing request.
 T7. Create server/app/security/policy.py: central deny-by-default policy mapping route to role and store scope, used by a FastAPI dependency; the request's Scope is built only from server records, never from the body.
 T8. Create middleware for security headers (CSP without unsafe-inline for scripts, X-Content-Type-Options, Referrer-Policy, Permissions-Policy, frame-ancestors none, HSTS when HTTPS) and request size limits.
-T9. Create server/app/security/audit.py: append-only hash-chained audit writer and `python -m server.cli verify-audit`.
+T9. Create server/app/security/audit.py: append-only hash-chained audit writer and `uv run python -m cli.verify_audit` (from server/).
 T10. Replace the stub login from Prompt 4B with the real one; keep make submit and the skeleton page working.
 T11. Tests under server/tests/security/: cross-store read blocked; brute force locks; CSRF-less POST rejected; headers present; session fixation prevented; invite reuse and expiry fail; access request grants nothing until approved; tampering with an audit row is detected; no secret appears in logs.
-T12. Run make lint typecheck test and fix failures.
+T12. Run make ci and fix failures.
 
 CONSTRAINTS: Role and store ids never come from the request body. No secrets in logs. Never disable a control to make a test pass.
 
 ACCEPTANCE (every item must be true before you stop): All security tests pass; stub login is gone; audit verify works.
 
-GATE (run each command and paste the real output): pytest server/tests/security -v; make lint typecheck test.
+GATE (run each command and paste the real output): pytest server/tests/security -v; make ci.
 
 FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -1089,7 +744,11 @@ git push -u origin HEAD; }
 ```text
 PROMPT 12 — API
 
+ROLE: You are a senior backend API engineer (FastAPI, Pydantic v2) who designs versioned, scoped, tested endpoints. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
+
 Read README.md and RULES.md first; they are binding. Never claim what you did not run.
+
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
 
 EXECUTION MODE (read carefully):
 - This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
@@ -1098,6 +757,7 @@ EXECUTION MODE (read carefully):
 - Write real code and real tests; documents alone do not complete this prompt.
 - Do NOT run git commit or git push. The human does that.
 - If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
 
 GOAL: A thin, versioned, documented API.
 
@@ -1108,18 +768,18 @@ T2. All request models forbid unknown fields; all response schemas are explicit 
 T3. The daily-list endpoint enforces at most 20 and a stable order. The verdict endpoint writes the verdict and, in one transaction, creates a stock adjustment and queues a state reset only when the verdict confirms a phantom.
 T4. Export the OpenAPI schema to docs/openapi.json and add a CI check that it is up to date.
 T5. Tests in server/tests/integration/test_api_*.py: for EVERY endpoint test no session, wrong role, wrong store, malformed body, oversize body and unknown field.
-T6. Run make lint typecheck test.
+T6. Run make ci.
 
 CONSTRAINTS: No business logic in routers. No SQL in routers.
 
 ACCEPTANCE (every item must be true before you stop): Negative tests pass for every endpoint; OpenAPI file committed.
 
-GATE (run each command and paste the real output): pytest server/tests/integration -v; make lint typecheck test.
+GATE (run each command and paste the real output): pytest server/tests/integration -v; make ci.
 
 FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -1140,7 +800,11 @@ git push -u origin HEAD; }
 ```text
 PROMPT 13 — Jobs and feedback loop
 
+ROLE: You are a senior backend engineer who builds idempotent scheduled jobs and a verdict feedback loop. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
+
 Read README.md and RULES.md first; they are binding. Never claim what you did not run.
+
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
 
 EXECUTION MODE (read carefully):
 - This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
@@ -1149,6 +813,7 @@ EXECUTION MODE (read carefully):
 - Write real code and real tests; documents alone do not complete this prompt.
 - Do NOT run git commit or git push. The human does that.
 - If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
 
 GOAL: Daily operation without human steps.
 
@@ -1158,18 +823,18 @@ T1. Create CLI commands under server/cli/: ingest, detect (loads saved filter st
 T2. Add admin run-now through a background task with a per-store lock and a timeout; jobs are idempotent and resumable.
 T3. Verdict handler: reset the SKU-store state, store the label and reason code, trigger fix closure (Prompt 7D). Conflict rule: the latest verdict by the more senior role wins and history is kept.
 T4. Tests in server/tests/integration/test_jobs.py: running detect twice gives identical output; interrupting mid-run then rerunning recovers; a scripted three-day simulation where verdicts change tomorrow's list.
-T5. Run make lint typecheck test make submit.
+T5. Run make ci make submit.
 
 CONSTRAINTS: Idempotent. No secrets in job logs.
 
 ACCEPTANCE (every item must be true before you stop): Job tests and the three-day simulation pass.
 
-GATE (run each command and paste the real output): pytest server/tests/integration/test_jobs.py; make lint typecheck test.
+GATE (run each command and paste the real output): pytest server/tests/integration/test_jobs.py; make ci.
 
 FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -1190,7 +855,11 @@ git push -u origin HEAD; }
 ```text
 PROMPT 14 — Logging and health counters
 
+ROLE: You are a senior site-reliability engineer who adds structured logging and health counters without leaking data. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
+
 Read README.md and RULES.md first; they are binding. Never claim what you did not run.
+
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
 
 EXECUTION MODE (read carefully):
 - This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
@@ -1199,6 +868,7 @@ EXECUTION MODE (read carefully):
 - Write real code and real tests; documents alone do not complete this prompt.
 - Do NOT run git commit or git push. The human does that.
 - If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
 
 GOAL: Visibility without leaking secrets.
 
@@ -1207,18 +877,18 @@ T0. List existing files and read those related to this prompt (and README.md, RU
 T1. Add structured JSON logging with request ids and no secrets or personal data (server/app/logging.py).
 T2. Add a test that scans captured logs for secret-like patterns (session ids, passwords, connection strings) and fails the build if found.
 T3. Add simple counters on GET /v1/admin/health: requests, failures, job durations, quarantine rate, auth failures.
-T4. Run make lint typecheck test.
+T4. Run make ci.
 
 CONSTRAINTS: No secrets or personal data in logs.
 
 ACCEPTANCE (every item must be true before you stop): Log-scan test passes; health endpoint is admin-only.
 
-GATE (run each command and paste the real output): pytest -k logscan; make lint typecheck test.
+GATE (run each command and paste the real output): pytest -k logscan; make ci.
 
 FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -1238,7 +908,11 @@ git push -u origin HEAD; }
 ```text
 PROMPT 14B — Containerise (Docker Compose)
 
+ROLE: You are a senior DevOps engineer who containerises applications securely (Docker, Compose, non-root, no secrets in images). You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
+
 Read README.md and RULES.md first; they are binding. Never claim what you did not run.
+
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
 
 EXECUTION MODE (read carefully):
 - This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
@@ -1247,12 +921,13 @@ EXECUTION MODE (read carefully):
 - Write real code and real tests; documents alone do not complete this prompt.
 - Do NOT run git commit or git push. The human does that.
 - If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
 
 GOAL: Anyone, including an evaluator, can start the whole product with one command, and the same images can later run on AWS.
 
 TASKS (execute all, in order):
 T0. List existing files and read those related to this prompt (and README.md, RULES.md, docs/ARCHITECTURE.md).
-T1. Create server/Dockerfile and web/Dockerfile: multi-stage builds, non-root user, no secrets baked in, pinned base image versions, minimal runtime layers, a HEALTHCHECK that calls /healthz for the API.
+T1. Create server/Dockerfile and web/Dockerfile. IMPORTANT: the Python project root is server/, so build the API image with server/ as the build context (`docker build -f server/Dockerfile server`), copy pyproject.toml, uv.lock, app, engine, cli and config into the image, install with `uv sync --frozen --no-dev`, and run `uvicorn app.main:app`. The web image builds from web/ using the Next.js standalone output. Both are multi-stage builds, non-root user, no secrets baked in, pinned base image versions, minimal runtime layers, a HEALTHCHECK that calls /healthz for the API.
 T2. Create compose.yaml with services web and api and a named volume for the SQLite database and Parquet data. Add a profile `postgres` that adds a postgres:16 service with a volume, not exposed outside the Compose network. Only the web port is published.
 T3. Read all settings from environment (an .env file), never from the image. Add `.dockerignore` files so .env, data/raw, node_modules and caches are never copied into images.
 T4. Add make targets: `docker-up`, `docker-down`, `docker-test` (run the server test suite inside the api image).
@@ -1269,7 +944,7 @@ GATE (run each command and paste the real output): docker compose ps; curl of /h
 FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -1299,7 +974,11 @@ git push -u origin HEAD; }
 ```text
 PROMPT 15 — Design system and app shell
 
+ROLE: You are a senior product designer-engineer who builds a bright, original design system and app shell in Next.js, Tailwind and Radix. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
+
 Read README.md and RULES.md first; they are binding. Never claim what you did not run.
+
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
 
 EXECUTION MODE (read carefully):
 - This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
@@ -1308,6 +987,7 @@ EXECUTION MODE (read carefully):
 - Write real code and real tests; documents alone do not complete this prompt.
 - Do NOT run git commit or git push. The human does that.
 - If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
 
 GOAL: A bright, tokenised design system and an app shell wired to the real API.
 
@@ -1321,18 +1001,18 @@ T5. Generate a typed API client from docs/openapi.json into web/lib/api/; set up
 T6. Replace the skeleton page's plain list with the shell (keep it reachable).
 T7. Tests: Vitest for tokens and guards; Playwright for login and route guard behaviour.
 T8. Design review: take screenshots at 1440x900 and 390x844 into reports/screens/, write a short critique against README sections 7.2 (anti-slop rules) and 7.3 (colour), and fix anything that looks templated before reporting.
-T9. Run make lint typecheck test.
+T9. Run make ci.
 
 CONSTRAINTS: Light theme only. No gradients except same-hue tonal steps; no purple, violet or indigo; no glassmorphism; no emoji. No secrets in the bundle; no tokens in browser storage.
 
 ACCEPTANCE (every item must be true before you stop): Contrast script passes in CI; login and guards work end to end; screenshots and critique exist.
 
-GATE (run each command and paste the real output): pnpm contrast output; make lint typecheck test.
+GATE (run each command and paste the real output): pnpm contrast output; make ci.
 
 FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -1353,7 +1033,11 @@ git push -u origin HEAD; }
 ```text
 PROMPT 15B — Login and Sign-up pages
 
+ROLE: You are a senior full-stack engineer and accessibility specialist who builds secure Login and Sign-up flows. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
+
 Read README.md and RULES.md first; they are binding. Never claim what you did not run.
+
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
 
 EXECUTION MODE (read carefully):
 - This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
@@ -1362,6 +1046,7 @@ EXECUTION MODE (read carefully):
 - Write real code and real tests; documents alone do not complete this prompt.
 - Do NOT run git commit or git push. The human does that.
 - If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
 
 GOAL: Designed Login, Sign-up (invite code or access request), pending and reset screens.
 
@@ -1373,18 +1058,18 @@ T3. Forms: labels (not placeholders only), visible focus, show/hide password, fi
 T4. Sign-up: invite code field plus an alternative request-access form; show the pending-approval screen after a request.
 T5. Playwright tests: a valid invite signs up with exactly its scope; a reused or expired invite fails; an access request creates a pending record that cannot log in; screenshots at both viewports.
 T6. Design review: take screenshots at 1440x900 and 390x844 into reports/screens/, write a short critique against README sections 7.2 (anti-slop rules) and 7.3 (colour), and fix anything that looks templated before reporting.
-T7. Run make lint typecheck test.
+T7. Run make ci.
 
 CONSTRAINTS: All server rules from Prompt 11 apply.
 
 ACCEPTANCE (every item must be true before you stop): Tests pass; pages look designed, not default.
 
-GATE (run each command and paste the real output): Playwright output; make lint typecheck test.
+GATE (run each command and paste the real output): Playwright output; make ci.
 
 FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -1405,7 +1090,11 @@ git push -u origin HEAD; }
 ```text
 PROMPT 16 — 3D engine layer
 
+ROLE: You are a senior creative technologist (React Three Fiber, GLSL shaders, Lenis, GSAP) who builds award-level but performance-safe 3D foundations. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
+
 Read README.md and RULES.md first; they are binding. Never claim what you did not run.
+
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
 
 EXECUTION MODE (read carefully):
 - This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
@@ -1414,31 +1103,38 @@ EXECUTION MODE (read carefully):
 - Write real code and real tests; documents alone do not complete this prompt.
 - Do NOT run git commit or git push. The human does that.
 - If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
 
-GOAL: One persistent 3D canvas that is smooth by construction.
+GOAL: One persistent 3D stage that is smooth by construction: persistent canvas, scroll-scrubbed camera rail, instanced shader-animated shelf, reactive hover, render gating and auto-downgrading tiers.
 
 TASKS (execute all, in order):
-T0. List existing files and read those related to this prompt (and README.md, RULES.md).
-T1. Create web/three/Stage.tsx: one React Three Fiber canvas in the root layout, fixed behind content, with a scene registry (web/three/scenes/index.ts) and scene state updated through refs (no per-frame React state).
-T2. Create web/lib/motion.ts: Lenis integrated with GSAP ScrollTrigger on ONE animation loop (Lenis drives ScrollTrigger); scroll progress exposed as a ref; scroll-linked flat background colour wipes using CSS variables (README 7.3).
-T3. Create web/three/quality.ts: tiers high, medium, low, static chosen from hardware hints, then a frame-time monitor that downgrades (pixel-ratio cap, instance count, no postprocessing, then static). Add a hidden debug panel (press D) to force a tier and show frame time and draw calls.
-T4. Create procedural geometry and materials only: clay material (matte, soft studio light, cheap contact shadows; no heavy shadow maps on low), the phantom look (box fades while its soft shadow and a dotted outline remain, via an outline shader and a shadow plane), an instanced shelf generator, a camera-path helper.
-T5. Handle lifecycle: dispose geometries and textures on unmount, pause when the tab is hidden, on-demand frame loop when idle, poster fallback without WebGL, honour prefers-reduced-motion.
-T6. Explain every shader in docs/ARCHITECTURE.md.
-T7. Playwright test: the page loads with zero console errors in each tier; screenshots at both viewports. Note that headless Chromium uses software rendering so its numbers are pessimistic.
-T8. Design review: take screenshots at 1440x900 and 390x844 into reports/screens/, write a short critique against README sections 7.2 (anti-slop rules) and 7.3 (colour), and fix anything that looks templated before reporting.
-T9. Run make lint typecheck test.
+T0. List existing files and read those related to this prompt (and README.md, RULES.md, docs/ARCHITECTURE.md).
+T1. Create docs/adr/0001-motion-references.md. Open each URL in README section 7.7 in the browser. For each site write, in your own words, the signature technique, what we borrow as a TECHNIQUE, and what is original to us. Starting hypotheses to verify (not facts): a persistent canvas in the layout with the camera moving between routes (Unseen-style); camera moving along a pre-authored curve; separate or swapped scenes for big transitions; reactive cursor and hover colour changes (Noomo, Lusion style); scroll-driven WebGL navigation. Copy no assets, layouts, code, text or branding. If a site cannot be opened, say so in the ADR.
+T2. Persistent stage: create web/three/Stage.tsx, one React Three Fiber canvas mounted ONCE in web/app/layout.tsx (outside any route) so it survives navigation, fixed behind content, `pointer-events: none` except where a scene opts in. Create the scene registry web/three/scenes/index.ts and a route-to-camera-preset map (position, look-at target, fov) in web/three/cameraPresets.ts; on route change the camera DAMPS to the new preset inside useFrame using refs (no React state per frame). Heavy scene modules are loaded with dynamic import only when needed.
+T3. Smooth scroll, exact wiring, in web/lib/motion.ts: create Lenis ONCE; `lenis.on('scroll', ScrollTrigger.update)`; `gsap.ticker.add((time) => lenis.raf(time * 1000))`; `gsap.ticker.lagSmoothing(0)`; Lenis autoRaf off (GSAP's ticker is the only loop); destroy and remove listeners on unmount. Known mobile pitfalls: do NOT enable Lenis `syncTouch` and do NOT use `ScrollTrigger.normalizeScroll`; on touch devices keep native touch scrolling and only read the scroll position. Set `ScrollTrigger.config({ ignoreMobileResize: true })`. Debounce ScrollTrigger.refresh and call it once after fonts and the canvas are ready. Expose scroll progress (0 to 1) as a ref/store updated outside React. prefers-reduced-motion disables Lenis and all scrubbing.
+T4. Scroll-scrubbed camera rail: create web/three/cameraRail.ts: a CatmullRomCurve3 for camera position and a second curve for the look-at target, sampled by scroll progress with `getPointAt`, then damped. Sections are named ranges of progress (acts), defined in one table so the landing page (Prompt 17) and the store twin (Prompt 18) reuse it. Unit-test the sampler (monotonic, clamped, no NaN at 0 and 1).
+T5. Instanced shelf generator: web/three/ShelfInstances.tsx using ONE InstancedMesh for boxes. Per-instance data lives in InstancedBufferAttributes (state, score, hover, seed) updated in place when data changes; animation (breathing, phantom dissolve, hover lift) is done in the vertex shader from uniforms (uTime, uProgress) so the CPU does no per-instance work per frame. Shared geometry and materials created once and reused; never create objects inside the frame loop.
+T6. Custom materials and shaders in web/three/materials/: (a) clay: flat colour with a soft stepped light ramp, no environment maps on low, no PBR cost; (b) phantom dissolve: noise threshold that removes the box with a flat-colour edge, leaving (c) a dotted outline (pattern in the fragment shader on a slightly larger back-face shell or line segments) and (d) a soft contact-shadow blob drawn as one instanced plane with a procedural radial falloff (no shadow maps on medium or low). Palette values come from the CSS variables in README 7.3; no purple, no gradients across the screen. Explain every shader, uniform and attribute in docs/ARCHITECTURE.md (section 'Shaders').
+T7. Reactive cursor and hover: damp the pointer position into a uniform; hovering a box lifts it and changes its colour (colour change is a single attribute write); pick with a throttled raycast (<= 30 Hz) against the InstancedMesh or a cheap CPU grid lookup; on touch devices use tap, not hover. A magnetic-hover helper for buttons (web/lib/magnetic.ts) that is disabled on touch and under reduced motion.
+T8. Render gating: `frameloop="demand"` when nothing animates; call `invalidate()` from the scroll handler, the pointer handler and the GSAP ticker only while something moves; pause on `document.hidden`; stop rendering when the canvas is off-screen (IntersectionObserver) or when a scene is not in the camera frustum (frustum check helper). A debug counter proves frames stop when idle.
+T9. Quality tiers in web/three/quality.ts: high, medium, low, static. Budgets to implement and then verify by measurement: pixel-ratio caps (high 2, medium 1.5, low 1); instance caps (high 1200, medium 800, low 300); postprocessing only on high; the heavy chunks (postprocessing, text rendering) are loaded only on high via dynamic import; import three by named imports so the bundler can tree-shake; choose modules per tier so low and static ship less code to phones. A frame-time monitor downgrades one tier at a time (and never upgrades within a session). Hidden debug panel (press D): force a tier, show frame time, draw calls and triangles from renderer.info.
+T10. Section and route transitions: a flat-colour wipe (CSS clip-path, no gradients) between routes and acts, coordinated with the camera move; total blocking time under 600 ms; focus moves to the new page heading; reduced motion replaces it with an instant cut. Implement with the App Router template/transition provider so back and forward buttons work.
+T11. Text: all real copy is DOM text, readable before the canvas boots. Implement your own per-line reveal with CSS masks and GSAP (do not depend on paid GSAP plugins unless you have verified the current licence terms; if used, record it in an ADR). Fonts self-hosted with next/font (README 7.4), preloaded, with `font-display: swap`.
+T12. Lifecycle and fallbacks: dispose geometries, materials and textures on unmount; poster fallback when WebGL is unavailable or context is lost (handle webglcontextlost and restored); honour prefers-reduced-motion and the static tier (the static tier renders NO canvas and is a complete designed page).
+T13. Tests (Vitest): quality tier selection, camera rail sampler, magnetic helper off on touch. Playwright: page loads with zero console errors in each tier (force tiers through the debug hook); the canvas element is the SAME node after navigating between two routes (persistent stage); static tier has no canvas; frames stop when idle. Note that headless Chromium uses software rendering so its frame times are pessimistic.
+T14. Design review: screenshots at 1440x900 and 390x844 into reports/screens/, a critique against README 7.2 (anti-slop rules) and 7.3 (colour), and fix anything that looks templated before reporting.
+T15. Run make ci and make e2e. Fix until green.
 
-CONSTRAINTS: No per-frame React state. No unbounded allocation in the frame loop.
+CONSTRAINTS: No per-frame React state. No unbounded allocation in the frame loop. Procedural geometry only (no downloaded models). No assets or code copied from reference sites. No Lenis syncTouch, no normalizeScroll.
 
-ACCEPTANCE (every item must be true before you stop): Debug overlay works; tier downgrade demonstrated by throttling; zero console errors.
+ACCEPTANCE (every item must be true before you stop): debug overlay works; tier downgrade demonstrated by throttling; zero console errors in every tier; the canvas persists across routes; frames stop when idle; the 3D chunk size is measured and written to docs/EVIDENCE.md; make ci and make e2e pass.
 
-GATE (run each command and paste the real output): Playwright output; make lint typecheck test.
+GATE (run each command and paste the real output): Playwright output; make ci; the measured 3D chunk size.
 
 FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -1459,7 +1155,11 @@ git push -u origin HEAD; }
 ```text
 PROMPT 17 — Scroll-story landing
 
+ROLE: You are a senior creative developer who builds scroll-driven storytelling with a persistent 3D canvas, readable DOM text and a full static fallback. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
+
 Read README.md and RULES.md first; they are binding. Never claim what you did not run.
+
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
 
 EXECUTION MODE (read carefully):
 - This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
@@ -1468,30 +1168,31 @@ EXECUTION MODE (read carefully):
 - Write real code and real tests; documents alone do not complete this prompt.
 - Do NOT run git commit or git push. The human does that.
 - If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
 
 GOAL: The first impression: a bright nine-act scroll story.
 
 TASKS (execute all, in order):
 T0. List existing files and read those related to this prompt (and README.md, RULES.md).
-T1. FIRST open each URL in README section 7.7 in a browser, note the signature interaction in docs/adr/0001-motion-references.md, and state what is borrowed as a technique and what is original. Copy no assets, layouts, code or branding.
-T2. Create web/app/page.tsx and web/app/(landing)/acts/Act0..Act8.tsx implementing the nine acts in README 7.5, with flat colour wipes between acts driven by scroll.
-T3. Write short, concrete copy using the RT-01 example and figures from the synthetic sample (labelled synthetic). Real DOM text must be readable before the 3D boots.
+T1. Read docs/adr/0001-motion-references.md from Prompt 16 (create it per Prompt 16 T1 if it is missing). Write docs/plans/landing-choreography.md: for each of the nine acts, the scroll range, the camera rail position, what moves, the colour wipe, the DOM copy and the mobile behaviour.
+T2. Create web/app/page.tsx and web/app/(landing)/acts/Act0..Act8.tsx implementing the nine acts in README 7.5. Use the camera rail and motion helpers from Prompt 16 (do not create a second scroll system or a second canvas). Flat colour wipes between acts are driven by scroll progress. Pin at most two acts on desktop and none on touch devices. The phantom reveal (a box dissolving while its shadow and dotted outline stay) is the hero moment: it must be readable and meaningful, not decoration. Hover or tap on a shelf box shows a retail-style price-tag card with a made-up synthetic SKU.
+T3. Write short, concrete copy using the R1 example and figures from the synthetic sample (labelled synthetic). Real DOM text must be readable before the 3D boots.
 T4. The static tier must be a designed scroll page with CSS wipes and still imagery, not a broken page. Every beat must read well at 390 px width. No auto-playing audio. No real dataset content on the public page.
 T5. Write a Playwright scroll script that scrolls through every act, fails on console errors and saves per-act screenshots at both viewports.
-T6. Run Lighthouse (performance and accessibility) for desktop and throttled mobile, save the reports to reports/perf/, and record frame times with browser and device in docs/EVIDENCE.md. List any misses honestly.
+T6. Run Lighthouse (performance and accessibility) for desktop and throttled mobile, save the reports to reports/perf/, and record frame times with browser and device in docs/EVIDENCE.md. List any misses honestly. Also record the transfer size of the landing page in each tier.
 T7. Design review: take screenshots at 1440x900 and 390x844 into reports/screens/, write a short critique against README sections 7.2 (anti-slop rules) and 7.3 (colour), and fix anything that looks templated before reporting.
-T8. Run make lint typecheck test.
+T8. Run make ci and make e2e. Fix until green.
 
 CONSTRAINTS: Nothing animated without meaning. No dark sections, no gradients.
 
 ACCEPTANCE (every item must be true before you stop): Scroll script passes with zero console errors; Lighthouse files saved; screenshots exist.
 
-GATE (run each command and paste the real output): Playwright scroll output; Lighthouse report paths.
+GATE (run each command and paste the real output): Playwright scroll output; Lighthouse report paths; make ci.
 
 FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -1514,7 +1215,11 @@ git push -u origin HEAD; }
 ```text
 PROMPT 18 — Store twin (command centre)
 
+ROLE: You are a senior creative technologist who builds an interactive, instanced 3D data scene that stays accessible. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
+
 Read README.md and RULES.md first; they are binding. Never claim what you did not run.
+
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
 
 EXECUTION MODE (read carefully):
 - This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
@@ -1523,29 +1228,30 @@ EXECUTION MODE (read carefully):
 - Write real code and real tests; documents alone do not complete this prompt.
 - Do NOT run git commit or git push. The human does that.
 - If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
 
 GOAL: The same 3D language inside the product.
 
 TASKS (execute all, in order):
 T0. List existing files and read those related to this prompt (and README.md, RULES.md).
 T1. Create web/app/(app)/stores/[id]/twin/page.tsx and web/three/scenes/StoreTwin.tsx: one instanced shelf wall for the selected store; solid clay colour for confirmed stock, outline-and-shadow for suspicion with intensity from the score.
-T2. Hover or tap shows a SKU card; selecting flies the camera and opens the detail drawer; filters for type, category and score; the top 20 pulse gently.
+T2. Hover or tap shows a SKU card and changes the box colour (single attribute write); selecting flies the camera with the damped camera helpers from Prompt 16 and opens the detail drawer; filters for type, category and score; the top 20 pulse gently through a shader uniform (no per-instance CPU work). The picking method is the one from Prompt 16 (throttled).
 T3. Provide the same information as an accessible list with a keyboard path to every SKU.
 T4. Update instance attributes in place; never recreate geometry. Capture frame times with 800 instances.
 T5. Playwright tests: select a SKU by keyboard; a cross-store URL shows an error state with no data.
 T6. Design review: take screenshots at 1440x900 and 390x844 into reports/screens/, write a short critique against README sections 7.2 (anti-slop rules) and 7.3 (colour), and fix anything that looks templated before reporting.
-T7. Run make lint typecheck test.
+T7. Run make ci and make e2e. Fix until green.
 
 CONSTRAINTS: About 800 instances must stay smooth on the medium tier.
 
 ACCEPTANCE (every item must be true before you stop): Tests pass; frame-time capture saved.
 
-GATE (run each command and paste the real output): Playwright output; frame-time file path.
+GATE (run each command and paste the real output): Playwright output; frame-time file path; make ci.
 
 FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -1565,7 +1271,11 @@ git push -u origin HEAD; }
 ```text
 PROMPT 19 — Today's 20, SKU detail and fix card
 
+ROLE: You are a senior front-end engineer who builds dense, fast, accessible work screens. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
+
 Read README.md and RULES.md first; they are binding. Never claim what you did not run.
+
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
 
 EXECUTION MODE (read carefully):
 - This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
@@ -1574,6 +1284,7 @@ EXECUTION MODE (read carefully):
 - Write real code and real tests; documents alone do not complete this prompt.
 - Do NOT run git commit or git push. The human does that.
 - If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
 
 GOAL: The core deliverable, done beautifully.
 
@@ -1585,18 +1296,18 @@ T3. Create the Fix card shown after a confirmed phantom: stock correction applie
 T4. Add CSV export, an objective switch only if business mode is available, and the empty-slot message (for example: Only 14 items met the confidence floor today).
 T5. Playwright tests: list renders at most 20; chart pans and zooms on an emulated phone; verdict updates the list.
 T6. Design review: take screenshots at 1440x900 and 390x844 into reports/screens/, write a short critique against README sections 7.2 (anti-slop rules) and 7.3 (colour), and fix anything that looks templated before reporting.
-T7. Run make lint typecheck test.
+T7. Run make ci.
 
 CONSTRAINTS: Never show a probability claim without calibration evidence.
 
 ACCEPTANCE (every item must be true before you stop): Tests pass; screenshots and critique exist.
 
-GATE (run each command and paste the real output): Playwright output; make lint typecheck test.
+GATE (run each command and paste the real output): Playwright output; make ci.
 
 FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -1617,7 +1328,11 @@ git push -u origin HEAD; }
 ```text
 PROMPT 19B — HQ queue, blind-spot map, store health
 
+ROLE: You are a senior front-end engineer who builds map-like and queue-style views for HQ analysts. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
+
 Read README.md and RULES.md first; they are binding. Never claim what you did not run.
+
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
 
 EXECUTION MODE (read carefully):
 - This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
@@ -1626,6 +1341,7 @@ EXECUTION MODE (read carefully):
 - Write real code and real tests; documents alone do not complete this prompt.
 - Do NOT run git commit or git push. The human does that.
 - If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
 
 GOAL: Insight screens for pillars P1, P3 and P5.
 
@@ -1636,18 +1352,18 @@ T2. Create the blind-spot map: a grid of SKUs by stores coloured by days-to-dete
 T3. Create the store health page: phantom-rate estimate with uncertainty, trend, cause mix, blind-spot count and the weekly digest (print view and CSV).
 T4. Apply role visibility from README 3.1 (store managers cannot see the HQ queue); label every estimate as an estimate.
 T5. Playwright tests per role; screenshots; Design review: take screenshots at 1440x900 and 390x844 into reports/screens/, write a short critique against README sections 7.2 (anti-slop rules) and 7.3 (colour), and fix anything that looks templated before reporting.
-T6. Run make lint typecheck test.
+T6. Run make ci.
 
 CONSTRAINTS: Estimates are labelled estimates.
 
 ACCEPTANCE (every item must be true before you stop): Role tests pass; screenshots exist.
 
-GATE (run each command and paste the real output): Playwright output; make lint typecheck test.
+GATE (run each command and paste the real output): Playwright output; make ci.
 
 FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -1667,7 +1383,11 @@ git push -u origin HEAD; }
 ```text
 PROMPT 20 — Verify mode (mobile first)
 
+ROLE: You are a senior mobile-web engineer who builds one-handed, offline-tolerant verification flows. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
+
 Read README.md and RULES.md first; they are binding. Never claim what you did not run.
+
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
 
 EXECUTION MODE (read carefully):
 - This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
@@ -1676,6 +1396,7 @@ EXECUTION MODE (read carefully):
 - Write real code and real tests; documents alone do not complete this prompt.
 - Do NOT run git commit or git push. The human does that.
 - If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
 
 GOAL: A manager can clear the list in minutes on a phone.
 
@@ -1687,18 +1408,18 @@ T3. Create web/lib/offlineQueue.ts: an IndexedDB queue with idempotency keys, re
 T4. Constraints: 360x800 minimum, touch targets at least 44 px, no hover-only controls, reduced-motion support.
 T5. Playwright mobile emulation tests: complete 20 verdicts; offline simulation queues then syncs; double-tap creates no duplicates.
 T6. Design review: take screenshots at 1440x900 and 390x844 into reports/screens/, write a short critique against README sections 7.2 (anti-slop rules) and 7.3 (colour), and fix anything that looks templated before reporting.
-T7. Run make lint typecheck test.
+T7. Run make ci.
 
 CONSTRAINTS: No hover-only controls.
 
 ACCEPTANCE (every item must be true before you stop): Tests pass on mobile emulation.
 
-GATE (run each command and paste the real output): Playwright output; make lint typecheck test.
+GATE (run each command and paste the real output): Playwright output; make ci.
 
 FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -1719,7 +1440,11 @@ git push -u origin HEAD; }
 ```text
 PROMPT 21 — Impact and Model Lab
 
+ROLE: You are a senior front-end and analytics engineer who visualises evidence and uncertainty honestly. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
+
 Read README.md and RULES.md first; they are binding. Never claim what you did not run.
+
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
 
 EXECUTION MODE (read carefully):
 - This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
@@ -1728,6 +1453,7 @@ EXECUTION MODE (read carefully):
 - Write real code and real tests; documents alone do not complete this prompt.
 - Do NOT run git commit or git push. The human does that.
 - If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
 
 GOAL: Make the evidence visible and trustworthy.
 
@@ -1738,18 +1464,18 @@ T2. Create the Model Lab page: backtest versus baselines with intervals, ablatio
 T3. Every headline number links to its source report, commit and dataset hash (from the API).
 T4. Playwright tests: editing an assumption changes the net figure; badge is always visible.
 T5. Design review: take screenshots at 1440x900 and 390x844 into reports/screens/, write a short critique against README sections 7.2 (anti-slop rules) and 7.3 (colour), and fix anything that looks templated before reporting.
-T6. Run make lint typecheck test.
+T6. Run make ci.
 
 CONSTRAINTS: All numbers come from the API, none hard-coded.
 
 ACCEPTANCE (every item must be true before you stop): Tests pass; sources linked.
 
-GATE (run each command and paste the real output): Playwright output; make lint typecheck test.
+GATE (run each command and paste the real output): Playwright output; make ci.
 
 FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -1770,7 +1496,11 @@ git push -u origin HEAD; }
 ```text
 PROMPT 22 — Admin and data health
 
+ROLE: You are a senior full-stack engineer who builds admin and data-health tooling safely. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
+
 Read README.md and RULES.md first; they are binding. Never claim what you did not run.
+
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
 
 EXECUTION MODE (read carefully):
 - This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
@@ -1779,6 +1509,7 @@ EXECUTION MODE (read carefully):
 - Write real code and real tests; documents alone do not complete this prompt.
 - Do NOT run git commit or git push. The human does that.
 - If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
 
 GOAL: Operability and trust.
 
@@ -1789,18 +1520,18 @@ T2. Upload page with mapping preview and quality report; ingest history; quarant
 T3. Config versions with diff and rollback (audited); audit viewer with a verify button; job status; health.
 T4. Playwright tests: a hostile upload is rejected with a readable message; a config rollback changes the next run and is audited; an invite cannot be used twice.
 T5. Design review: take screenshots at 1440x900 and 390x844 into reports/screens/, write a short critique against README sections 7.2 (anti-slop rules) and 7.3 (colour), and fix anything that looks templated before reporting.
-T6. Run make lint typecheck test.
+T6. Run make ci.
 
 CONSTRAINTS: Destructive actions need a fresh login.
 
 ACCEPTANCE (every item must be true before you stop): Tests pass.
 
-GATE (run each command and paste the real output): Playwright output; make lint typecheck test.
+GATE (run each command and paste the real output): Playwright output; make ci.
 
 FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -1827,7 +1558,11 @@ git push -u origin HEAD; }
 ```text
 PROMPT 23 — Performance, mobile, accessibility
 
+ROLE: You are a senior web-performance and accessibility engineer who proves speed with captures, not claims. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
+
 Read README.md and RULES.md first; they are binding. Never claim what you did not run.
+
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
 
 EXECUTION MODE (read carefully):
 - This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
@@ -1836,27 +1571,29 @@ EXECUTION MODE (read carefully):
 - Write real code and real tests; documents alone do not complete this prompt.
 - Do NOT run git commit or git push. The human does that.
 - If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
 
 GOAL: Prove speed and usability with captures, not claims.
 
 TASKS (execute all, in order):
 T0. List existing files and read those related to this prompt (and README.md, RULES.md).
 T1. Audit with emulated phones (CPU 4x throttle, slow 4G) using Lighthouse and Playwright traces; save captures under reports/perf/.
-T2. Fix bundle size (analyse and cut), font loading, long tasks, memory leaks across route changes, instance counts per tier, scroll jank.
+T2. Fix bundle size (analyse with the Next.js bundle analyser and cut), font loading, long tasks, memory leaks across route changes, instance counts per tier, scroll jank. 3D-specific checks: the 3D chunk loads lazily and not on the login page; low and static tiers ship less code than high; draw calls and triangles per scene (renderer.info) are inside the tier budget; heap size after 10 route changes does not grow; frames stop when idle; no Lenis syncTouch or normalizeScroll anywhere (grep and show); ScrollTrigger.refresh is not called in a loop; textures, if any, are compressed.
 T3. Accessibility pass: keyboard paths, focus-visible, ARIA for custom widgets, contrast, screen-reader text for facts shown only in 3D, reduced motion.
 T4. Record before and after numbers in docs/EVIDENCE.md with device and browser.
-T5. Run make lint typecheck test.
+T5. Ask the human to open the landing page and the store twin on a real phone and record the model, browser and any stutter in docs/EVIDENCE.md under 'real device'; until that note exists, say 'real-device smoothness unverified' everywhere.
+T6. Run make ci and make e2e. Fix until green.
 
 CONSTRAINTS: No FPS or Lighthouse number without a capture file.
 
 ACCEPTANCE (every item must be true before you stop): Agreed budgets pass, or every miss is listed with a reason.
 
-GATE (run each command and paste the real output): Lighthouse report paths; make lint typecheck test.
+GATE (run each command and paste the real output): Lighthouse report paths; make ci; the grep proving syncTouch and normalizeScroll are absent.
 
 FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -1877,7 +1614,11 @@ git push -u origin HEAD; }
 ```text
 PROMPT 24 — Test completion
 
+ROLE: You are a senior QA and test-automation engineer who closes coverage gaps and flakiness. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
+
 Read README.md and RULES.md first; they are binding. Never claim what you did not run.
+
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
 
 EXECUTION MODE (read carefully):
 - This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
@@ -1886,6 +1627,7 @@ EXECUTION MODE (read carefully):
 - Write real code and real tests; documents alone do not complete this prompt.
 - Do NOT run git commit or git push. The human does that.
 - If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
 
 GOAL: Fill every gap in the test suite.
 
@@ -1906,7 +1648,7 @@ GATE (run each command and paste the real output): make test output; coverage su
 FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -1927,7 +1669,11 @@ git push -u origin HEAD; }
 ```text
 PROMPT 25 — Independent security review
 
+ROLE: You are an independent application-security reviewer (read-only mindset, attacker mindset) who finds and fixes weaknesses with proof. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
+
 Read README.md and RULES.md first; they are binding. Never claim what you did not run.
+
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
 
 EXECUTION MODE (read carefully):
 - This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
@@ -1936,6 +1682,7 @@ EXECUTION MODE (read carefully):
 - Write real code and real tests; documents alone do not complete this prompt.
 - Do NOT run git commit or git push. The human does that.
 - If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
 
 GOAL: Attack our own work as an outsider would.
 
@@ -1955,7 +1702,7 @@ GATE (run each command and paste the real output): Scan outputs; pytest server/t
 FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -1980,7 +1727,7 @@ git push -u origin HEAD; }
 
 1. **Supabase:** create an account → New project → choose a name, a strong database password (save it in a password manager) and the nearest region → wait until it is ready → open the project's *Connect* panel and copy the **connection string for the pooler** (if a connection fails, try the other string types; check Supabase docs). Do **not** use the `anon` or `service_role` keys anywhere. Note: free projects pause after a week of inactivity, have no automatic backups, and allow 500 MB.
 2. **Where the string goes:** your local `.env` (for running migrations and loading data from your laptop) and later the Render dashboard. Never GitHub, never chat.
-3. **Render:** New → Web Service → connect the GitHub repo → root directory `server` → free instance → environment variables from §0.3 → health check path `/healthz`. The agent supplies exact build and start commands in `docs/SETUP.md`. Free services sleep after 15 minutes and take about a minute to wake.
+3. **Render:** New → Web Service → connect the GitHub repo → root directory `server` → free instance → environment variables from the "Environment values reference" table near the top of this file → health check path `/healthz`. The agent supplies exact build and start commands in `docs/SETUP.md`. Free services sleep after 15 minutes and take about a minute to wake.
 4. **Vercel:** import the repo → root directory `web` → set `BACKEND_URL` to the Render address → deploy.
 5. **Back in Render:** set `ALLOWED_ORIGINS` to the Vercel address and `COOKIE_SECURE=true`.
 
@@ -1991,7 +1738,11 @@ git push -u origin HEAD; }
 ```text
 PROMPT 26 — Postgres adapter and row-level security
 
+ROLE: You are a senior database engineer (PostgreSQL, row-level security, migrations). You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
+
 Read README.md and RULES.md first; they are binding. Never claim what you did not run.
+
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
 
 EXECUTION MODE (read carefully):
 - This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
@@ -2000,6 +1751,7 @@ EXECUTION MODE (read carefully):
 - Write real code and real tests; documents alone do not complete this prompt.
 - Do NOT run git commit or git push. The human does that.
 - If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
 
 GOAL: Add the second isolation barrier (Phase B only; do this after the local product is green).
 
@@ -2009,6 +1761,8 @@ T1. Create a Postgres repository adapter that passes the same repository tests a
 T2. Add a migration enabling row-level security on every store-scoped table with policies based on a per-transaction setting for the allowed store ids; the API connects as a non-owner role that cannot bypass policies; migrations use a separate admin credential used only from the laptop or CI.
 T3. Make audit_log and verdicts reject UPDATE and DELETE for the API role.
 T4. Tests: the database blocks cross-store reads even when the application-level Scope check is removed (remove it in the test only).
+T5. Update ci.yml: add a `postgres` job that uses a `services: postgres:16` container (ephemeral, reachable only from the job, so a throwaway password written in the workflow is acceptable; it is not a real secret) and sets TEST_DATABASE_URL. The Postgres-parameterised tests skip locally with a clear reason when TEST_DATABASE_URL is unset, but in CI they must run, and the job must fail if zero Postgres tests ran.
+T6. Run make ci locally (Postgres tests skipped or run against your local Postgres) and report which.
 
 CONSTRAINTS: Never use the Supabase anon or service_role keys; use a connection string only. No secrets in git.
 
@@ -2019,7 +1773,7 @@ GATE (run each command and paste the real output): pytest output for both adapte
 FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -2040,7 +1794,11 @@ git push -u origin HEAD; }
 ```text
 PROMPT 27 — Load data and deploy
 
+ROLE: You are a senior cloud/DevOps engineer who deploys to free tiers safely and documents rollback. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
+
 Read README.md and RULES.md first; they are binding. Never claim what you did not run.
+
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
 
 EXECUTION MODE (read carefully):
 - This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
@@ -2049,6 +1807,7 @@ EXECUTION MODE (read carefully):
 - Write real code and real tests; documents alone do not complete this prompt.
 - Do NOT run git commit or git push. The human does that.
 - If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
 
 GOAL: Put the same product on free hosting (Phase B).
 
@@ -2068,7 +1827,7 @@ GATE (run each command and paste the real output): Smoke test output; size repor
 FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -2090,7 +1849,11 @@ git push -u origin HEAD; }
 ```text
 PROMPT 27A — Deploy on AWS single box (Phase B1, optional)
 
+ROLE: You are a senior AWS engineer who deploys a single-host Docker Compose stack securely and cheaply. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
+
 Read README.md and RULES.md first; they are binding. Never claim what you did not run.
+
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
 
 EXECUTION MODE (read carefully):
 - This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
@@ -2099,6 +1862,7 @@ EXECUTION MODE (read carefully):
 - Write real code and real tests; documents alone do not complete this prompt.
 - Do NOT run git commit or git push. The human does that.
 - If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
 
 GOAL: A live link on AWS using the same Docker images, with real Postgres and row-level security, plus a backup path to S3.
 
@@ -2121,7 +1885,7 @@ GATE (run each command and paste the real output): Smoke test output against the
 FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -2148,7 +1912,11 @@ git push -u origin HEAD; }
 ```text
 PROMPT 28 — Demo mode, proof page, runbook
 
+ROLE: You are a senior reliability engineer who prepares an offline-capable demo, a proof page and a runbook. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
+
 Read README.md and RULES.md first; they are binding. Never claim what you did not run.
+
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
 
 EXECUTION MODE (read carefully):
 - This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
@@ -2157,6 +1925,7 @@ EXECUTION MODE (read carefully):
 - Write real code and real tests; documents alone do not complete this prompt.
 - Do NOT run git commit or git push. The human does that.
 - If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
 
 GOAL: Something you can demo even with no Wi-Fi.
 
@@ -2178,7 +1947,7 @@ GATE (run each command and paste the real output): Timed cold start notes.
 FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -2201,20 +1970,45 @@ git push -u origin HEAD; }
 ```text
 PROMPT 29 — Absorb the surprise challenge
 
-EXECUTION MODE: do ALL the steps below in order in this single run; do not stop after planning; do not wait for plan approval; do NOT run git commit or git push (the human does that); if something fails, fix and rerun; never claim what you did not run.
+ROLE: You are a senior staff engineer who absorbs a surprise requirement without breaking invariants. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
 
-Read README.md and RULES.md first; they are binding. Work ONLY on this prompt. Before coding, list the files you will touch and your plan in at most 10 lines. Check library APIs in their real documentation or by running them; do not guess. Run the Gate commands and paste the real output. End with a Report: Done / Not done / Evidence / Risks / Next. Never claim what you did not run. If a default is not obvious, stop and ask; otherwise choose the documented default and record an ADR in docs/adr/.
+Read README.md and RULES.md first; they are binding. Never claim what you did not run.
 
-New requirement from the organisers: `[PASTE VERBATIM]`.
-1. Restate it in your own words and list ambiguities; ask me only if blocked.
-2. Choose which registry it belongs to (ingest adapter / detector-feature / objective / view) per `docs/EXTENDING.md`; write the smallest design as an ADR.
-3. Implement as a new module plus registration plus config flag, touching existing layers only through public interfaces.
-4. Write tests first, including edge cases and a regression proof that causality, ≤20 and isolation still pass.
-5. Add a UI surface only if the challenge needs one, in the existing design language.
-6. Update docs and EVIDENCE.md. Keep `main` runnable at every commit.
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
+
+EXECUTION MODE (read carefully):
+- This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
+- Do not wait for approval of your plan. Write a plan of at most 15 lines to docs/plans/PROMPT-29.md and carry on. Stop only if you are blocked by a missing input or a decision that changes the design; then state exactly what you need.
+- Task 0 is always: list the existing files and read those related to this prompt. Extend existing files. Never recreate or overwrite work from earlier prompts. Never create files that belong to later prompts.
+- Write real code and real tests; documents alone do not complete this prompt.
+- Do NOT run git commit or git push. The human does that.
+- If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
+
+GOAL: Implement the organisers' on-site requirement without breaking any invariant, through the documented extension points.
+
+INPUT (replace the brackets before pasting): [PASTE THE ORGANISERS' REQUIREMENT VERBATIM]
+
+TASKS (execute all, in order):
+T0. List existing files and read those related to this prompt (and README.md, RULES.md).
+T1. Restate the requirement in your own words in docs/plans/PROMPT-29.md; list ambiguities; decide a default for each (ask me only if blocked).
+T2. Choose which registry it belongs to (ingest adapter, detector feature, objective, or view) per docs/EXTENDING.md and write the smallest design as an ADR in docs/adr/.
+T3. Write the tests FIRST, including edge cases and a regression proof that causality, the 20-per-store-per-day cap and store isolation still pass.
+T4. Implement as a new module plus registration plus a config flag, touching existing layers only through public interfaces. Keep main runnable at every step.
+T5. Add a UI surface only if the challenge needs one, in the existing design language (README 7.2 and 7.3).
+T6. Update docs and docs/EVIDENCE.md; run `make submit` and the scorer again to prove the original path still works.
+T7. Run make ci (and make e2e if the web app changed). Fix until green.
+
+CONSTRAINTS: No rewrite of existing layers. No hardcoding to the example. No weakened tests.
+
+ACCEPTANCE (every item must be true before you stop): The new requirement works and is tested; invariants pass; make submit still works; ci green.
+
+GATE (run each command and paste the real output): make ci; make submit and scorer output; the invariant test output.
+
+FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -2237,14 +2031,43 @@ Each box is a separate prompt. Replace the bracketed text before pasting.
 ```text
 PROMPT 30a — Bug
 
-EXECUTION MODE: do ALL the steps below in order in this single run; do not stop after planning; do not wait for plan approval; do NOT run git commit or git push (the human does that); if something fails, fix and rerun; never claim what you did not run.
+ROLE: You are a senior debugging engineer who finds root causes and adds regression tests. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
 
-Read README.md and RULES.md first; they are binding. Work ONLY on this prompt. Before coding, list the files you will touch and your plan in at most 10 lines. Check library APIs in their real documentation or by running them; do not guess. Run the Gate commands and paste the real output. End with a Report: Done / Not done / Evidence / Risks / Next. Never claim what you did not run. If a default is not obvious, stop and ask; otherwise choose the documented default and record an ADR in docs/adr/.
+Read README.md and RULES.md first; they are binding. Never claim what you did not run.
 
-`[symptom, steps, expected, actual, logs]` → reproduce with a failing test; find the root cause (≤5 lines); minimal fix; full suite green; note in RUNBOOK if operators could hit it.
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
+
+EXECUTION MODE (read carefully):
+- This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
+- Do not wait for approval of your plan. Write a plan of at most 15 lines to docs/plans/PROMPT-30a.md and carry on. Stop only if you are blocked by a missing input or a decision that changes the design; then state exactly what you need.
+- Task 0 is always: list the existing files and read those related to this prompt. Extend existing files. Never recreate or overwrite work from earlier prompts. Never create files that belong to later prompts.
+- Write real code and real tests; documents alone do not complete this prompt.
+- Do NOT run git commit or git push. The human does that.
+- If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
+
+GOAL: Find the root cause of a reported bug, fix it minimally, and prove it with a regression test.
+
+INPUT (replace the brackets before pasting): [symptom, steps, expected, actual, logs]
+
+TASKS (execute all, in order):
+T0. List existing files and read those related to this prompt (and README.md, RULES.md).
+T1. Reproduce the bug with a failing automated test. Show it fail.
+T2. Find the root cause and explain it in at most 5 lines in docs/plans/PROMPT-30a.md.
+T3. Make the smallest fix. Do not refactor unrelated code.
+T4. Run the full suite; add a RUNBOOK note if operators could hit this.
+T5. Run make ci (and make e2e if the web app changed). Fix until green.
+
+CONSTRAINTS: No weakened tests. No unrelated changes.
+
+ACCEPTANCE (every item must be true before you stop): The regression test fails before and passes after; the full suite and CI are green.
+
+GATE (run each command and paste the real output): the failing test output, then the passing output, then make ci.
+
+FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -2262,14 +2085,43 @@ git push -u origin HEAD; }
 ```text
 PROMPT 30b — Performance regression
 
-EXECUTION MODE: do ALL the steps below in order in this single run; do not stop after planning; do not wait for plan approval; do NOT run git commit or git push (the human does that); if something fails, fix and rerun; never claim what you did not run.
+ROLE: You are a senior performance engineer who finds regressions by measurement. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
 
-Read README.md and RULES.md first; they are binding. Work ONLY on this prompt. Before coding, list the files you will touch and your plan in at most 10 lines. Check library APIs in their real documentation or by running them; do not guess. Run the Gate commands and paste the real output. End with a Report: Done / Not done / Evidence / Risks / Next. Never claim what you did not run. If a default is not obvious, stop and ask; otherwise choose the documented default and record an ADR in docs/adr/.
+Read README.md and RULES.md first; they are binding. Never claim what you did not run.
 
-metric `[FPS / LCP / p95 latency / job time]` went `[X]`→`[Y]` → capture a profile, name the top three causes with evidence, fix in order of impact, re-measure the same way, record before/after.
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
+
+EXECUTION MODE (read carefully):
+- This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
+- Do not wait for approval of your plan. Write a plan of at most 15 lines to docs/plans/PROMPT-30b.md and carry on. Stop only if you are blocked by a missing input or a decision that changes the design; then state exactly what you need.
+- Task 0 is always: list the existing files and read those related to this prompt. Extend existing files. Never recreate or overwrite work from earlier prompts. Never create files that belong to later prompts.
+- Write real code and real tests; documents alone do not complete this prompt.
+- Do NOT run git commit or git push. The human does that.
+- If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
+
+GOAL: Restore performance by measurement, not guesswork.
+
+INPUT (replace the brackets before pasting): [metric: FPS / LCP / p95 latency / job time]; went [X] to [Y]
+
+TASKS (execute all, in order):
+T0. List existing files and read those related to this prompt (and README.md, RULES.md).
+T1. Capture a profile of the regression (browser trace, Lighthouse, or server profiler) into reports/perf/.
+T2. Name the top three causes with evidence from the capture.
+T3. Fix them in order of impact, one at a time, re-measuring the same way after each.
+T4. Record before and after in docs/EVIDENCE.md with device and browser.
+T5. Run make ci (and make e2e if the web app changed). Fix until green.
+
+CONSTRAINTS: No number without a capture file. No fix without a measurement.
+
+ACCEPTANCE (every item must be true before you stop): After is better than before by a recorded margin or every miss is explained; ci green.
+
+GATE (run each command and paste the real output): the before and after captures; make ci.
+
+FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -2287,14 +2139,41 @@ git push -u origin HEAD; }
 ```text
 PROMPT 30c — Dependency upgrade
 
-EXECUTION MODE: do ALL the steps below in order in this single run; do not stop after planning; do not wait for plan approval; do NOT run git commit or git push (the human does that); if something fails, fix and rerun; never claim what you did not run.
+ROLE: You are a senior release engineer who upgrades dependencies safely. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
 
-Read README.md and RULES.md first; they are binding. Work ONLY on this prompt. Before coding, list the files you will touch and your plan in at most 10 lines. Check library APIs in their real documentation or by running them; do not guess. Run the Gate commands and paste the real output. End with a Report: Done / Not done / Evidence / Risks / Next. Never claim what you did not run. If a default is not obvious, stop and ask; otherwise choose the documented default and record an ADR in docs/adr/.
+Read README.md and RULES.md first; they are binding. Never claim what you did not run.
 
-`[package]`→`[version]` → read the changelog, list breaking changes, upgrade alone in one commit, run all gates and audits, fix breakage without weakening tests.
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
+
+EXECUTION MODE (read carefully):
+- This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
+- Do not wait for approval of your plan. Write a plan of at most 15 lines to docs/plans/PROMPT-30c.md and carry on. Stop only if you are blocked by a missing input or a decision that changes the design; then state exactly what you need.
+- Task 0 is always: list the existing files and read those related to this prompt. Extend existing files. Never recreate or overwrite work from earlier prompts. Never create files that belong to later prompts.
+- Write real code and real tests; documents alone do not complete this prompt.
+- Do NOT run git commit or git push. The human does that.
+- If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
+
+GOAL: Upgrade one dependency safely.
+
+INPUT (replace the brackets before pasting): [package] from [old] to [new]
+
+TASKS (execute all, in order):
+T0. List existing files and read those related to this prompt (and README.md, RULES.md).
+T1. Upgrade ONLY this package (and what it forces) and regenerate the lockfile.
+T2. Run make ci and make e2e and the audits. Fix breakage in the code, never by weakening tests.
+T3. Record the upgrade in docs/adr/ if behaviour or API usage changed.
+
+CONSTRAINTS: One package per commit. No unrelated upgrades.
+
+ACCEPTANCE (every item must be true before you stop): All gates and audits pass; lockfile updated.
+
+GATE (run each command and paste the real output): make ci; make e2e; audit output.
+
+FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -2312,14 +2191,43 @@ git push -u origin HEAD; }
 ```text
 PROMPT 30d — Security incident
 
-EXECUTION MODE: do ALL the steps below in order in this single run; do not stop after planning; do not wait for plan approval; do NOT run git commit or git push (the human does that); if something fails, fix and rerun; never claim what you did not run.
+ROLE: You are a senior incident-response engineer who contains, fixes and documents security incidents. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
 
-Read README.md and RULES.md first; they are binding. Work ONLY on this prompt. Before coding, list the files you will touch and your plan in at most 10 lines. Check library APIs in their real documentation or by running them; do not guess. Run the Gate commands and paste the real output. End with a Report: Done / Not done / Evidence / Risks / Next. Never claim what you did not run. If a default is not obvious, stop and ask; otherwise choose the documented default and record an ADR in docs/adr/.
+Read README.md and RULES.md first; they are binding. Never claim what you did not run.
 
-`[description]` → contain (rotate secrets, revoke sessions, disable the route), preserve logs and the audit chain, scope the impact from the audit log, write a timeline, fix the root cause with a regression test, document in `docs/SECURITY.md`. Never delete logs.
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
+
+EXECUTION MODE (read carefully):
+- This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
+- Do not wait for approval of your plan. Write a plan of at most 15 lines to docs/plans/PROMPT-30d.md and carry on. Stop only if you are blocked by a missing input or a decision that changes the design; then state exactly what you need.
+- Task 0 is always: list the existing files and read those related to this prompt. Extend existing files. Never recreate or overwrite work from earlier prompts. Never create files that belong to later prompts.
+- Write real code and real tests; documents alone do not complete this prompt.
+- Do NOT run git commit or git push. The human does that.
+- If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
+
+GOAL: Contain, investigate, fix and document a security incident without destroying evidence.
+
+INPUT (replace the brackets before pasting): [description]
+
+TASKS (execute all, in order):
+T0. List existing files and read those related to this prompt (and README.md, RULES.md).
+T1. Contain: tell me which secrets to rotate and sessions to revoke (do not rotate secrets yourself), and disable the affected route behind a flag.
+T2. Preserve logs and verify the audit chain (`uv run python -m cli.verify_audit` (from server/)).
+T3. Scope the impact from the audit log; write a timeline in docs/SECURITY.md.
+T4. Fix the root cause with a regression test.
+T5. Run make ci (and make e2e if the web app changed). Fix until green.
+
+CONSTRAINTS: Never delete logs. Never print secrets.
+
+ACCEPTANCE (every item must be true before you stop): Contained, scoped, fixed with a regression test; audit chain verifies; ci green.
+
+GATE (run each command and paste the real output): verify-audit output; the regression test; make ci.
+
+FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -2337,14 +2245,43 @@ git push -u origin HEAD; }
 ```text
 PROMPT 30e — Data problem
 
-EXECUTION MODE: do ALL the steps below in order in this single run; do not stop after planning; do not wait for plan approval; do NOT run git commit or git push (the human does that); if something fails, fix and rerun; never claim what you did not run.
+ROLE: You are a senior data-quality engineer who diagnoses and repairs data problems without touching raw files. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
 
-Read README.md and RULES.md first; they are binding. Work ONLY on this prompt. Before coding, list the files you will touch and your plan in at most 10 lines. Check library APIs in their real documentation or by running them; do not guess. Run the Gate commands and paste the real output. End with a Report: Done / Not done / Evidence / Risks / Next. Never claim what you did not run. If a default is not obvious, stop and ask; otherwise choose the documented default and record an ADR in docs/adr/.
+Read README.md and RULES.md first; they are binding. Never claim what you did not run.
 
-`[symptom]` → read the quality report and quarantine, compare with the contract, decide whether data or code is wrong, fix, re-run idempotently. Never hand-edit canonical data.
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
+
+EXECUTION MODE (read carefully):
+- This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
+- Do not wait for approval of your plan. Write a plan of at most 15 lines to docs/plans/PROMPT-30e.md and carry on. Stop only if you are blocked by a missing input or a decision that changes the design; then state exactly what you need.
+- Task 0 is always: list the existing files and read those related to this prompt. Extend existing files. Never recreate or overwrite work from earlier prompts. Never create files that belong to later prompts.
+- Write real code and real tests; documents alone do not complete this prompt.
+- Do NOT run git commit or git push. The human does that.
+- If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
+
+GOAL: Diagnose a data problem and repair it without touching raw files.
+
+INPUT (replace the brackets before pasting): [symptom]
+
+TASKS (execute all, in order):
+T0. List existing files and read those related to this prompt (and README.md, RULES.md).
+T1. Decide whether the data or the code is wrong, with evidence.
+T2. Fix the code or the contract, never hand-edit canonical data.
+T3. Re-run ingestion idempotently and compare row counts before and after.
+T4. Add a regression test using a tiny fixture.
+T5. Run make ci (and make e2e if the web app changed). Fix until green.
+
+CONSTRAINTS: Never modify data/raw. Never hand-edit canonical tables.
+
+ACCEPTANCE (every item must be true before you stop): Ingestion re-runs idempotently; counts explained; regression test added; ci green.
+
+GATE (run each command and paste the real output): ingestion re-run output; make ci.
+
+FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -2362,14 +2299,42 @@ git push -u origin HEAD; }
 ```text
 PROMPT 30f — Score drift
 
-EXECUTION MODE: do ALL the steps below in order in this single run; do not stop after planning; do not wait for plan approval; do NOT run git commit or git push (the human does that); if something fails, fix and rerun; never claim what you did not run.
+ROLE: You are a senior ML-operations engineer who investigates score drift. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
 
-Read README.md and RULES.md first; they are binding. Work ONLY on this prompt. Before coding, list the files you will touch and your plan in at most 10 lines. Check library APIs in their real documentation or by running them; do not guess. Run the Gate commands and paste the real output. End with a Report: Done / Not done / Evidence / Risks / Next. Never claim what you did not run. If a default is not obvious, stop and ask; otherwise choose the documented default and record an ADR in docs/adr/.
+Read README.md and RULES.md first; they are binding. Never claim what you did not run.
 
-verified precision of listed items fell `[X]`→`[Y]` → check data shifts (promotions, range changes), propose changes only through the backtest harness, do not tune on the latest window.
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
+
+EXECUTION MODE (read carefully):
+- This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
+- Do not wait for approval of your plan. Write a plan of at most 15 lines to docs/plans/PROMPT-30f.md and carry on. Stop only if you are blocked by a missing input or a decision that changes the design; then state exactly what you need.
+- Task 0 is always: list the existing files and read those related to this prompt. Extend existing files. Never recreate or overwrite work from earlier prompts. Never create files that belong to later prompts.
+- Write real code and real tests; documents alone do not complete this prompt.
+- Do NOT run git commit or git push. The human does that.
+- If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
+
+GOAL: Investigate a fall in verified precision without overfitting to the latest window.
+
+INPUT (replace the brackets before pasting): verified precision fell from [X] to [Y]
+
+TASKS (execute all, in order):
+T0. List existing files and read those related to this prompt (and README.md, RULES.md).
+T1. Check data shifts first (promotions, range changes, closures) with evidence.
+T2. If a change is justified, propose it only through the backtest harness with a time-ordered split, never tuning on the latest window.
+T3. Apply the change behind a config flag and record an ADR.
+T4. Run make ci (and make e2e if the web app changed). Fix until green.
+
+CONSTRAINTS: Do not tune on the latest window. Never use hidden labels.
+
+ACCEPTANCE (every item must be true before you stop): The cause is explained with evidence; any change is backtest-gated and flagged; ci green.
+
+GATE (run each command and paste the real output): backtest before and after; make ci.
+
+FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -2387,14 +2352,42 @@ git push -u origin HEAD; }
 ```text
 PROMPT 30g — Rollback
 
-EXECUTION MODE: do ALL the steps below in order in this single run; do not stop after planning; do not wait for plan approval; do NOT run git commit or git push (the human does that); if something fails, fix and rerun; never claim what you did not run.
+ROLE: You are a senior release engineer who rolls back safely. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
 
-Read README.md and RULES.md first; they are binding. Work ONLY on this prompt. Before coding, list the files you will touch and your plan in at most 10 lines. Check library APIs in their real documentation or by running them; do not guess. Run the Gate commands and paste the real output. End with a Report: Done / Not done / Evidence / Risks / Next. Never claim what you did not run. If a default is not obvious, stop and ask; otherwise choose the documented default and record an ADR in docs/adr/.
+Read README.md and RULES.md first; they are binding. Never claim what you did not run.
 
-to release `[tag]` → revert the app, run the documented migration downgrade if safe, verify health and smoke tests, record in the audit log and RUNBOOK.
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
+
+EXECUTION MODE (read carefully):
+- This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
+- Do not wait for approval of your plan. Write a plan of at most 15 lines to docs/plans/PROMPT-30g.md and carry on. Stop only if you are blocked by a missing input or a decision that changes the design; then state exactly what you need.
+- Task 0 is always: list the existing files and read those related to this prompt. Extend existing files. Never recreate or overwrite work from earlier prompts. Never create files that belong to later prompts.
+- Write real code and real tests; documents alone do not complete this prompt.
+- Do NOT run git commit or git push. The human does that.
+- If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
+
+GOAL: Roll back safely to a known release.
+
+INPUT (replace the brackets before pasting): release [tag]
+
+TASKS (execute all, in order):
+T0. List existing files and read those related to this prompt (and README.md, RULES.md).
+T1. Revert the application to the tag (describe the commands; the human runs git operations).
+T2. Run the documented migration downgrade only if it is safe; otherwise explain why not.
+T3. Verify /healthz and the smoke tests.
+T4. Write the event in the audit log and docs/RUNBOOK.md.
+
+CONSTRAINTS: Never destroy data. Never force-push.
+
+ACCEPTANCE (every item must be true before you stop): Health and smoke tests pass on the old release; the event is recorded.
+
+GATE (run each command and paste the real output): healthz output; smoke test output.
+
+FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -2412,14 +2405,43 @@ git push -u origin HEAD; }
 ```text
 PROMPT 30h — New feature
 
-EXECUTION MODE: do ALL the steps below in order in this single run; do not stop after planning; do not wait for plan approval; do NOT run git commit or git push (the human does that); if something fails, fix and rerun; never claim what you did not run.
+ROLE: You are a senior staff engineer who adds features through the documented extension points. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
 
-Read README.md and RULES.md first; they are binding. Work ONLY on this prompt. Before coding, list the files you will touch and your plan in at most 10 lines. Check library APIs in their real documentation or by running them; do not guess. Run the Gate commands and paste the real output. End with a Report: Done / Not done / Evidence / Risks / Next. Never claim what you did not run. If a default is not obvious, stop and ask; otherwise choose the documented default and record an ADR in docs/adr/.
+Read README.md and RULES.md first; they are binding. Never claim what you did not run.
 
-`[feature]` → place it via `docs/EXTENDING.md`, ADR, tests first, implement, document, confirm invariants still pass.
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
+
+EXECUTION MODE (read carefully):
+- This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
+- Do not wait for approval of your plan. Write a plan of at most 15 lines to docs/plans/PROMPT-30h.md and carry on. Stop only if you are blocked by a missing input or a decision that changes the design; then state exactly what you need.
+- Task 0 is always: list the existing files and read those related to this prompt. Extend existing files. Never recreate or overwrite work from earlier prompts. Never create files that belong to later prompts.
+- Write real code and real tests; documents alone do not complete this prompt.
+- Do NOT run git commit or git push. The human does that.
+- If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
+
+GOAL: Add a feature through the documented extension points without breaking invariants.
+
+INPUT (replace the brackets before pasting): [feature]
+
+TASKS (execute all, in order):
+T0. List existing files and read those related to this prompt (and README.md, RULES.md).
+T1. Write an ADR placing the feature (registry, layer, flag).
+T2. Write tests first.
+T3. Implement the smallest version.
+T4. Document it and confirm the invariants (causality, 20 per store-day, isolation) still pass.
+T5. Run make ci (and make e2e if the web app changed). Fix until green.
+
+CONSTRAINTS: No cross-layer shortcuts. No new dependency without an ADR.
+
+ACCEPTANCE (every item must be true before you stop): Feature works, tested, documented; invariants pass; ci green.
+
+GATE (run each command and paste the real output): make ci; the invariant test output.
+
+FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -2432,6 +2454,63 @@ MSG
 git push -u origin HEAD; }
 ```
 
+#### 30i — Fix a red GitHub Actions run
+
+Use this whenever the Actions tab shows a red cross. Paste the failing job name and the first error lines (never secrets).
+
+```text
+PROMPT 30i — Fix a red GitHub Actions run
+
+ROLE: You are a senior CI/CD engineer who turns a red GitHub Actions run green by fixing root causes. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
+
+Read README.md and RULES.md first; they are binding. Never claim what you did not run.
+
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
+
+EXECUTION MODE (read carefully):
+- This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
+- Do not wait for approval of your plan. Write a plan of at most 15 lines to docs/plans/PROMPT-30i.md and carry on. Stop only if you are blocked by a missing input or a decision that changes the design; then state exactly what you need.
+- Task 0 is always: list the existing files and read those related to this prompt. Extend existing files. Never recreate or overwrite work from earlier prompts. Never create files that belong to later prompts.
+- Write real code and real tests; documents alone do not complete this prompt.
+- Do NOT run git commit or git push. The human does that.
+- If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
+
+GOAL: Turn a failing GitHub Actions run green by fixing root causes, not by disabling checks.
+
+INPUT (replace the brackets before pasting): [PASTE THE FAILING JOB NAME AND ITS LOG LINES; never paste secrets]
+
+TASKS (execute all, in order):
+T0. List existing files; read .github/workflows/ci.yml and docs/CI.md.
+T1. Identify the failing job and the first real error in the log (not the last line).
+T2. Reproduce locally with the same command from docs/CI.md (make ci, make e2e, or the specific step). Show it fail.
+T3. Fix the root cause. Typical causes: a version difference between CI and local, a missing system dependency (for example Playwright browsers), a test that depends on a file or secret that CI does not have, a lockfile that is out of date, an audit finding (record an allowlist entry with reason and expiry only if no fix exists), a formatting difference.
+T4. Rerun the same command until it passes, then run make ci in full.
+T5. If the workflow itself must change, change it minimally and validate the YAML. Never remove a job, never add `continue-on-error`, never skip or weaken a test.
+T6. Write two lines in docs/CI.md under 'Known pitfalls' describing this failure and its fix.
+
+CONSTRAINTS: No disabled checks. No secrets in the workflow. No unrelated changes.
+
+ACCEPTANCE (every item must be true before you stop): The failing command passes locally; the cause is documented; the workflow is not weaker than before.
+
+GATE (run each command and paste the real output): the failing output; the passing output; make ci. HUMAN GATE: after pushing, the Actions run is green.
+
+FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
+```
+
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt):**
+
+```bash
+git status --short
+git add -A
+git diff --cached --name-only | grep -E '(^|/)\.env$|^data/raw/|\.(db|sqlite3?)$' && echo "STOP: a secret or data file is staged. Run: git reset" || { git commit -F - <<'MSG'
+ci: fix failing workflow run
+
+Root cause, fix and the command that now passes locally.
+MSG
+git push -u origin HEAD; }
+```
+
 ### Prompt 31 — Final truth audit (run last, as a skeptic)
 
 **Copy the box below into a NEW Antigravity session:**
@@ -2439,22 +2518,44 @@ git push -u origin HEAD; }
 ```text
 PROMPT 31 — Final truth audit
 
-EXECUTION MODE: do ALL the steps below in order in this single run; do not stop after planning; do not wait for plan approval; do NOT run git commit or git push (the human does that); if something fails, fix and rerun; never claim what you did not run.
+ROLE: You are an independent skeptical auditor who verifies every claim against evidence. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
 
-Read README.md and RULES.md first; they are binding.
+Read README.md and RULES.md first; they are binding. Never claim what you did not run.
 
-You are an independent auditor, not the author.
-1. Extract every factual claim from README, docs, UI copy and comments (metrics, "secure", "fast", "tested", "supports X").
-2. For each, find the command or test that supports it and re-run it now. Table: claim / evidence / re-run result / verdict (supported, unsupported, contradicted).
-3. Remove or reword every unsupported or contradicted claim, or mark it [Target].
-4. Confirm synthetic results are labelled synthetic everywhere including the UI; confirm the score is not called a probability unless calibration evidence exists.
-5. Confirm no secrets in git history or the web bundle (scan), no real dataset in git, lockfiles committed.
-6. Clone the repo fresh into an empty folder and follow the README exactly; list every failed step.
-7. Produce the final `docs/EVIDENCE.md` and a ten-line honest summary: complete, partial, missing.
-Do not change features in this pass except claim wording and broken setup steps.
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
+
+EXECUTION MODE (read carefully):
+- This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
+- Do not wait for approval of your plan. Write a plan of at most 15 lines to docs/plans/PROMPT-31.md and carry on. Stop only if you are blocked by a missing input or a decision that changes the design; then state exactly what you need.
+- Task 0 is always: list the existing files and read those related to this prompt. Extend existing files. Never recreate or overwrite work from earlier prompts. Never create files that belong to later prompts.
+- Write real code and real tests; documents alone do not complete this prompt.
+- Do NOT run git commit or git push. The human does that.
+- If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
+
+GOAL: Verify every public claim against evidence, as an independent skeptic.
+
+TASKS (execute all, in order):
+T0. List existing files and read those related to this prompt (and README.md, RULES.md).
+T1. Extract every factual claim (metrics, 'secure', 'fast', 'tested', 'supports X') into docs/audit/claims.md.
+T2. For each claim find the command or test that supports it and RE-RUN it now. Table: claim / evidence / re-run result / verdict (supported, unsupported, contradicted).
+T3. Remove or reword every unsupported or contradicted claim, or mark it [Target].
+T4. Confirm synthetic results are labelled synthetic everywhere including the UI; confirm the score is not called a probability unless calibration evidence exists.
+T5. Confirm no secrets in git history or the web bundle (run gitleaks and grep the built bundle), no real dataset in git, lockfiles committed.
+T6. Clone the repo fresh into an empty folder, follow the README exactly, and list every failed step; fix wording or setup steps that were wrong.
+T7. Confirm the latest GitHub Actions run on the default branch is green (ask me to confirm if you cannot see it).
+T8. Write the final docs/EVIDENCE.md and a ten-line honest summary: complete, partial, missing.
+
+CONSTRAINTS: Change no features in this pass except claim wording and broken setup steps. You are the auditor, not the author.
+
+ACCEPTANCE (every item must be true before you stop): Every claim has a verdict; the fresh-clone run is documented; ci green.
+
+GATE (run each command and paste the real output): docs/audit/claims.md; the fresh-clone log; make ci.
+
+FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -2479,7 +2580,11 @@ Only after Layer 8. Each box is a separate prompt.
 ```text
 PROMPT S1 — Learned demand model (gated experiment)
 
+ROLE: You are a senior machine-learning engineer who runs a gated, honest experiment and is happy to report "no gain". You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
+
 Read README.md and RULES.md first; they are binding. Never claim what you did not run.
+
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
 
 EXECUTION MODE (read carefully):
 - This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
@@ -2488,6 +2593,7 @@ EXECUTION MODE (read carefully):
 - Write real code and real tests; documents alone do not complete this prompt.
 - Do NOT run git commit or git push. The human does that.
 - If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
 
 GOAL: Test whether a learned demand model improves the statistical one. Keep it only if the backtest proves it.
 
@@ -2498,18 +2604,18 @@ T2. Save the model under models/ with a version file containing the dataset hash
 T3. Add a pluggable demand backend in server/engine/demand.py (statistical or learned) selected by config; the learned one loads the saved model; fall back to statistical if the model file is missing or the gate says OFF.
 T4. Create the gate: run the backtest with both backends on earlier windows and write reports/ml_gate.json; the learned model is ON only if it improves precision@20 beyond the bootstrap interval. Otherwise the gate says OFF and the report says tried, no gain.
 T5. Tests: no row from day t or later is used when predicting day t (perturbation test); the model file version must match the dataset hash or the engine refuses to load it; the gate is honoured.
-T6. Run make backtest with both backends and make lint typecheck test.
+T6. Run make backtest with both backends and make ci.
 
 CONSTRAINTS: Never train on or look at the organisers hidden evaluation labels. Training happens only in the CLI, never inside the API. No GPU or cloud training service.
 
 ACCEPTANCE (every item must be true before you stop): Gate report exists with a clear ON or OFF verdict and numbers; tests pass.
 
-GATE (run each command and paste the real output): reports/ml_gate.json; make backtest output; make lint typecheck test.
+GATE (run each command and paste the real output): reports/ml_gate.json; make backtest output; make ci.
 
 FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -2527,14 +2633,41 @@ git push -u origin HEAD; }
 ```text
 PROMPT S2 — Admin two-factor (TOTP)
 
-EXECUTION MODE: do ALL the steps below in order in this single run; do not stop after planning; do not wait for plan approval; do NOT run git commit or git push (the human does that); if something fails, fix and rerun; never claim what you did not run.
+ROLE: You are a senior application-security engineer adding TOTP two-factor for admins. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
 
-Read README.md and RULES.md first; they are binding. Work ONLY on this prompt. Before coding, list the files you will touch and your plan in at most 10 lines. Check library APIs in their real documentation or by running them; do not guess. Run the Gate commands and paste the real output. End with a Report: Done / Not done / Evidence / Risks / Next. Never claim what you did not run. If a default is not obvious, stop and ask; otherwise choose the documented default and record an ADR in docs/adr/.
+Read README.md and RULES.md first; they are binding. Never claim what you did not run.
 
-Implement: Admin two-factor (TOTP).
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
+
+EXECUTION MODE (read carefully):
+- This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
+- Do not wait for approval of your plan. Write a plan of at most 15 lines to docs/plans/PROMPT-S2.md and carry on. Stop only if you are blocked by a missing input or a decision that changes the design; then state exactly what you need.
+- Task 0 is always: list the existing files and read those related to this prompt. Extend existing files. Never recreate or overwrite work from earlier prompts. Never create files that belong to later prompts.
+- Write real code and real tests; documents alone do not complete this prompt.
+- Do NOT run git commit or git push. The human does that.
+- If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
+
+GOAL: Admins must pass a second factor (TOTP) at login.
+
+TASKS (execute all, in order):
+T0. List existing files and read those related to this prompt (and README.md, RULES.md).
+T1. Add TOTP enrolment (secret shown once as a QR code and text; stored encrypted with a key from the environment, never in git), recovery codes stored hashed, and a verification step in the admin login path.
+T2. Rate-limit TOTP attempts; allow one step of clock drift; reject replay of the same code.
+T3. Write tests: success, wrong code, replay, lockout, recovery code single use.
+T4. Document recovery in docs/RUNBOOK.md (admin-issued reset).
+T5. Run make ci (and make e2e if the web app changed). Fix until green.
+
+CONSTRAINTS: No secret in logs or git. Only admins in this prompt.
+
+ACCEPTANCE (every item must be true before you stop): Admin login needs TOTP; tests pass; ci green.
+
+GATE (run each command and paste the real output): make ci; the TOTP tests.
+
+FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -2552,14 +2685,40 @@ git push -u origin HEAD; }
 ```text
 PROMPT S3 — Shared rate limits and cache (Redis)
 
-EXECUTION MODE: do ALL the steps below in order in this single run; do not stop after planning; do not wait for plan approval; do NOT run git commit or git push (the human does that); if something fails, fix and rerun; never claim what you did not run.
+ROLE: You are a senior backend engineer adding shared rate limits and caching. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
 
-Read README.md and RULES.md first; they are binding. Work ONLY on this prompt. Before coding, list the files you will touch and your plan in at most 10 lines. Check library APIs in their real documentation or by running them; do not guess. Run the Gate commands and paste the real output. End with a Report: Done / Not done / Evidence / Risks / Next. Never claim what you did not run. If a default is not obvious, stop and ask; otherwise choose the documented default and record an ADR in docs/adr/.
+Read README.md and RULES.md first; they are binding. Never claim what you did not run.
 
-Implement: Shared rate limits and cache (Redis). if more than one API instance is ever used.
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
+
+EXECUTION MODE (read carefully):
+- This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
+- Do not wait for approval of your plan. Write a plan of at most 15 lines to docs/plans/PROMPT-S3.md and carry on. Stop only if you are blocked by a missing input or a decision that changes the design; then state exactly what you need.
+- Task 0 is always: list the existing files and read those related to this prompt. Extend existing files. Never recreate or overwrite work from earlier prompts. Never create files that belong to later prompts.
+- Write real code and real tests; documents alone do not complete this prompt.
+- Do NOT run git commit or git push. The human does that.
+- If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
+
+GOAL: Only needed if more than one API instance runs: shared rate limits and caching.
+
+TASKS (execute all, in order):
+T0. List existing files and read those related to this prompt (and README.md, RULES.md).
+T1. Define a RateLimiter interface with the current in-memory implementation and a Redis implementation selected by an environment variable; add a Redis service only under a Compose profile.
+T2. Keep behaviour identical across implementations and test both with the same suite (Redis tests run in CI only with a service container).
+T3. Document when to enable it.
+T4. Run make ci (and make e2e if the web app changed). Fix until green.
+
+CONSTRAINTS: Default stays in-memory. No new public port.
+
+ACCEPTANCE (every item must be true before you stop): Both implementations pass the same tests; ci green.
+
+GATE (run each command and paste the real output): make ci; both test runs.
+
+FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -2577,14 +2736,40 @@ git push -u origin HEAD; }
 ```text
 PROMPT S4 — Metrics and dashboards
 
-EXECUTION MODE: do ALL the steps below in order in this single run; do not stop after planning; do not wait for plan approval; do NOT run git commit or git push (the human does that); if something fails, fix and rerun; never claim what you did not run.
+ROLE: You are a senior SRE adding metrics and dashboards. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
 
-Read README.md and RULES.md first; they are binding. Work ONLY on this prompt. Before coding, list the files you will touch and your plan in at most 10 lines. Check library APIs in their real documentation or by running them; do not guess. Run the Gate commands and paste the real output. End with a Report: Done / Not done / Evidence / Risks / Next. Never claim what you did not run. If a default is not obvious, stop and ask; otherwise choose the documented default and record an ADR in docs/adr/.
+Read README.md and RULES.md first; they are binding. Never claim what you did not run.
 
-Implement: Metrics and dashboards.
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
+
+EXECUTION MODE (read carefully):
+- This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
+- Do not wait for approval of your plan. Write a plan of at most 15 lines to docs/plans/PROMPT-S4.md and carry on. Stop only if you are blocked by a missing input or a decision that changes the design; then state exactly what you need.
+- Task 0 is always: list the existing files and read those related to this prompt. Extend existing files. Never recreate or overwrite work from earlier prompts. Never create files that belong to later prompts.
+- Write real code and real tests; documents alone do not complete this prompt.
+- Do NOT run git commit or git push. The human does that.
+- If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
+
+GOAL: Expose operational metrics safely.
+
+TASKS (execute all, in order):
+T0. List existing files and read those related to this prompt (and README.md, RULES.md).
+T1. Add a /metrics endpoint (request counts, latency histograms, job durations, queue sizes) reachable only from the internal network or with admin auth; no store, SKU or user identifiers in labels.
+T2. Add an optional Compose profile with a metrics scraper and one dashboard definition file.
+T3. Tests: the endpoint is not public and contains no identifiers.
+T4. Run make ci (and make e2e if the web app changed). Fix until green.
+
+CONSTRAINTS: Optional profile only. No personal or store data in metrics.
+
+ACCEPTANCE (every item must be true before you stop): Metrics work and are protected; ci green.
+
+GATE (run each command and paste the real output): make ci; the test output.
+
+FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -2602,14 +2787,41 @@ git push -u origin HEAD; }
 ```text
 PROMPT S5 — Load testing and container scanning
 
-EXECUTION MODE: do ALL the steps below in order in this single run; do not stop after planning; do not wait for plan approval; do NOT run git commit or git push (the human does that); if something fails, fix and rerun; never claim what you did not run.
+ROLE: You are a senior performance and supply-chain-security engineer adding load tests and container scanning. You own this prompt end to end: plan it, write the code and tests, run the gate, fix failures at the root cause, and report honestly. You do not touch work that belongs to other prompts.
 
-Read README.md and RULES.md first; they are binding. Work ONLY on this prompt. Before coding, list the files you will touch and your plan in at most 10 lines. Check library APIs in their real documentation or by running them; do not guess. Run the Gate commands and paste the real output. End with a Report: Done / Not done / Evidence / Risks / Next. Never claim what you did not run. If a default is not obvious, stop and ask; otherwise choose the documented default and record an ADR in docs/adr/.
+Read README.md and RULES.md first; they are binding. Never claim what you did not run.
 
-Implement: Load testing and container scanning.
+REPO FACTS: the Python project root is server/ (pyproject.toml there; modules app, engine, cli; run `uv run python -m cli.<name>` from server/). server/tests run in CI; server/tests_real need the official pack in data/raw and run only locally (make verify-real), never in CI. This is Windows: if `make` is missing, run the Makefile target's underlying commands (read the Makefile) and use `corepack pnpm`; say which you ran. Official data: the R1 pack in git-ignored data/raw (setting RAW_DATA_DIR). Config: server/config/schema_map.yaml and submission_format.yaml. Never modify data/raw/evaluate.py. ADRs: use the next free number.
+
+EXECUTION MODE (read carefully):
+- This prompt is ONE batch of tasks. Create a task list from TASKS below and execute ALL of them, in order, in this single run. Do not stop after planning, after writing documentation, or after the first task.
+- Do not wait for approval of your plan. Write a plan of at most 15 lines to docs/plans/PROMPT-S5.md and carry on. Stop only if you are blocked by a missing input or a decision that changes the design; then state exactly what you need.
+- Task 0 is always: list the existing files and read those related to this prompt. Extend existing files. Never recreate or overwrite work from earlier prompts. Never create files that belong to later prompts.
+- Write real code and real tests; documents alone do not complete this prompt.
+- Do NOT run git commit or git push. The human does that.
+- If a command fails, fix the cause and rerun until it passes. Never skip, weaken or delete a test to get green.
+- Keep GitHub Actions green: everything you add must pass .github/workflows/ci.yml with no secrets and no private network access. If you add a check, a dependency or a service, update ci.yml in this same prompt and run the same commands locally (make ci) before you finish.
+
+GOAL: Measure capacity and scan images, and record real results.
+
+TASKS (execute all, in order):
+T0. List existing files and read those related to this prompt (and README.md, RULES.md).
+T1. Write a load test script (k6 or Locust, whichever installs cleanly; verify) for the daily-list and login endpoints with a documented ramp.
+T2. Run it against the local Compose stack with synthetic data; save results under reports/perf/ with machine details.
+T3. Scan both images with a container scanner (Trivy or Grype; verify availability); record findings; fix or allowlist with reason and expiry.
+T4. Add the scan as a non-blocking-but-reported CI job only if it can run without secrets; otherwise document the local command.
+T5. Run make ci (and make e2e if the web app changed). Fix until green.
+
+CONSTRAINTS: Never load-test someone else's server. No number without a saved capture.
+
+ACCEPTANCE (every item must be true before you stop): Results and scans saved and summarised honestly; ci green.
+
+GATE (run each command and paste the real output): load test output; scan output; make ci.
+
+FINISH: print (a) files created, (b) files changed, (c) the gate output, (d) the Report: Done / Not done / Evidence / Risks / Next. Then stop. Do not commit.
 ```
 
-**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes):**
+**After the Gate is green, paste this into your terminal (it refuses to commit if a secret or raw-data file is staged, then commits and pushes. Afterwards open the GitHub Actions tab: the run must turn green before you start the next prompt; if it is red, use Prompt 30i):**
 
 ```bash
 git status --short
@@ -2627,32 +2839,36 @@ git push -u origin HEAD; }
 
 ## Appendix A — Priorities and timeline
 
-**Non-negotiable (cut everything else first):** Layer 3 engine with the invariant tests; Layer 4 security core, invite sign-up and store-isolation tests; Login/Sign-up and the landing page (Prompts 15B, 17) with a working `static` fallback; Today's 20 with the sales-vs-stock chart; pillars P1 (systemic routing) and P4 (fix closure) in a basic form; honest README and EVIDENCE.
+Event: ZENITH '26, 17 to 19 Dec 2026; the 36-hour on-site build is 18 Dec; the surprise challenge is revealed on site. Times below are IST and are guesses, not measurements; re-plan after every gate.
 
-**First to trim:** Store health digest (7D part 2), Admin polish (22), Model Lab details (21), blind-spot map visuals (19B), Layer 7 cloud, Layer 9.
+**Non-negotiable:** a green CI baseline (M34); Prompts 8, 9 and 10B (a better, validated, reproducible submission); the invariant and as-of tests; honest README and `docs/EVIDENCE.md`; the final audit (Prompt 31).
+**Next most valuable:** 9B (if M31 allows), Prompt 10 (rupees), Login/Sign-up and Today's 20 with the sales-vs-stock chart (Prompts 11, 12, 15B, 19), the landing page with the static fallback (Prompts 16, 17), pillars P1 and P4 in basic form (7A, 7D).
+**First to trim:** Store health digest, Admin polish (22), Model Lab details (21), blind-spot map visuals (19B), Layer 7 cloud, Layer 9.
 
-| When | Do |
-|---|---|
-| Thu 17 Dec (today) | Layer 0, Prompts 0–4, **4B walking skeleton**, then Prompts 5–6 (engine core and causality tests). Frontend owner starts Prompts 15 and 16 in parallel |
-| Fri 18 Dec, hour 0–3 | Put real data in; repeat Prompts 2 and 4; make `make submit` and `evaluate.py` run on real data; first real backtest |
-| Fri 18 Dec, hour 3–10 | Prompt 29 (surprise challenge) first; Prompts 7–13 (insights, security, API); 15B, 17, 19 |
-| Fri 18 Dec, night | Prompts 18, 20, 21–25 as time allows |
-| Sat 19 Dec, morning | Prompt 28 demo mode, Prompt 31 audit, rehearsal; Layer 7 cloud only if everything above is green |
+| When | Do | Checkpoint |
+|---|---|---|
+| Now (Fri 18 Dec, early) | M34 (push, Actions green), M30, M31 question to the organisers; Prompt 8 | dev score vs 0.3965 recorded |
+| Hours 0 to 4 | Prompt 9, then 9B if allowed, then 10B | validated zip; as-of check 0 differences |
+| Hours 4 to 8 | Prompt 29 as soon as the surprise challenge is known; Prompt 10 | invariants and as-of still green |
+| Hours 8 to 20 | Prompts 7A, 7D, 11, 12, 15, 15B, 16, 17, 19 | CI green after each |
+| Hours 20 to 30 | Prompts 18, 20, 23, 24, 25 as time allows; re-run 9 and 10B | budgets met or misses listed |
+| Hours 30 to 36 | Prompt 28 demo mode, Prompt 31 audit, rehearsal, fallback video, final zip | final audit done; zip re-validated |
 
-These estimates are guesses, not measurements. Re-plan after each gate.
+If you are behind at hour 14, freeze features and spend the rest on tests, the static tier, demo mode, the audit and the final zip.
 
 ## Appendix B — Working with Antigravity
 
-- One prompt per task; paste the Preamble each time.
-- Reject any plan that changes the stack in README §5.1.
+- One prompt per task. Every box repeats the repository facts; do not trim them.
+- Reject any plan that changes the stack in README section 5.1 or moves the Python project out of `server/`.
 - Ask for command output, not summaries; run the Gate yourself.
-- Commit after each green gate.
-- If an agent invents a library function that does not exist, tell it to read the library's real docs or run it before continuing.
+- Commit after each green gate and look at the Actions tab.
+- If an agent invents a library function, tell it to read the library's real documentation or run it first.
 
 ## Appendix C — Honest limits
 
-- Real data and the organisers' scorer have not been seen by the author of this plan; synthetic numbers do not predict real scores.
-- The score may never be calibratable without labels.
-- 3D smoothness on your specific phone is unknown until measured.
-- Free-tier facts were checked on 2026-12-16 and can change.
-- Antigravity's exact settings and behaviour were not verified here.
+- No prompt in this file has been run by its author. Prompts 8 to 10B were written from your Prompt 7R report, the official README, `evaluate.py`, `baseline.py` and measurements of the label files; the exact state of your repository beyond that report was not inspected.
+- The test-window score cannot be known: its labels are hidden. Only dev scores exist, and 13 dev stores are not 12 test stores.
+- Whether training on public dev labels is allowed was not stated in the pack text I read; M31 resolves it.
+- The Participant Coding Guidelines text was not available to this edit; Prompt 10B follows it only if you save it (M32).
+- 3D smoothness on a real phone is unknown until measured. Free-tier and AWS facts were checked 2026-12-13 to 2026-12-17 and can change. Antigravity's exact settings were not verified.
+- The 3D techniques come from public case studies and community answers found by search; the agent must open the reference sites itself (Prompt 16, task 1) and record what it saw.
