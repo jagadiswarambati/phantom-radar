@@ -157,4 +157,20 @@ class SystemMetadataRepository(Protocol):
 
     def list_ingest_runs(self, *, limit: int = 50) -> list[IngestRun]: ...
 
+    def get_completed_ingest_by_sha256(self, file_sha256: str) -> IngestRun | None: ...
+
+    def record_ingest_run(
+        self,
+        run: IngestRun,
+        quarantine_rows: list[QuarantineRow],
+    ) -> IngestRun: ...
+
+    def upsert_stores_and_skus(
+        self,
+        stores: list[Store],
+        skus: list[Sku],
+    ) -> None: ...
+
+    def save_config_version(self, config: ConfigVersion) -> ConfigVersion: ...
+
     def list_quarantine_rows(self, run_id: str) -> list[QuarantineRow]: ...

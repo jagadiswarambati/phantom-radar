@@ -768,22 +768,144 @@ class SQLAlchemySystemMetadataRepository:
         """Return recent ingest run summaries."""
         with self._session_factory() as db:
             stmt = select(IngestRunORM).order_by(IngestRunORM.started_at.desc()).limit(limit)
-            return [
-                IngestRun(
-                    run_id=r.run_id,
-                    adapter_name=r.adapter_name,
-                    file_sha256=r.file_sha256,
-                    rows_in=r.rows_in,
-                    rows_out=r.rows_out,
-                    rows_quarantined=r.rows_quarantined,
-                    status=r.status,
-                    report_path=r.report_path,
-                    source=SourceKind(r.source),
-                    started_at=_as_utc(r.started_at),
-                    finished_at=_as_utc_opt(r.finished_at),
+            return [self._to_ingest_run(r) for r in db.scalars(stmt).all()]
+
+    def get_completed_ingest_by_sha256(self, file_sha256: str) -> IngestRun | None:
+        """Return an existing completed ingest run matching `file_sha256`, if any."""
+        with self._session_factory() as db:
+            stmt = (
+                select(IngestRunORM)
+                .where(
+                    IngestRunORM.file_sha256 == file_sha256,
+                    IngestRunORM.status.in_(("completed", "completed_override")),
                 )
-                for r in db.scalars(stmt).all()
-            ]
+                .order_by(IngestRunORM.started_at.desc())
+                .limit(1)
+            )
+            row = db.scalars(stmt).first()
+            return self._to_ingest_run(row) if row is not None else None
+
+    def record_ingest_run(
+        self,
+        run: IngestRun,
+        quarantine_rows: list[QuarantineRow],
+    ) -> IngestRun:
+        """Persist an ingest run and its quarantined rows in one transaction."""
+        with self._session_factory() as db:
+            db.add(
+                IngestRunORM(
+                    run_id=run.run_id,
+                    adapter_name=run.adapter_name,
+                    file_sha256=run.file_sha256,
+                    rows_in=run.rows_in,
+                    rows_out=run.rows_out,
+                    rows_quarantined=run.rows_quarantined,
+                    status=run.status,
+                    report_path=run.report_path,
+                    source=str(run.source),
+                    started_at=run.started_at,
+                    finished_at=run.finished_at,
+                )
+            )
+            for q in quarantine_rows:
+                db.add(
+                    QuarantineRowORM(
+                        quarantine_id=q.quarantine_id,
+                        run_id=q.run_id,
+                        row_number=q.row_number,
+                        reason=q.reason,
+                        raw_payload_json=dict(q.raw_payload),
+                        source=str(q.source),
+                        created_at=q.created_at,
+                    )
+                )
+            db.commit()
+            return run
+
+    def upsert_stores_and_skus(
+        self,
+        stores: list[Store],
+        skus: list[Sku],
+    ) -> None:
+        """Insert or update store and SKU catalog rows idempotently."""
+        with self._session_factory() as db:
+            for st in stores:
+                existing_store = db.get(StoreORM, st.store_id)
+                if existing_store is None:
+                    db.add(
+                        StoreORM(
+                            store_id=st.store_id,
+                            name=st.name,
+                            store_format=st.store_format,
+                            region=st.region,
+                            timezone=st.timezone,
+                            source=str(st.source),
+                            created_at=st.created_at,
+                        )
+                    )
+                else:
+                    existing_store.name = st.name
+                    existing_store.store_format = st.store_format
+                    existing_store.region = st.region
+                    existing_store.timezone = st.timezone
+                    existing_store.source = str(st.source)
+            for sk in skus:
+                existing_sku = db.get(SkuORM, sk.sku_id)
+                if existing_sku is None:
+                    db.add(
+                        SkuORM(
+                            sku_id=sk.sku_id,
+                            name=sk.name,
+                            category=sk.category,
+                            unit_price=sk.unit_price,
+                            unit_margin=sk.unit_margin,
+                            source=str(sk.source),
+                            created_at=sk.created_at,
+                        )
+                    )
+                else:
+                    existing_sku.name = sk.name
+                    existing_sku.category = sk.category
+                    existing_sku.unit_price = sk.unit_price
+                    existing_sku.unit_margin = sk.unit_margin
+                    existing_sku.source = str(sk.source)
+            db.commit()
+
+    def save_config_version(self, config: ConfigVersion) -> ConfigVersion:
+        """Persist a config version if its version number does not yet exist."""
+        with self._session_factory() as db:
+            existing = db.scalars(
+                select(ConfigVersionORM).where(ConfigVersionORM.version == config.version)
+            ).first()
+            if existing is None:
+                db.add(
+                    ConfigVersionORM(
+                        config_id=config.config_id,
+                        version=config.version,
+                        payload_json=dict(config.payload),
+                        created_by=config.created_by,
+                        source=str(config.source),
+                        created_at=config.created_at,
+                    )
+                )
+                db.commit()
+            return config
+
+    @staticmethod
+    def _to_ingest_run(r: IngestRunORM) -> IngestRun:
+        return IngestRun(
+            run_id=r.run_id,
+            adapter_name=r.adapter_name,
+            file_sha256=r.file_sha256,
+            rows_in=r.rows_in,
+            rows_out=r.rows_out,
+            rows_quarantined=r.rows_quarantined,
+            status=r.status,
+            report_path=r.report_path,
+            source=SourceKind(r.source),
+            started_at=_as_utc(r.started_at),
+            finished_at=_as_utc_opt(r.finished_at),
+        )
 
     def list_quarantine_rows(self, run_id: str) -> list[QuarantineRow]:
         """Return quarantined rows for a given ingest run."""

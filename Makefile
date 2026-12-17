@@ -66,12 +66,10 @@ migrate:
 	cd server && uv run alembic upgrade head
 
 seed-synthetic:
-	@echo "not implemented yet (Prompt 4)" >&2
-	@exit 1
+	cd server && uv run python -m cli.seed_synthetic
 
 seed-real:
-	@echo "not implemented yet (Prompt 4)" >&2
-	@exit 1
+	cd server && uv run python -m cli.seed_real
 
 submit:
 	@echo "not implemented yet (Prompt 4B)" >&2
