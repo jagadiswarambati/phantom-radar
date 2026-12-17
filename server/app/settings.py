@@ -11,11 +11,23 @@ class SettingsError(RuntimeError):
     """Raised when required configuration is missing or invalid."""
 
 
+class DatabaseSettings(BaseSettings):
+    """Minimal settings for database migrations without full runtime secrets."""
+
+    model_config = SettingsConfigDict(
+        env_file=(".env", "../.env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    database_url: str = Field(min_length=1, alias="DATABASE_URL")
+
+
 class Settings(BaseSettings):
     """Application settings sourced strictly from environment or `.env`."""
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=(".env", "../.env"),
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -45,4 +57,15 @@ def get_settings() -> Settings:
         raise SettingsError(
             f"Missing or invalid required configuration for: {fields}. "
             "Check your environment or .env file (see .env.example)."
+        ) from None
+
+
+def get_database_url() -> str:
+    """Return validated DATABASE_URL from environment or `.env` for migrations."""
+    try:
+        return DatabaseSettings().database_url  # type: ignore[call-arg]
+    except ValidationError:
+        raise SettingsError(
+            "Missing or invalid required configuration for: DATABASE_URL. "
+            "Set DATABASE_URL in your environment or .env file."
         ) from None

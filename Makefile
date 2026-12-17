@@ -63,8 +63,7 @@ profile:
 	cd server && uv run python -m cli.profile
 
 migrate:
-	@echo "not implemented yet (Prompt 3)" >&2
-	@exit 1
+	cd server && uv run alembic upgrade head
 
 seed-synthetic:
 	@echo "not implemented yet (Prompt 4)" >&2
