@@ -1,0 +1,30 @@
+# Phantom Radar Detection & Ranking Engine
+
+Pure, causal, deterministic detection pipeline under `server/engine/` (zero I/O, zero clocks, zero `server.app` imports, zero future-data leakage).
+
+## Pipeline Layers (`< target_date D`)
+
+1. **Expected Demand (`server/engine/demand.py`)**:
+   - Two-pass store processing (`ChainSignalAccumulator` + `estimate_store_demand`) with hierarchical shrinkage toward peer stores and chain, store-format weekday factors, promotion lift (`use_target_day_promo=False` for morning R1 exports), damped trend, and NegBin dispersion.
+   - Closed whole-store days (`>= closed_day_min_skus` with `units_sold == 0` across recorded SKUs) and negative returns are excluded from demand fitting.
+   - Cold-start SKUs (`< min_history_days`) return `abstain=True`.
+2. **Two-State HMM Suspicion Filter (`server/engine/filter.py`)**:
+   - Healthy -> phantom transition with `filter_daily_hazard` in log-odds space.
+   - Carries forward `last_on_hand` causally across feed outages; resets immediately on any sale (`units_sold > 0`) or genuine stock-out (`on_hand <= 0`).
+   - Maintains both calibrated `log_odds` (bounded in `[-12.0, 12.0]` for posterior probabilities) and **`unclipped_log_odds`** (unbounded upward cumulative LLR evidence) so high-velocity or steady runs never saturate into `1.0000` ties.
+3. **Causal Evidence Features & Typology (`server/engine/features.py`, `typology.py`, `reasons.py`)**:
+   - Measures silent days, pre-run 28-day baseline lost units (`rate * silent_days`), days of cover, frozen stock duration, replenishment gap, `peer_store_sales_ratio`, `chain_wide_trend`, promo overlap, and sibling category uplift (explicitly logging any disabled feature if columns are absent).
+   - Classifies into `phantom`, `misplaced` (hypothesis), `delisted_or_range` (`delisted` in official exports), `demand_drop`, `data_gap`, or `insufficient_evidence`.
+4. **Ranking Optimiser & Decoy Control (`server/engine/optimise.py`)**:
+   - **Objective Registry (`OBJECTIVE_REGISTRY`)**:
+     - `benchmark` (official R1 export): ranks by continuous unclipped **posterior-with-evidence**:
+       `expected_hit_value = P(wrong shelf) * (1 - P(delisted))`
+       `continuous_score = expected_hit_value * (1 + w_lost * expected_lost_units + w_lo * softplus(unclipped_log_odds))`
+       with deterministic tie-breaks: `expected_lost_units` desc -> `silent_days` desc -> `sku_id` asc.
+     - `business` (product margin view, never used for official CSV export): ranks by expected margin per check minute `continuous_score * unit_margin_inr / business_check_minutes` with optional `business_max_per_category` diversity cap (identical to `benchmark` when margins are equal and category cap is unbound).
+   - **Decoy Control (`decoy_policy = "demote"`)**:
+     - A candidate is demoted as a delisted decoy if `predicted_type == "delisted"` OR it matches the delisted decoy signature (`silent_days >= delist_run_days`, flat positive `on_hand`, zero stock increases over the run, and—when multi-store peer signals exist—peer demand collapse `peer_store_sales_ratio <= delist_peer_max_ratio`).
+     - All demoted decoys are placed strictly behind every non-delisted candidate; they fill top-20 slots only if fewer than 20 non-delisted positive-stock candidates exist.
+     - Intermediate peer softness (`delist_soft_peer_ratio`) smoothly reduces `1 - P(delisted)` continuously before full demotion.
+   - **Budget & Slot Filling (`ADR 0006`)**:
+     - Strictly `<= 20` SKUs per store-day. Official R1 exports fill all 20 slots whenever `>= 20` SKUs have positive stock on `D-1`, strictly from the ranked list (never random items).

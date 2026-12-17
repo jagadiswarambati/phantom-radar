@@ -158,6 +158,23 @@ def _load_master_metadata(
     return store_formats, sku_categories
 
 
+def _load_sku_margins(data_dir: Path, *, use_sample: bool) -> dict[str, float]:
+    """Load `unit_margin_inr` from `sku_master.csv` when available (used by business mode)."""
+    margins: dict[str, float] = {}
+    sku_file = data_dir / ("skus_sample.csv" if use_sample else "sku_master.csv")
+    if sku_file.is_file():
+        with sku_file.open("r", encoding="utf-8", newline="") as handle:
+            for row in csv.DictReader(handle):
+                kid = str(row.get("sku_id", "")).strip()
+                raw_m = row.get("unit_margin_inr")
+                if kid and raw_m is not None and str(raw_m).strip() != "":
+                    try:
+                        margins[kid] = float(raw_m)
+                    except ValueError:
+                        continue
+    return margins
+
+
 def _load_store_arrays(
     con: duckdb.DuckDBPyConnection,
     store_id: str,
@@ -247,6 +264,7 @@ def run_submit(
     )
 
     store_formats, sku_categories = _load_master_metadata(resolved_data, use_sample=use_sample)
+    sku_margins = _load_sku_margins(resolved_data, use_sample=use_sample)
 
     con = duckdb.connect(":memory:")
     try:
@@ -340,6 +358,8 @@ def run_submit(
         # Pass 2: run pure causal detection store-by-store and collect dev + test candidates
         test_cands: list[EngineCandidate] = []
         dev_cands: list[EngineCandidate] = []
+        dev_decoys_in_top_20 = 0
+        test_decoys_in_top_20 = 0
         for idx_s, sid in enumerate(store_ids):
             u_sold, on_h, on_p, rec = _load_store_arrays(
                 con,
@@ -359,6 +379,7 @@ def run_submit(
                 store_format=store_formats.get(sid, "Market"),
                 chain_signals=chain_signals,
                 sku_categories=sku_categories if sku_categories else None,
+                sku_margins=sku_margins if sku_margins else None,
                 config=cfg,
                 log_disabled_features=(idx_s == 0),
                 official_slot_fill=True,
@@ -367,8 +388,12 @@ def run_submit(
             for c in res.candidates:
                 if c.candidate_date in test_dates:
                     test_cands.append(c)
+                    if c.is_decoy:
+                        test_decoys_in_top_20 += 1
                 if not use_sample and c.candidate_date in dev_dates:
                     dev_cands.append(c)
+                    if c.is_decoy:
+                        dev_decoys_in_top_20 += 1
     finally:
         con.close()
 
@@ -441,11 +466,15 @@ def run_submit(
             raise RuntimeError(
                 f"Official evaluate.py failed ({proc.returncode}): {proc.stdout}\n{proc.stderr}"
             )
-        scorer_msg = proc.stdout.strip()
+        scorer_msg = (
+            f"{proc.stdout.strip()} | decoys_in_top_20(dev={dev_decoys_in_top_20}, "
+            f"test={test_decoys_in_top_20})"
+        ).strip()
     elif eval_res is not None:
         scorer_msg = (
             f"[local_scorer] precision@20={eval_res.precision_at_k:.4f} "
-            f"row_recall={eval_res.recall:.4f}"
+            f"row_recall={eval_res.recall:.4f} | "
+            f"decoys_in_top_20(dev={dev_decoys_in_top_20}, test={test_decoys_in_top_20})"
         )
 
     return test_rows_written, dev_rows_written, eval_res, scorer_msg

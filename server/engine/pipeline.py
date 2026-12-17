@@ -28,6 +28,12 @@ from engine.filter import (
     init_filter_state,
     step_filter_day,
 )
+from engine.optimise import (
+    OptimiseCandidate,
+    estimate_p_delisted,
+    is_delisted_decoy_signature,
+    rank_candidates,
+)
 from engine.reasons import build_reason
 from engine.typology import classify_candidate, to_official_predicted_type
 
@@ -51,6 +57,7 @@ class EngineCandidate:
     predicted_type: str = ""
     evidence: dict[str, Any] = field(default_factory=dict)
     is_hypothesis: bool = False
+    is_decoy: bool = False
 
 
 @dataclass(frozen=True)
@@ -61,6 +68,135 @@ class StorePipelineResult:
     final_state: FilterDayState
     demand_estimate: StoreDemandEstimate
     replay: FilterReplayResult
+    decoys_in_top_20_total: int = 0
+    decoys_demoted_total: int = 0
+
+
+def _resolve_sku_margins(
+    sku_ids: Sequence[str],
+    sku_margins: Sequence[float | None] | Mapping[str, float | None] | None,
+) -> tuple[float | None, ...] | None:
+    if sku_margins is None:
+        return None
+    if isinstance(sku_margins, Mapping):
+        out_m: list[float | None] = []
+        for s in sku_ids:
+            mv = sku_margins.get(s)
+            out_m.append(float(mv) if mv is not None else None)
+        return tuple(out_m)
+    if len(sku_margins) != len(sku_ids):
+        raise ValueError("sku_margins length must match sku_ids length.")
+    return tuple(float(v) if v is not None else None for v in sku_margins)
+
+
+def _prepare_candidate_payload(
+    *,
+    k: int,
+    is_primary: bool,
+    state_before_day: FilterDayState,
+    posteriors: NDArray[np.float64],
+    unclipped_lo: NDArray[np.float64],
+    silent: NDArray[np.int64],
+    last_oh: NDArray[np.float64],
+    expected_demand: NDArray[np.float64],
+    abstain: NDArray[np.bool_],
+    lost_arr: NDArray[np.float64],
+    feature_context: StoreFeatureContext | None,
+    day_idx: int,
+    margin_val: float | None,
+    cfg: EngineConfig,
+) -> tuple[OptimiseCandidate, dict[str, Any], dict[str, str], Any, float, float, float]:
+    sku_id = state_before_day.sku_ids[k]
+    sil = int(silent[k])
+    raw_exp = expected_demand[k]
+    exp_daily = (
+        float(raw_exp) if np.isfinite(raw_exp) else float(state_before_day.last_expected_demand[k])
+    )
+    oh_val = float(last_oh[k])
+    lost_val = float(lost_arr[k]) if np.isfinite(lost_arr[k]) else 0.0
+    p_ws = min(1.0, max(0.0, float(posteriors[k])))
+    lo_val = float(unclipped_lo[k])
+    lost_rounded = round(lost_val, 2)
+    exp_rounded = round(exp_daily, 3)
+    oh_rounded = round(oh_val, 2)
+
+    if feature_context is not None:
+        feat_res = extract_candidate_features(
+            ctx=feature_context,
+            sku_idx=k,
+            day_idx=day_idx,
+            silent_days=sil,
+            expected_daily=exp_daily,
+            expected_lost_units=lost_val,
+            last_on_hand=oh_val,
+            posterior_phantom=round(p_ws, 4),
+            abstain=bool(abstain[k]),
+        )
+        ev_dict: dict[str, Any] = dict(feat_res.values)
+        disabled_feats = dict(feat_res.disabled_features)
+        category_val = feature_context.sku_categories[k]
+    else:
+        ev_dict = {
+            "days_silent_recorded": sil,
+            "expected_daily": exp_rounded,
+            "expected_lost_units": lost_rounded,
+            "last_on_hand": oh_rounded,
+            "posterior_phantom": round(p_ws, 4),
+            "abstain": bool(abstain[k]),
+        }
+        disabled_feats = {}
+        category_val = None
+
+    ev_dict["silent_days"] = sil
+    decision = classify_candidate(ev_dict, config=cfg)
+    pred_type = to_official_predicted_type(decision.candidate_type)
+
+    frozen_days_val = ev_dict.get("frozen_days")
+    if not isinstance(frozen_days_val, int):
+        frozen_days_val = int(state_before_day.get_frozen_days()[k])
+    rep_gap_val = ev_dict.get("replenishment_gap")
+    if not isinstance(rep_gap_val, int):
+        rep_gap_val = int(state_before_day.get_replenish_gap()[k])
+    peer_ratio_val = ev_dict.get("peer_store_sales_ratio")
+    peer_ratio_f = float(peer_ratio_val) if isinstance(peer_ratio_val, (int, float)) else None
+    is_decoy_sig = is_delisted_decoy_signature(
+        silent_days=sil,
+        frozen_days=frozen_days_val,
+        replenishment_gap=rep_gap_val,
+        last_on_hand=oh_val,
+        peer_store_sales_ratio=peer_ratio_f,
+        config=cfg,
+    )
+    p_del = estimate_p_delisted(
+        silent_days=sil,
+        predicted_type=pred_type,
+        is_delisted_decoy=is_decoy_sig,
+        peer_store_sales_ratio=peer_ratio_f,
+        config=cfg,
+    )
+    opt_cand = OptimiseCandidate(
+        sku_id=sku_id,
+        p_wrong_shelf=p_ws,
+        unclipped_log_odds=lo_val,
+        p_delisted=p_del,
+        expected_lost_units=lost_val,
+        silent_days=sil,
+        is_delisted_decoy=is_decoy_sig,
+        predicted_type=pred_type,
+        has_stock=(np.isfinite(oh_val) and oh_val > 0.0),
+        is_primary=is_primary,
+        unit_margin=margin_val,
+        category=category_val,
+    )
+    return (
+        opt_cand,
+        ev_dict,
+        disabled_feats,
+        decision,
+        exp_rounded,
+        lost_rounded,
+        oh_rounded,
+    )
 
 
 def select_morning_candidates(
@@ -73,6 +209,7 @@ def select_morning_candidates(
     expected_lost_units: NDArray[np.float64] | None = None,
     feature_context: StoreFeatureContext | None = None,
     day_idx: int = 0,
+    sku_margins: Sequence[float | None] | None = None,
     config: EngineConfig | None = None,
     official_slot_fill: bool | None = None,
 ) -> list[EngineCandidate]:
@@ -81,9 +218,12 @@ def select_morning_candidates(
     slot_fill = cfg.official_slot_fill if official_slot_fill is None else official_slot_fill
 
     posteriors = state_before_day.posteriors(cfg)
+    unclipped_lo = state_before_day.get_unclipped_log_odds()
     silent = state_before_day.silent_days
     last_oh = state_before_day.last_on_hand
-    stock_ok = np.isfinite(last_oh) & (last_oh > 0.0) & np.isfinite(posteriors)
+    stock_ok = (
+        np.isfinite(last_oh) & (last_oh > 0.0) & np.isfinite(posteriors) & np.isfinite(unclipped_lo)
+    )
 
     primary_mask = (
         (~abstain)
@@ -94,90 +234,141 @@ def select_morning_candidates(
         & stock_ok
     )
     primary_idxs = np.flatnonzero(primary_mask)
-    lost_arr = (
-        expected_lost_units
-        if expected_lost_units is not None
-        else np.where(np.isfinite(expected_demand), expected_demand, 0.0)
-        * silent.astype(np.float64)
-    )
+    if expected_lost_units is not None:
+        lost_arr = expected_lost_units
+    else:
+        has_pre = (silent > 0) & (state_before_day.get_pre_run_count() >= cfg.min_history_days)
+        cum_dem = state_before_day.get_cum_demand_lost()
+        fallback_lost = np.where(
+            np.isfinite(expected_demand), expected_demand, 0.0
+        ) * silent.astype(np.float64)
+        dem_lost = np.where(cum_dem > 0.0, cum_dem, fallback_lost)
+        lost_arr = np.where(
+            has_pre,
+            state_before_day.get_pre_run_rate() * silent.astype(np.float64),
+            dem_lost,
+        )
 
-    primary_rows: list[tuple[float, float, str, int]] = []
+    opt_inputs: list[OptimiseCandidate] = []
+    payload_by_sku: dict[
+        str, tuple[OptimiseCandidate, dict[str, Any], dict[str, str], Any, float, float, float]
+    ] = {}
+    non_decoy_primaries = 0
+
     for k in primary_idxs.tolist():
-        score_val = min(1.0, max(0.0, round(float(posteriors[k]), 4)))
-        lost_val = float(lost_arr[k])
-        primary_rows.append((score_val, lost_val, state_before_day.sku_ids[k], k))
-    primary_rows.sort(key=lambda item: (-item[0], -item[1], item[2]))
-    chosen_indices: list[tuple[int, float, float]] = [
-        (k, score_val, lost_val)
-        for score_val, lost_val, _sid, k in primary_rows[: cfg.max_per_store_day]
-    ]
+        margin_v = sku_margins[k] if sku_margins is not None else None
+        payload = _prepare_candidate_payload(
+            k=k,
+            is_primary=True,
+            state_before_day=state_before_day,
+            posteriors=posteriors,
+            unclipped_lo=unclipped_lo,
+            silent=silent,
+            last_oh=last_oh,
+            expected_demand=expected_demand,
+            abstain=abstain,
+            lost_arr=lost_arr,
+            feature_context=feature_context,
+            day_idx=day_idx,
+            margin_val=margin_v,
+            cfg=cfg,
+        )
+        opt_cand = payload[0]
+        if not (opt_cand.is_delisted_decoy or opt_cand.predicted_type == "delisted"):
+            non_decoy_primaries += 1
+        opt_inputs.append(opt_cand)
+        payload_by_sku[opt_cand.sku_id] = payload
 
-    if slot_fill and len(chosen_indices) < cfg.max_per_store_day:
-        fallback_mask = stock_ok & (~primary_mask)
-        fallback_idxs = np.flatnonzero(fallback_mask)
-        fallback_rows: list[tuple[int, float, float, str, int]] = []
+    if slot_fill and non_decoy_primaries < cfg.max_per_store_day:
+        fallback_idxs = np.flatnonzero(stock_ok & (~primary_mask))
+        hist_end = day_idx - 1
+        req_flat = max(cfg.delist_flat_min_days, cfg.delist_run_days - 1)
+        has_chain = feature_context is not None and feature_context.has_chain_signals
+        fallback_pre: list[tuple[int, int, float, float, float, str, int]] = []
         for k in fallback_idxs.tolist():
-            score_val = min(1.0, max(0.0, round(float(posteriors[k]), 4)))
-            exp_val = float(expected_demand[k]) if np.isfinite(expected_demand[k]) else 0.0
+            sil_k = int(silent[k])
+            vec_decoy = 0
+            if (
+                not has_chain
+                and sil_k >= cfg.delist_run_days
+                and feature_context is not None
+                and hist_end >= 0
+                and feature_context.frozen_run_hist is not None
+                and feature_context.replenish_gap_hist is not None
+            ):
+                f_days = int(feature_context.frozen_run_hist[k, hist_end])
+                r_gap = int(feature_context.replenish_gap_hist[k, hist_end])
+                if f_days >= req_flat and r_gap >= max(0, sil_k - 1):
+                    vec_decoy = 1
             abs_flag = 1 if bool(abstain[k]) else 0
-            fallback_rows.append((abs_flag, score_val, exp_val, state_before_day.sku_ids[k], k))
-        fallback_rows.sort(key=lambda item: (item[0], -item[1], -item[2], item[3]))
-        needed = cfg.max_per_store_day - len(chosen_indices)
-        for _abs_flag, score_val, _exp_val, _sid, k in fallback_rows[:needed]:
-            lost_val = float(lost_arr[k]) if np.isfinite(lost_arr[k]) else 0.0
-            chosen_indices.append((k, score_val, lost_val))
+            lo_k = float(unclipped_lo[k])
+            lost_k = float(lost_arr[k]) if np.isfinite(lost_arr[k]) else 0.0
+            ev_est = float(posteriors[k]) * (1.0 + lost_k)
+            exp_val = float(expected_demand[k]) if np.isfinite(expected_demand[k]) else 0.0
+            sku_val = state_before_day.sku_ids[k]
+            fallback_pre.append((vec_decoy, abs_flag, ev_est, lo_k, exp_val, sku_val, k))
+        fallback_pre.sort(
+            key=lambda item: (item[0], item[1], -item[2], -item[3], -item[4], item[5])
+        )
+        keep_limit = max(
+            cfg.max_per_store_day * 2,
+            (cfg.max_per_store_day - non_decoy_primaries) * 3,
+        )
+        for _vd, _af, _ee, _lo, _ev, _sid, k in fallback_pre[:keep_limit]:
+            margin_v = sku_margins[k] if sku_margins is not None else None
+            payload = _prepare_candidate_payload(
+                k=k,
+                is_primary=False,
+                state_before_day=state_before_day,
+                posteriors=posteriors,
+                unclipped_lo=unclipped_lo,
+                silent=silent,
+                last_oh=last_oh,
+                expected_demand=expected_demand,
+                abstain=abstain,
+                lost_arr=lost_arr,
+                feature_context=feature_context,
+                day_idx=day_idx,
+                margin_val=margin_v,
+                cfg=cfg,
+            )
+            opt_inputs.append(payload[0])
+            payload_by_sku[payload[0].sku_id] = payload
 
-    if not chosen_indices:
+    if not opt_inputs:
         return []
 
+    opt_result = rank_candidates(
+        opt_inputs,
+        objective=cfg.optimise_objective,
+        max_items=cfg.max_per_store_day,
+        config=cfg,
+    )
+
     out: list[EngineCandidate] = []
-    for rank, (k, score_val, lost_val) in enumerate(chosen_indices, start=1):
-        sku_id = state_before_day.sku_ids[k]
-        sil = int(silent[k])
-        raw_exp = expected_demand[k]
-        exp_daily = (
-            float(raw_exp)
-            if np.isfinite(raw_exp)
-            else float(state_before_day.last_expected_demand[k])
+    for choice in opt_result.choices:
+        opt_cand, ev_dict, disabled_feats, decision, exp_rounded, lost_rounded, oh_rounded = (
+            payload_by_sku[choice.sku_id]
         )
-        oh_val = float(last_oh[k])
-        lost_rounded = round(lost_val, 2)
-        exp_rounded = round(exp_daily, 3)
-        oh_rounded = round(oh_val, 2)
-
-        if feature_context is not None:
-            feat_res = extract_candidate_features(
-                ctx=feature_context,
-                sku_idx=k,
-                day_idx=day_idx,
-                silent_days=sil,
-                expected_daily=exp_daily,
-                expected_lost_units=lost_val,
-                last_on_hand=oh_val,
-                posterior_phantom=score_val,
-                abstain=bool(abstain[k]),
-            )
-            ev_dict: dict[str, Any] = dict(feat_res.values)
-            disabled_feats = dict(feat_res.disabled_features)
-        else:
-            ev_dict = {
-                "days_silent_recorded": sil,
-                "expected_daily": exp_rounded,
-                "expected_lost_units": lost_rounded,
-                "last_on_hand": oh_rounded,
-                "posterior_phantom": score_val,
-                "abstain": bool(abstain[k]),
-            }
-            disabled_feats = {}
-
-        ev_dict["rank"] = rank
-        ev_dict["silent_days"] = sil
-        decision = classify_candidate(ev_dict, config=cfg)
-        pred_type = to_official_predicted_type(decision.candidate_type)
+        pred_type = opt_cand.predicted_type
+        score_val = min(1.0, max(0.0, round(float(choice.score), 4)))
+        ev_dict["rank"] = choice.rank
         ev_dict["trigger_evidence"] = dict(decision.trigger_evidence)
         ev_dict["rule_id"] = decision.rule_id
         ev_dict["is_hypothesis"] = decision.is_hypothesis
         ev_dict["predicted_type"] = pred_type
+        ev_dict["unclipped_log_odds"] = (
+            round(float(opt_cand.unclipped_log_odds), 4)
+            if opt_cand.unclipped_log_odds is not None
+            else None
+        )
+        ev_dict["expected_hit_value"] = round(float(choice.expected_hit_value), 6)
+        ev_dict["p_delisted"] = round(float(opt_cand.p_delisted), 4)
+        ev_dict["is_delisted_decoy"] = bool(opt_cand.is_delisted_decoy)
+        ev_dict["is_decoy_demoted"] = bool(choice.is_decoy_demoted)
+        ev_dict["objective_used"] = choice.objective_used
+        ev_dict["decoys_in_top_20"] = opt_result.decoys_in_top_k
+        ev_dict["decoys_demoted_total"] = opt_result.decoys_demoted_total
         if disabled_feats:
             ev_dict["disabled_features"] = disabled_feats
 
@@ -185,20 +376,21 @@ def select_morning_candidates(
         out.append(
             EngineCandidate(
                 store_id=store_id,
-                sku_id=sku_id,
+                sku_id=opt_cand.sku_id,
                 candidate_date=target_date,
-                rank=rank,
+                rank=choice.rank,
                 score=score_val,
                 candidate_type=decision.candidate_type,
                 scope_flag="store_local",
                 reason=reason,
-                silent_days=sil,
+                silent_days=opt_cand.silent_days,
                 expected_daily=exp_rounded,
                 expected_lost_units=lost_rounded,
                 last_on_hand=oh_rounded,
                 predicted_type=pred_type,
                 evidence=ev_dict,
                 is_hypothesis=decision.is_hypothesis,
+                is_decoy=choice.is_decoy_demoted,
             )
         )
     return out
@@ -216,6 +408,7 @@ def run_store_pipeline(
     store_format: str = "standard",
     chain_signals: ChainSignals | None = None,
     sku_categories: Sequence[str | None] | Mapping[str, str | None] | None = None,
+    sku_margins: Sequence[float | None] | Mapping[str, float | None] | None = None,
     config: EngineConfig | None = None,
     initial_state: FilterDayState | None = None,
     log_disabled_features: bool = True,
@@ -227,6 +420,7 @@ def run_store_pipeline(
     slot_fill = cfg.official_slot_fill if official_slot_fill is None else official_slot_fill
     date_list = list(dates)
     sku_list = list(sku_ids)
+    resolved_margins = _resolve_sku_margins(sku_list, sku_margins)
     n_skus = len(sku_list)
     n_days = len(date_list)
     promo_mat = on_promo if on_promo is not None else np.zeros((n_skus, n_days), dtype=bool)
@@ -271,39 +465,31 @@ def run_store_pipeline(
     silent_hist = np.zeros((n_skus, n_days), dtype=np.int64)
     elig_hist = np.zeros((n_skus, n_days), dtype=bool)
     candidates: list[EngineCandidate] = []
+    decoys_in_top_20_total = 0
+    decoys_demoted_total = 0
 
     if n_skus > 0 and n_days > 0:
-        clean_exp = np.where(
-            np.isfinite(demand_est.expected_demand), demand_est.expected_demand, 0.0
-        )
-        cumsum_exp = np.cumsum(clean_exp, axis=1)
-        sku_idx = np.arange(n_skus)
-
         for d_idx, target_date in enumerate(date_list):
             should_emit = emit_dates is None or target_date in emit_dates
             if should_emit and (slot_fill or np.any(state.silent_days >= cfg.min_silent_days)):
-                sil = state.silent_days
-                prev_idx = d_idx - 1
-                starts = np.maximum(0, d_idx - sil)
-                end_vals = cumsum_exp[sku_idx, max(0, prev_idx)] if d_idx > 0 else np.zeros(n_skus)
-                before_vals = np.where(
-                    starts > 0,
-                    cumsum_exp[sku_idx, np.maximum(0, starts - 1)],
-                    0.0,
-                )
-                lost_units = np.maximum(0.0, end_vals - before_vals)
                 day_cands = select_morning_candidates(
                     store_id=store_id,
                     target_date=target_date,
                     state_before_day=state,
                     expected_demand=demand_est.expected_demand[:, d_idx],
                     abstain=demand_est.abstain[:, d_idx],
-                    expected_lost_units=lost_units,
+                    expected_lost_units=None,
                     feature_context=feat_ctx,
                     day_idx=d_idx,
+                    sku_margins=resolved_margins,
                     config=cfg,
                     official_slot_fill=slot_fill,
                 )
+                if day_cands:
+                    decoys_in_top_20_total += int(day_cands[0].evidence.get("decoys_in_top_20", 0))
+                    decoys_demoted_total += int(
+                        day_cands[0].evidence.get("decoys_demoted_total", 0)
+                    )
                 candidates.extend(day_cands)
 
             step = step_filter_day(
@@ -336,6 +522,8 @@ def run_store_pipeline(
         final_state=state,
         demand_estimate=demand_est,
         replay=replay,
+        decoys_in_top_20_total=decoys_in_top_20_total,
+        decoys_demoted_total=decoys_demoted_total,
     )
 
 

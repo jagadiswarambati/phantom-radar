@@ -76,3 +76,17 @@ class EngineConfig:
     official_dev_end: str = "2026-09-02"
     official_test_start: str = "2026-09-03"
     official_test_end: str = "2026-09-30"
+
+    # Ranking optimiser, decoy control, and tie-breaking (Prompt 8)
+    delist_run_days: int = 7
+    decoy_policy: str = "demote"
+    delist_flat_min_days: int = 5
+    delist_peer_max_ratio: float = 0.30
+    delist_soft_peer_ratio: float = 0.35
+    delist_soft_max_penalty: float = 0.35
+    optimise_objective: str = "benchmark"
+    optimise_lost_units_weight: float = 1.0
+    optimise_log_odds_weight: float = 0.02
+    business_check_minutes: float = 1.5
+    business_max_per_category: int = 5
+    optimise_default_margin_inr: float = 1.0
