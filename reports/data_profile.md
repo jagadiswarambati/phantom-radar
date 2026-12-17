@@ -6,7 +6,7 @@
 
 No raw data files or `evaluate.py` found in `data/raw/` (only `.gitkeep`).
 
-- **Problem statement file:** Missing (`docs/problem_statement.md` absent; using `README.md` and `ARCHITECTURE.md`)
+- **Problem statement file:** Present (`docs/problem_statement.md`)
 
 ## 2. Profile Summary (Unverified / `UNKNOWN` Until Official Data Arrives)
 

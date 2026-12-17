@@ -49,6 +49,13 @@ class StoreScopedRepository(Protocol):
         store_id: str | None = None,
     ) -> list[Candidate]: ...
 
+    def list_candidate_dates(
+        self,
+        scope: Scope,
+        *,
+        store_id: str | None = None,
+    ) -> list[date]: ...
+
     def get_candidate(self, scope: Scope, candidate_id: str) -> Candidate | None: ...
 
     def list_verdicts(
@@ -174,3 +181,11 @@ class SystemMetadataRepository(Protocol):
     def save_config_version(self, config: ConfigVersion) -> ConfigVersion: ...
 
     def list_quarantine_rows(self, run_id: str) -> list[QuarantineRow]: ...
+
+    def list_all_store_ids(self) -> tuple[str, ...]: ...
+
+    def replace_candidates_for_source(
+        self,
+        source: str,
+        candidates: list[Candidate],
+    ) -> int: ...

@@ -1,6 +1,6 @@
 # Phantom Radar — Data Contract
 
-> **Status:** `PROVISIONAL` — `data/raw/` contains no official RT-01 files and `docs/problem_statement.md` is not yet present. Every unverified filename, column name, type, unit, and nullability rule is marked `UNKNOWN` until the official files are placed in `data/raw/` and `make profile` is re-run.
+> **Status:** `PROVISIONAL` — `docs/problem_statement.md` is now present, while `data/raw/` contains no official RT-01 data files yet. Store attributes (`size`, `format`, `city tier`) and resources (`sales`, `on-hand inventory`, `promotion calendar`, `store master`) are noted from `docs/problem_statement.md`; exact filenames, column names, types, units, and nullability rules remain `UNKNOWN` until the official files are placed in `data/raw/` and `make profile` is re-run.
 
 ---
 
@@ -8,11 +8,11 @@
 
 | File | Present? | How Used |
 |---|---|---|
-| Official sales / stock / promotion / store files (`ARCHITECTURE.md` §2) | **No** (`UNKNOWN` exact filenames) | Place in `data/raw/` (git-ignored), profile with `make profile`, then ingest into canonical Parquet (`Prompt 4`). |
+| Official sales / on-hand inventory / promotion calendar / store master files (`docs/problem_statement.md`) | **No** (`UNKNOWN` exact filenames) | Place in `data/raw/` (git-ignored), profile with `make profile`, then ingest into canonical Parquet (`Prompt 4`). |
 | `data/raw/evaluate.py` (`README.md` §4.3) | **No** | Run unmodified during backtest and submission scoring (`Prompt 4B`, `Prompt 9`). |
-| `docs/problem_statement.md` (`PROMPT.md` M6) | **No** | Provides official column & submission schema when raw files are absent. |
+| `docs/problem_statement.md` (`PROMPT.md` M6) | **Yes** | Provides official resource list, constraints, and expected outcome summary. |
 
-*Resolution:* Place all official RT-01 files in `data/raw/` and `docs/problem_statement.md`, then run `make profile` and update this contract from `PROVISIONAL` to `VERIFIED`.
+*Resolution:* Place all official RT-01 files in `data/raw/`, then run `make profile` and update this contract from `PROVISIONAL` to `VERIFIED`.
 
 ---
 
@@ -38,8 +38,10 @@ Grain: one row per `(date, store_id, sku_id)` **only when a record exists** (~80
 | Canonical Column | Meaning | Type | Unit | Nullable | Source Column |
 |---|---|---|---|---|---|
 | `store_id` | Store identifier | `VARCHAR` | Identifier | No | `UNKNOWN` |
-| `store_format` | Store format / tier (for weekday × format factors, `README.md` §1) | `VARCHAR` | Enum / label (`UNKNOWN`) | `UNKNOWN` | `UNKNOWN` |
-| Additional store attributes | City tier, region, timezone, etc. | `UNKNOWN` | `UNKNOWN` | `UNKNOWN` | `UNKNOWN` |
+| `store_size` | Store size (`docs/problem_statement.md`) | `UNKNOWN` | `UNKNOWN` | `UNKNOWN` | `UNKNOWN` |
+| `store_format` | Store format (`docs/problem_statement.md`) | `VARCHAR` | Enum / label (`UNKNOWN`) | `UNKNOWN` | `UNKNOWN` |
+| `city_tier` | Store city tier (`docs/problem_statement.md`) | `VARCHAR` | Tier (`UNKNOWN`) | `UNKNOWN` | `UNKNOWN` |
+| Additional store attributes | Region, timezone, holiday calendar, etc. | `UNKNOWN` | `UNKNOWN` | `UNKNOWN` | `UNKNOWN` |
 
 ### 2.3 Optional SKU / Financial Attributes (`skus`, enabled only if present in raw files)
 

@@ -30,6 +30,10 @@ jobs:
       - run: make lint-server
       - run: make typecheck-server
       - run: make test-server
+      - name: Submission and local scorer check on synthetic sample
+        env:
+          DATABASE_URL: sqlite:///./ci_submit.db
+        run: make submit-sample
 
   web:
     name: web (lint, types, unit tests)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime
 
-from sqlalchemy import Engine, create_engine, select, update
+from sqlalchemy import Engine, create_engine, delete, insert, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.domain.models import (
@@ -182,6 +182,25 @@ class SQLAlchemyStoreRepository:
                 stmt = stmt.where(CandidateORM.candidate_date == candidate_date)
             stmt = stmt.order_by(CandidateORM.score.desc(), CandidateORM.sku_id.asc())
             return [_to_candidate(row) for row in db.scalars(stmt).all()]
+
+    def list_candidate_dates(
+        self,
+        scope: Scope,
+        *,
+        store_id: str | None = None,
+    ) -> list[date]:
+        """List distinct candidate dates available within `scope` (newest first)."""
+        allowed = _allowed_store_ids(scope, store_id)
+        if not allowed:
+            return []
+        with self._session_factory() as db:
+            stmt = (
+                select(CandidateORM.candidate_date)
+                .where(CandidateORM.store_id.in_(allowed))
+                .distinct()
+                .order_by(CandidateORM.candidate_date.desc())
+            )
+            return list(db.scalars(stmt).all())
 
     def get_candidate(self, scope: Scope, candidate_id: str) -> Candidate | None:
         """Return a candidate only if its `store_id` is within `scope`."""
@@ -927,3 +946,44 @@ class SQLAlchemySystemMetadataRepository:
                 )
                 for r in db.scalars(stmt).all()
             ]
+
+    def list_all_store_ids(self) -> tuple[str, ...]:
+        """Return all store IDs (for CLI batch jobs and dev stub scoping)."""
+        with self._session_factory() as db:
+            stmt = select(StoreORM.store_id).order_by(StoreORM.store_id.asc())
+            return tuple(db.scalars(stmt).all())
+
+    def replace_candidates_for_source(
+        self,
+        source: str,
+        candidates: list[Candidate],
+    ) -> int:
+        """Replace candidate rows for `source` in batched inserts."""
+        with self._session_factory() as db:
+            db.execute(delete(CandidateORM).where(CandidateORM.source == source))
+            if candidates:
+                batch_size = 5000
+                for start in range(0, len(candidates), batch_size):
+                    chunk = candidates[start : start + batch_size]
+                    rows = [
+                        {
+                            "candidate_id": c.candidate_id,
+                            "candidate_date": c.candidate_date,
+                            "store_id": c.store_id,
+                            "sku_id": c.sku_id,
+                            "score": c.score,
+                            "candidate_type": str(c.candidate_type),
+                            "reason": c.reason,
+                            "evidence_json": dict(c.evidence),
+                            "onset_earliest": c.onset_earliest,
+                            "onset_most_likely": c.onset_most_likely,
+                            "cause_hypotheses_json": [dict(h) for h in c.cause_hypotheses],
+                            "scope_flag": str(c.scope_flag),
+                            "source": str(c.source),
+                            "created_at": c.created_at,
+                        }
+                        for c in chunk
+                    ]
+                    db.execute(insert(CandidateORM), rows)
+            db.commit()
+            return len(candidates)

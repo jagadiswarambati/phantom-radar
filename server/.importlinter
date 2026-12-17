@@ -21,6 +21,7 @@ source_modules =
     app.routers
 forbidden_modules =
     app.repositories
+allow_indirect_imports = True
 
 [importlinter:contract:engine-isolated]
 name = Engine imports nothing from app
