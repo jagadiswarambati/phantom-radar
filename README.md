@@ -17,6 +17,7 @@
 | **Stack** | Next.js + React Three Fiber + Lenis/GSAP (web) · FastAPI + NumPy/pandas + DuckDB (server) · SQLite locally, Supabase Postgres in the cloud step |
 | **Security** | Argon2id, server-side sessions, invite-only sign-up, per-store data scoping, row-level security after the cloud step, audit log |
 | **Look** | Bright, colourful, retail-native 3D scroll story ("The Shadow Shelf"), no dark neon, no purple gradients |
+| **Architecture** | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): context, containers, data, engine, security, ML decision, deployment options |
 | **Build files** | [`PROMPT.md`](PROMPT.md) (ordered build prompts) · [`RULES.md`](RULES.md) (standing rules for the coding agent) |
 
 ## Contents
@@ -114,7 +115,8 @@ Most RT-01 entries will output a ranked list and stop. A list is not a solution:
 6. **Honest impact arithmetic.** Annual rupees recovered as a formula with editable assumptions and a Monte-Carlo range.
 7. **A real server with a real security boundary.** Managers can only read their own store: scoped data layer from the first build (Phase A), Postgres row-level security after the cloud step (Phase B).
 8. **A first impression nobody forgets.** A bright, retail-native scroll-driven 3D story carried into the app, fully usable on a phone (§7).
-9. **Absorbs the surprise on-site challenge.** Detectors, adapters, objectives and views are plug-ins behind registries.
+9. **Machine learning only where it is proven.** An optional learned demand model (no labels needed) is trained offline and switched on only if the backtest shows it beats the statistical model; otherwise the report says "tried, no gain". See `docs/ARCHITECTURE.md` section 9.
+10. **Absorbs the surprise on-site challenge.** Detectors, adapters, objectives and views are plug-ins behind registries.
 
 ---
 
@@ -236,7 +238,8 @@ These run after typology (L7) and before the budget optimiser (L8). All are pure
 | Phase | What it is | Accounts needed | Must be done by |
 |---|---|---|---|
 | **A: Local core** | Everything works on one laptop: engine, API, database, auth, full 3D frontend. Two commands to run. | None | Before the event, and the version we demo if the network fails |
-| **B: Free cloud** | Same code, database swapped to Supabase Postgres (adds row-level security), frontend on Vercel, API on Render | GitHub, Supabase, Vercel, Render | Only after Phase A is green |
+| **B1: AWS single box** | The same Docker images on one EC2 instance with Postgres (row-level security), S3 for backups. See `docs/ARCHITECTURE.md` section 10 | AWS account | Optional, after Phase A is green |
+| **B2: Free PaaS cloud** | Same code, database swapped to Supabase Postgres (adds row-level security), frontend on Vercel, API on Render | GitHub, Supabase, Vercel, Render | Optional fallback to B1 |
 | **C: Stretch** | Admin 2FA, Redis rate limits, learned re-ranker, metrics dashboards, load tests | Optional | Only if time remains |
 
 **Why phases:** an earlier draft of this spec put 12 infrastructure components in the critical path. A hackathon prototype that does not start with one command scores worse than a smaller one that does. Phase A is the product; Phase B is deployment; Phase C is polish.
@@ -261,8 +264,8 @@ These run after typology (L7) and before the budget optimiser (L8). All are pure
 | Jobs | **CLI commands + a FastAPI background task** for "run now"; Phase B schedule via GitHub Actions cron or host cron | No queue server |
 | Quality tooling | ruff, mypy strict, pytest, hypothesis, import-linter, ESLint, Prettier, Vitest, Playwright | |
 | Security tooling | gitleaks, pip-audit, npm audit (CI) | CodeQL via GitHub if available |
-| Packaging | `make dev` (two processes) and optional Docker Compose | Docker is not required to run |
-| Hosting (Phase B) | **Vercel (web) + Render (API) + Supabase (Postgres)** | See facts below |
+| Packaging | `make dev` (two processes) **and Docker Compose** (Prompt 14B) | Docker is how an evaluator or AWS runs the same images; it is not required for local development |
+| Hosting (Phase B) | **B1: AWS single EC2 box running Docker Compose with Postgres**, or **B2: Vercel (web) + Render (API) + Supabase (Postgres)** | Decision and trade-offs in `docs/ARCHITECTURE.md` section 10; free-tier facts below |
 
 Versions are pinned to the latest stable release at scaffold time, recorded in an ADR, and locked (`uv.lock`, `pnpm-lock.yaml`). Floating versions are not allowed.
 
