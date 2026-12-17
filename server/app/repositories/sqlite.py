@@ -100,6 +100,12 @@ def _to_store(row: StoreORM) -> Store:
         timezone=row.timezone,
         source=SourceKind(row.source),
         created_at=_as_utc(row.created_at),
+        size_sqft=row.size_sqft,
+        city=row.city,
+        state=row.state,
+        city_tier=row.city_tier,
+        opening_date=row.opening_date,
+        label_split=row.label_split,
     )
 
 
@@ -739,6 +745,12 @@ class SQLAlchemySystemMetadataRepository:
                     unit_margin=r.unit_margin,
                     source=SourceKind(r.source),
                     created_at=_as_utc(r.created_at),
+                    sub_category=r.sub_category,
+                    brand=r.brand,
+                    pack_size=r.pack_size,
+                    unit_cost=r.unit_cost,
+                    shelf_life_class=r.shelf_life_class,
+                    case_pack=r.case_pack,
                 )
                 for r in rows
             ]
@@ -858,6 +870,12 @@ class SQLAlchemySystemMetadataRepository:
                             store_format=st.store_format,
                             region=st.region,
                             timezone=st.timezone,
+                            size_sqft=st.size_sqft,
+                            city=st.city,
+                            state=st.state,
+                            city_tier=st.city_tier,
+                            opening_date=st.opening_date,
+                            label_split=st.label_split,
                             source=str(st.source),
                             created_at=st.created_at,
                         )
@@ -867,6 +885,12 @@ class SQLAlchemySystemMetadataRepository:
                     existing_store.store_format = st.store_format
                     existing_store.region = st.region
                     existing_store.timezone = st.timezone
+                    existing_store.size_sqft = st.size_sqft
+                    existing_store.city = st.city
+                    existing_store.state = st.state
+                    existing_store.city_tier = st.city_tier
+                    existing_store.opening_date = st.opening_date
+                    existing_store.label_split = st.label_split
                     existing_store.source = str(st.source)
             for sk in skus:
                 existing_sku = db.get(SkuORM, sk.sku_id)
@@ -876,8 +900,14 @@ class SQLAlchemySystemMetadataRepository:
                             sku_id=sk.sku_id,
                             name=sk.name,
                             category=sk.category,
+                            sub_category=sk.sub_category,
+                            brand=sk.brand,
+                            pack_size=sk.pack_size,
                             unit_price=sk.unit_price,
+                            unit_cost=sk.unit_cost,
                             unit_margin=sk.unit_margin,
+                            shelf_life_class=sk.shelf_life_class,
+                            case_pack=sk.case_pack,
                             source=str(sk.source),
                             created_at=sk.created_at,
                         )
@@ -885,8 +915,14 @@ class SQLAlchemySystemMetadataRepository:
                 else:
                     existing_sku.name = sk.name
                     existing_sku.category = sk.category
+                    existing_sku.sub_category = sk.sub_category
+                    existing_sku.brand = sk.brand
+                    existing_sku.pack_size = sk.pack_size
                     existing_sku.unit_price = sk.unit_price
+                    existing_sku.unit_cost = sk.unit_cost
                     existing_sku.unit_margin = sk.unit_margin
+                    existing_sku.shelf_life_class = sk.shelf_life_class
+                    existing_sku.case_pack = sk.case_pack
                     existing_sku.source = str(sk.source)
             db.commit()
 

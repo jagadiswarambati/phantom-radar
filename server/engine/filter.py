@@ -237,6 +237,7 @@ def step_filter_day(
     dispersion: NDArray[np.float64],
     abstain: NDArray[np.bool_],
     config: EngineConfig | None = None,
+    is_closed_store_day: bool | None = None,
 ) -> FilterStepResult:
     """Advance the HMM filter by a single calendar day for one store.
 
@@ -244,14 +245,15 @@ def step_filter_day(
     1. Transition healthy -> phantom using `config.filter_daily_hazard` in log-odds.
        If `current_date` skips over missing calendar days past `state.last_date`,
        intervening days receive hazard-only transitions.
-    2. Missing/closed day (`recorded == False`) or negative sales/returns (`units_sold < 0`):
-       hazard-only transition; never treated as phantom evidence.
-    3. Recorded sale (`units_sold > 0`) or genuine stock-out (`on_hand <= 0`):
+    2. Missing/closed day (`recorded == False`, or whole store closed with 0 total sales)
+       or negative sales/returns (`units_sold < 0`): hazard-only transition; never phantom evidence.
+    3. Missing `on_hand` (`recorded == True`, `on_hand` NaN): causally carry forward
+       `state.last_on_hand` from `< current_date` so feed outages do not halt tracking.
+    4. Recorded sale (`units_sold > 0`) or genuine stock-out (`effective_on_hand <= 0`):
        resets log-odds to `reset_log_odds` and `silent_days` to 0.
-    4. Recorded silent positive-stock day (`units_sold == 0` and `on_hand > 0`):
+    5. Recorded silent positive-stock day (`units_sold == 0` and `effective_on_hand > 0`):
        if `not abstain` and `expected_demand >= min_expected_daily_rate`, add the
-       clamped non-negative NegBin log-likelihood ratio:
-       `max(0, log(p_phantom_zero) + k * log1p(mu / k))` and increment `silent_days`.
+       clamped non-negative NegBin log-likelihood ratio and increment `silent_days`.
     """
     cfg = config if config is not None else EngineConfig()
     n_skus = len(state.sku_ids)
@@ -314,18 +316,38 @@ def step_filter_day(
     valid_sales = rec & np.isfinite(units_sold)
     valid_stock = rec & np.isfinite(on_hand)
 
-    has_sale = valid_sales & (units_sold > 0.0)
-    genuine_stockout = valid_stock & (on_hand <= 0.0)
-    reset_mask = has_sale | genuine_stockout
-    is_return = valid_sales & (units_sold < 0.0)
-    is_silent_pos = (
-        valid_sales
-        & valid_stock
-        & (~reset_mask)
-        & (~is_return)
-        & (units_sold == 0.0)
-        & (on_hand > 0.0)
-    )
+    # Whole-store closed day detection (causal: depends only on day t observations)
+    if is_closed_store_day is not None:
+        closed_today = is_closed_store_day
+    else:
+        closed_today = bool(
+            n_skus >= cfg.closed_day_min_skus
+            and int(valid_sales.sum()) >= cfg.closed_day_min_skus
+            and not bool((valid_sales & (units_sold != 0.0)).any())
+        )
+
+    # Carry forward last known on_hand strictly when recorded row has NaN stock (feed outage)
+    effective_on_hand = np.where(valid_stock, on_hand, np.where(rec, state.last_on_hand, np.nan))
+    valid_eff_stock = rec & np.isfinite(effective_on_hand)
+
+    if closed_today:
+        has_sale = np.zeros(n_skus, dtype=bool)
+        genuine_stockout = np.zeros(n_skus, dtype=bool)
+        reset_mask = np.zeros(n_skus, dtype=bool)
+        is_silent_pos = np.zeros(n_skus, dtype=bool)
+    else:
+        has_sale = valid_sales & (units_sold > 0.0)
+        genuine_stockout = valid_eff_stock & (effective_on_hand <= 0.0)
+        reset_mask = has_sale | genuine_stockout
+        is_return = valid_sales & (units_sold < 0.0)
+        is_silent_pos = (
+            valid_sales
+            & valid_eff_stock
+            & (~reset_mask)
+            & (~is_return)
+            & (units_sold == 0.0)
+            & (effective_on_hand > 0.0)
+        )
 
     demand_finite = np.isfinite(expected_demand) & np.isfinite(dispersion)
     demand_ok = (

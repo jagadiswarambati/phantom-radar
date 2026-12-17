@@ -33,6 +33,7 @@ column_aliases:
     - sold_units
   on_hand:
     - on_hand
+    - on_hand_eod
     - stock
     - inventory
     - stock_qty
@@ -47,6 +48,18 @@ column_aliases:
     - format
   region:
     - region
+  city_tier:
+    - city_tier
+  size_sqft:
+    - size_sqft
+  city:
+    - city
+  state:
+    - state
+  opening_date:
+    - opening_date
+  label_split:
+    - label_split
   timezone:
     - timezone
   store_name:
@@ -56,10 +69,25 @@ column_aliases:
   category:
     - category
     - dept
+  sub_category:
+    - sub_category
+  brand:
+    - brand
+  pack_size:
+    - pack_size
+  shelf_life_class:
+    - shelf_life_class
+  case_pack:
+    - case_pack
   unit_price:
     - unit_price
+    - unit_price_inr
     - price
     - mrp
+  unit_cost:
+    - unit_cost
+    - unit_cost_inr
   unit_margin:
     - unit_margin
+    - unit_margin_inr
     - margin

@@ -12,7 +12,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from engine.config import EngineConfig
-from engine.demand import ChainSignals
+from engine.demand import ChainSignals, causal_forward_fill_on_hand, detect_closed_store_days
 
 logger = logging.getLogger(__name__)
 
@@ -201,20 +201,26 @@ def build_store_feature_context(
         log_disabled=log_disabled,
     )
 
-    obs_valid = recorded & np.isfinite(units_sold) & (units_sold >= 0.0)
+    closed_days = detect_closed_store_days(
+        units_sold=units_sold,
+        recorded=recorded,
+        min_skus=cfg.closed_day_min_skus,
+    )
+    obs_valid = recorded & (~closed_days[None, :]) & np.isfinite(units_sold) & (units_sold >= 0.0)
     obs_sales = np.where(obs_valid, units_sold, 0.0)
     store_obs_cum_sales = np.cumsum(obs_sales, axis=1)
     store_obs_cum_count = np.cumsum(obs_valid.astype(np.int64), axis=1)
-    rec_cum = np.cumsum(recorded.astype(np.int64), axis=1)
+    rec_cum = np.cumsum((recorded & (~closed_days[None, :])).astype(np.int64), axis=1)
 
     promo_cum: NDArray[np.int64] | None = None
     if on_promo is not None:
-        promo_valid = recorded & on_promo.astype(bool, copy=False)
+        promo_valid = recorded & (~closed_days[None, :]) & on_promo.astype(bool, copy=False)
         promo_cum = np.cumsum(promo_valid.astype(np.int64), axis=1)
 
     frozen_run_hist: NDArray[np.int64] | None = None
     replenish_gap_hist: NDArray[np.int64] | None = None
     if on_hand is not None:
+        eff_on_hand = causal_forward_fill_on_hand(on_hand=on_hand, recorded=recorded)
         frozen_run_hist = np.zeros((n_skus, n_days), dtype=np.int64)
         replenish_gap_hist = np.full((n_skus, n_days), -1, dtype=np.int64)
 
@@ -225,7 +231,7 @@ def build_store_feature_context(
         first_stock_day = np.full(n_skus, -1, dtype=np.int64)
 
         for t in range(n_days):
-            oh_t = on_hand[:, t]
+            oh_t = eff_on_hand[:, t]
             valid_t = recorded[:, t] & np.isfinite(oh_t)
             first_hit = valid_t & (first_stock_day < 0)
             first_stock_day[first_hit] = t

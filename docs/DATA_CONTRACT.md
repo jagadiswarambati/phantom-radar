@@ -1,75 +1,51 @@
-# Phantom Radar — Data Contract
+# Phantom Radar — Official R1 Data Contract
 
-> **Status:** `PROVISIONAL` — `docs/problem_statement.md` is now present, while `data/raw/` contains no official RT-01 data files yet. Store attributes (`size`, `format`, `city tier`) and resources (`sales`, `on-hand inventory`, `promotion calendar`, `store master`) are noted from `docs/problem_statement.md`; exact filenames, column names, types, units, and nullability rules remain `UNKNOWN` until the official files are placed in `data/raw/` and `make profile` is re-run.
-
----
-
-## 1. Provided Files & Usage (`data/raw/`)
-
-| File | Present? | How Used |
-|---|---|---|
-| Official sales / on-hand inventory / promotion calendar / store master files (`docs/problem_statement.md`) | **No** (`UNKNOWN` exact filenames) | Place in `data/raw/` (git-ignored), profile with `make profile`, then ingest into canonical Parquet (`Prompt 4`). |
-| `data/raw/evaluate.py` (`README.md` §4.3) | **No** | Run unmodified during backtest and submission scoring (`Prompt 4B`, `Prompt 9`). |
-| `docs/problem_statement.md` (`PROMPT.md` M6) | **Yes** | Provides official resource list, constraints, and expected outcome summary. |
-
-*Resolution:* Place all official RT-01 files in `data/raw/`, then run `make profile` and update this contract from `PROVISIONAL` to `VERIFIED`.
+> **Status:** `VERIFIED` — Profiled directly from the official R1 pack (`RAW_DATA_DIR=./data/raw`) via `make profile`; see [reports/data_profile.md](../reports/data_profile.md) for SHA-256 fingerprints and column stats.
 
 ---
 
-## 2. Canonical Tables (Provisional Specification)
+## 1. Provided Files & Role Mapping (`data/raw/` / `data/raw/data/`)
 
-Derived strictly from `README.md` (§1, §2.1, §4.1–4.2) and `ARCHITECTURE.md` (§2, §4). Exact source column names and file boundaries are `UNKNOWN`.
+| File | Rows | Role | How Used |
+|---|---:|---|---|
+| `daily_sales_inventory.parquet` | 7,970,112 | **Observations** | **Only** file ingested as daily store-SKU observations (`2025-04-01`..`2026-09-30`, 548 days, 25 stores, 800 SKUs, 14,544 stocked pairs). |
+| `store_master.csv` | 25 | **Store master** | Loaded into `stores` (`store_format`, `size_sqft`, `city`, `state`, `city_tier`, `region`, `opening_date`, `label_split`). |
+| `sku_master.csv` | 800 | **SKU catalog** | Loaded into `skus` (`sku_name`, `category`, `sub_category`, `brand`, `pack_size`, `unit_price_inr`, `unit_cost_inr`, `unit_margin_inr`, `shelf_life_class`, `case_pack`). |
+| `promotion_calendar.csv` | 1,789 | **Promo metadata** | Archived and written to `promotions_real.parquet` (`on_promo` in main Parquet is already pre-joined). |
+| `holiday_calendar.csv` | 27 | **Holiday calendar** | Archived and written to `holidays_real.parquet` (national/regional Indian festivals). |
+| `dev_labels.csv` / `dev_truth.csv` | 2,905 / 24,639 | **Dev evaluation ONLY** | Public labels for 13 `dev_labelled` stores (`2026-06-04`..`2026-09-02`). **Never** ingested as observations; used strictly by `evaluate.py` / `local_scorer.py`. |
+| `daily_sales_inventory_sample_2stores.csv` | 110,400 | **Skipped** | 2-store subset of main Parquet; **never** ingested alongside main Parquet (would duplicate rows). |
+| `sample_submission.csv` | 14,000 | **Format sample** | Reference CSV shape only; **never** ingested. |
+| `evaluate.py` & `baseline/baseline.py` | — | **Official tools** | Run unmodified for scoring & reference benchmarking. |
 
-### 2.1 Daily Store–SKU Observations (`observations` — Parquet, `data/parquet/`)
+---
 
-Grain: one row per `(date, store_id, sku_id)` **only when a record exists** (~800 SKUs × ~25 stores × ~18 months implied by `README.md` §1; exact counts `UNKNOWN`).
+## 2. Canonical Schemas
 
-| Canonical Column | Meaning | Type | Unit | Nullable | Source Column |
+### 2.1 Daily Observations (`daily_sales_inventory.parquet` → `observations_real.parquet`)
+
+Grain: full panel — one row per `(date, store_id, sku_id)` across 14,544 active pairs × 548 days (`0` duplicate keys, `0` negative values).
+
+| Source Column | Canonical Field | Type | Unit | Nullable | Rules |
 |---|---|---|---|---|---|
-| `date` | Trading / calendar date of the snapshot | `DATE` | ISO date (`YYYY-MM-DD`) | No | `UNKNOWN` |
-| `store_id` | Store identifier | `VARCHAR` | Identifier | No | `UNKNOWN` |
-| `sku_id` | Product SKU identifier | `VARCHAR` | Identifier | No | `UNKNOWN` |
-| `units_sold` | Units sold on `date` | `INTEGER` / `DOUBLE` (`UNKNOWN`) | Units | `UNKNOWN` | `UNKNOWN` |
-| `on_hand` | System inventory on hand on `date` | `INTEGER` / `DOUBLE` (`UNKNOWN`) | Units | `UNKNOWN` | `UNKNOWN` |
-| `on_promo` | Whether SKU was on promotion on `date` | `BOOLEAN` / `DOUBLE` (`UNKNOWN`) | Flag or lift (`UNKNOWN`) | `UNKNOWN` | `UNKNOWN` |
+| `date` | `date` | `TIMESTAMP_NS` → `DATE` | ISO date | No | Only `date <= D - 1` readable for day `D`. |
+| `store_id` | `store_id` | `VARCHAR` | Identifier | No | Joins `store_master.csv` (`STR-XXXX`). |
+| `sku_id` | `sku_id` | `VARCHAR` | Identifier | No | Joins `sku_master.csv` (`SKU-XXXXXX`). |
+| `units_sold` | `units_sold` | `SMALLINT` → `DOUBLE` | Units | No | Non-negative in R1; negative returns in generic ingest stay non-evidence. |
+| `on_hand_eod` | `on_hand` | `INTEGER` → `DOUBLE` | Units | **Yes** (4,987 nulls) | End-of-day system stock; causally forward-filled on feed outages (`< D`). |
+| `on_promo` | `on_promo` | `TINYINT` → `BOOLEAN` | Flag | No | `1` when active promo covers `(store, sku, date)`. |
 
-### 2.2 Store Metadata (`stores` — Parquet / App DB)
+### 2.2 Master Metadata (`stores` and `skus` DB Tables)
 
-| Canonical Column | Meaning | Type | Unit | Nullable | Source Column |
-|---|---|---|---|---|---|
-| `store_id` | Store identifier | `VARCHAR` | Identifier | No | `UNKNOWN` |
-| `store_size` | Store size (`docs/problem_statement.md`) | `UNKNOWN` | `UNKNOWN` | `UNKNOWN` | `UNKNOWN` |
-| `store_format` | Store format (`docs/problem_statement.md`) | `VARCHAR` | Enum / label (`UNKNOWN`) | `UNKNOWN` | `UNKNOWN` |
-| `city_tier` | Store city tier (`docs/problem_statement.md`) | `VARCHAR` | Tier (`UNKNOWN`) | `UNKNOWN` | `UNKNOWN` |
-| Additional store attributes | Region, timezone, holiday calendar, etc. | `UNKNOWN` | `UNKNOWN` | `UNKNOWN` | `UNKNOWN` |
-
-### 2.3 Optional SKU / Financial Attributes (`skus`, enabled only if present in raw files)
-
-Per `README.md` (§2.2, §4.4) and `RULES.md` (§66), optional columns are never assumed and must be auto-disabled if absent:
-
-| Canonical Column | Meaning | Availability | Unit |
-|---|---|---|---|
-| `category` | Product category / sibling group (for `transposition_or_misshelf` & diversity cap) | `UNKNOWN` | Label |
-| `unit_price` | Selling price per unit (for business-value objective & rupee impact) | `UNKNOWN` | INR (`₹`, `UNKNOWN` currency scale) |
-| `unit_margin` / `unit_cost` | Margin or cost per unit (for business-value objective) | `UNKNOWN` | INR (`₹`) |
-| `location` / `shelf_id` | Physical shelf or aisle location | `UNKNOWN` | Identifier |
+- `stores`: `store_id`, `name` (`store_name`), `store_format` (`format`: `Hyper`/`Market`/`Express`), `size_sqft`, `city`, `state`, `city_tier` (1/2/3), `region`, `opening_date`, `label_split` (`dev_labelled`/`test_hidden`).
+- `skus`: `sku_id`, `name` (`sku_name`), `category`, `sub_category`, `brand`, `pack_size`, `unit_price` (`unit_price_inr`), `unit_cost` (`unit_cost_inr`), `unit_margin` (`unit_margin_inr`), `shelf_life_class`, `case_pack`.
 
 ---
 
-## 3. Mandatory Data & Ingest Rules
+## 3. Mandatory Semantics (`<= D - 1` Only)
 
-Binding per `README.md` §4.1–4.2 and `RULES.md` §30, §60, §66:
-
-1. **No record is NOT zero (`README.md` §4.1 #6, `RULES.md` §30):**
-   - A missing `(date, store_id, sku_id)` row represents *no record* (store closed, feed gap, or SKU not stocked/listed yet), never `units_sold = 0`.
-   - Deleting a row must never increase a SKU's phantom suspicion score.
-2. **Stock-out immunity (`README.md` §4.1 #7, `RULES.md` §30):**
-   - Any day with `on_hand <= 0` is a genuine/recorded stock-out and must never count as phantom stock evidence.
-3. **Negative sales (`README.md` §4.2):**
-   - Negative sales values represent customer returns or POS corrections; they are treated as *non-evidence* for phantom detection and are never silently coerced to zero.
-4. **Closed days & holidays (`README.md` §1, §4.2):**
-   - Store closed days or missing trading days do not count as silent days of zero demand.
-5. **Duplicates, future dates, and impossible values (`README.md` §4 L1):**
-   - Duplicate `(date, store_id, sku_id)` keys, unknown `store_id` / `sku_id` references, future dates, and impossible stock values are quarantined into `quarantine_rows` with an explicit reason and reported in `reports/ingest_<runid>.md`, never silently fixed or dropped.
-6. **Raw data immutability (`RULES.md` §60):**
-   - Files in `data/raw/` are never modified or committed to Git. Canonical history lives in `data/parquet/` and is queried via DuckDB.
+1. **Missing `on_hand_eod` (Feed outages):** 4,987 nulls (including 6 whole-store outage days) carry the last valid `on_hand_eod` value forward causally from `< D`.
+2. **Closed store-days:** Full panel includes 19 store-days where every SKU in the store sold `0` units; detected causally (`>= 10` recorded SKUs all having `units_sold == 0`) and treated as non-evidence (hazard-only transition, no silent-day increment).
+3. **Stock-out immunity:** `on_hand <= 0` (2.2052% of rows) resets filter suspicion and never counts as phantom evidence.
+4. **Missing rows & returns:** Unrecorded rows (sparse fixtures) and negative sales remain non-evidence (`no record != zero`).
+5. **Unlabelled periods:** History before `2026-06-04` and all `test_hidden` store-days are unlabelled (never treated as negative truth).

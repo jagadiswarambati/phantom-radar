@@ -41,9 +41,9 @@ Place this file at the repository root. Load it as the workspace rule / system i
 ## E. Engine correctness
 29. The list for day *t* uses only data from days before *t*. The perturbation (causality) test must pass.
 30. "No record" is not zero. Stock-out days are not phantom evidence.
-31. At most 20 listed per store per day. Low-confidence slots stay empty.
+31. At most 20 listed per store per day. In the interactive product view, low-confidence slots stay empty; for the official competition export, fill all 20 slots whenever 20 SKUs have positive `on_hand` on D-1 (keeping real low confidence scores and honest reasons), because `evaluate.py` divides `hits` by fixed 20.
 32. Incremental update must equal full replay (tested).
-33. Learned components (Phase C only) are gated: ON only if they beat the baseline filter on time-split validation; the gate result is written to `reports/`.
+33. Learned components are permitted in Phase A behind the same validation gate: ON only if they beat the statistical filter on time-split validation (never peeking at test labels or future data); the gate result is written to `reports/`.
 34. All model changes are judged by the backtest harness, never by eyeballing.
 
 ## F. Frontend and 3D

@@ -3,12 +3,13 @@
 .env.*
 !.env.example
 
-# Raw data & databases (never commit)
+# Raw data, models & databases (never commit; submission/ is tracked!)
 data/raw/*
 !data/raw/.gitkeep
 data/raw_store/*
 data/parquet/*
 !data/parquet/.gitkeep
+models/
 *.db
 *.sqlite
 *.sqlite3

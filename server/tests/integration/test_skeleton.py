@@ -9,6 +9,7 @@ from pathlib import Path
 
 from app.main import create_app
 from app.repositories.sqlite import create_session_factory
+from cli.detect_basic import run_detect_basic
 from cli.submit import run_submit
 from engine.baseline import BaselineConfig, BaselineObservation, score_store_observations
 from fastapi.testclient import TestClient
@@ -75,18 +76,15 @@ def test_baseline_causality_stockout_and_missing_invariants() -> None:
 
 
 def test_submit_and_daily_list_api_end_to_end(tmp_path: Path) -> None:
-    """Submission CSV respects <=20 cap, configurable headers, scorer, and stub API."""
+    """Submission CSV runs DB-free with predicted_type + local scorer, and DB API serves <=20."""
     repo_root = Path(__file__).resolve().parents[3]
     db_path = tmp_path / "skeleton.db"
     db_url = f"sqlite:///{db_path.as_posix()}"
-    submission_path = tmp_path / "submission.csv"
+    submission_path = tmp_path / "R1_predictions_sample.csv"
 
-    rows_written, eval_result, scorer_msg = run_submit(
-        database_url=db_url,
-        raw_dir=repo_root / "data" / "raw",
-        parquet_dir=repo_root / "data" / "parquet",
+    rows_written, _dev_rows, eval_result, scorer_msg = run_submit(
         samples_dir=repo_root / "data" / "samples",
-        output_path=submission_path,
+        test_output_path=submission_path,
         use_sample=True,
     )
 
@@ -106,20 +104,22 @@ def test_submit_and_daily_list_api_end_to_end(tmp_path: Path) -> None:
             "rank",
             "confidence",
             "reason",
-            "type",
+            "predicted_type",
         ]
         counts: Counter[tuple[str, str]] = Counter()
         for row in reader:
             counts[(row["date"], row["store_id"])] += 1
             assert 1 <= int(row["rank"]) <= 20
+            assert 0.0 <= float(row["confidence"]) <= 1.0
             assert row["reason"]
+            assert row["predicted_type"] in {"phantom", "misplaced", "delisted", ""}
     assert all(cnt <= 20 for cnt in counts.values())
 
     # Configurable export headers: changing YAML changes exported headers without code changes
     custom_fmt = tmp_path / "custom_format.yaml"
     custom_fmt.write_text(
         "version: 1\n"
-        "status: provisional\n"
+        "status: verified\n"
         "max_per_store_day: 20\n"
         "columns:\n"
         "  - field: date\n    header: day\n"
@@ -131,19 +131,23 @@ def test_submit_and_daily_list_api_end_to_end(tmp_path: Path) -> None:
     )
     custom_csv = tmp_path / "custom_submission.csv"
     run_submit(
-        database_url=db_url,
-        raw_dir=repo_root / "data" / "raw",
-        parquet_dir=repo_root / "data" / "parquet",
         samples_dir=repo_root / "data" / "samples",
-        output_path=custom_csv,
+        test_output_path=custom_csv,
         use_sample=True,
         format_path=custom_fmt,
+        run_official_eval=False,
     )
     with custom_csv.open("r", encoding="utf-8", newline="") as handle:
         custom_reader = csv.DictReader(handle)
         assert custom_reader.fieldnames == ["day", "store", "sku", "score", "explanation"]
 
-    # Walking skeleton API behind STUB login returns <=20 rows for a store-date
+    # Populate DB via detect_basic and verify scoped walking skeleton API returns <=20 rows
+    run_detect_basic(
+        database_url=db_url,
+        parquet_dir=repo_root / "data" / "parquet",
+        samples_dir=repo_root / "data" / "samples",
+        use_sample=True,
+    )
     sf = create_session_factory(db_url)
     with TestClient(create_app(session_factory=sf)) as client:
         stores_resp = client.get("/v1/stores")

@@ -9,6 +9,20 @@ from typing import Any
 
 from engine.config import EngineConfig
 
+OFFICIAL_PREDICTED_TYPES = frozenset({"phantom", "misplaced", "delisted", ""})
+
+
+def to_official_predicted_type(candidate_type: str) -> str:
+    """Map internal L7 typology values to official `evaluate.py` `predicted_type` values."""
+    normalized = candidate_type.strip().lower()
+    if normalized == "phantom":
+        return "phantom"
+    if normalized == "misplaced":
+        return "misplaced"
+    if normalized in {"delisted", "delisted_or_range"}:
+        return "delisted"
+    return ""
+
 
 @dataclass(frozen=True)
 class TypologyDecision:

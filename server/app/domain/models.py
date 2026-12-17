@@ -108,6 +108,12 @@ class Store:
     timezone: str
     source: SourceKind
     created_at: datetime
+    size_sqft: int | None = None
+    city: str | None = None
+    state: str | None = None
+    city_tier: int | None = None
+    opening_date: date | None = None
+    label_split: str | None = None
 
 
 @dataclass(frozen=True)
@@ -121,6 +127,12 @@ class Sku:
     unit_margin: float | None
     source: SourceKind
     created_at: datetime
+    sub_category: str | None = None
+    brand: str | None = None
+    pack_size: str | None = None
+    unit_cost: float | None = None
+    shelf_life_class: str | None = None
+    case_pack: int | None = None
 
 
 @dataclass(frozen=True)

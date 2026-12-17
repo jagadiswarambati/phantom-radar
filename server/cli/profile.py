@@ -148,7 +148,7 @@ def _profile_tabular_file(
     )
     stock_col = _find_col(
         col_names,
-        (r"^on_hand$", r"^stock$", r"^inventory$", r"stock_qty", r"on_hand_qty"),
+        (r"^on_hand$", r"^on_hand_eod$", r"^stock$", r"^inventory$", r"stock_qty", r"on_hand_qty"),
     )
     promo_col = _find_col(col_names, (r"promo", r"promotion", r"discount"))
     label_col = _find_col(col_names, (r"phantom", r"label", r"target", r"^is_.*"))
@@ -321,7 +321,7 @@ def _render_provisional_report(
             "",
             "| Field | Value | Resolution |",
             "|---|---|---|",
-            f"| Files found | None (0 tabular files) | Add RT-01 files to `data/raw/` & {rerun} |",
+            f"| Files found | None (0 tabular files) | Add R1 files to `data/raw/` & {rerun} |",
             f"| Row counts | `UNKNOWN` | {rerun} |",
             f"| Column names and types | `UNKNOWN` | {rerun} |",
             f"| Date range | `UNKNOWN` (~18 months in `README.md` §1) | {rerun} |",
@@ -497,10 +497,20 @@ def profile_raw_data(
     raw_dir.mkdir(parents=True, exist_ok=True)
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    all_files = sorted(p for p in raw_dir.iterdir() if p.is_file() and p.name != ".gitkeep")
-    tabular_files = [p for p in all_files if p.suffix.lower() in TABULAR_EXTENSIONS]
+    all_files = sorted(
+        p
+        for p in raw_dir.rglob("*")
+        if p.is_file() and p.name != ".gitkeep" and "baseline" not in p.parts
+    )
+    tabular_files = [
+        p
+        for p in all_files
+        if p.suffix.lower() in TABULAR_EXTENSIONS and p.name != "sample_submission.csv"
+    ]
     other_files = [
-        (p.name, _sha256_file(p)) for p in all_files if p.suffix.lower() not in TABULAR_EXTENSIONS
+        (p.relative_to(raw_dir).as_posix(), _sha256_file(p))
+        for p in all_files
+        if p not in tabular_files
     ]
 
     if not tabular_files:
@@ -525,8 +535,11 @@ def profile_raw_data(
 
 def main() -> int:
     """CLI entrypoint for `make profile`."""
+    from app.settings import get_raw_data_dir
+
     repo_root = Path(__file__).resolve().parents[2]
-    raw_dir = repo_root / "data" / "raw"
+    raw_setting = Path(get_raw_data_dir())
+    raw_dir = raw_setting if raw_setting.is_absolute() else repo_root / raw_setting
     output_path = repo_root / "reports" / "data_profile.md"
     problem_statement_path = repo_root / "docs" / "problem_statement.md"
 

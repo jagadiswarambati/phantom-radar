@@ -4,6 +4,8 @@ from app.services.ingest.pipeline import (
     IngestOutcome,
     QualityGateError,
     ingest_file,
+    ingest_r1_observations_vectorised,
+    ingest_r1_pack,
 )
 from app.services.ingest.registry import (
     AdapterRegistry,
@@ -29,5 +31,7 @@ __all__ = [
     "UploadSafetyError",
     "create_default_registry",
     "ingest_file",
+    "ingest_r1_observations_vectorised",
+    "ingest_r1_pack",
     "load_schema_map",
 ]

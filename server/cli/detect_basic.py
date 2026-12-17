@@ -78,6 +78,8 @@ def _load_store_arrays(
     store_id: str,
     dates_d64: NDArray[np.datetime64],
     skus_arr: NDArray[np.str_],
+    *,
+    stock_col: str = "on_hand",
 ) -> tuple[
     NDArray[np.float64],
     NDArray[np.float64],
@@ -91,20 +93,23 @@ def _load_store_arrays(
     on_promo = np.zeros((n_skus, n_days), dtype=bool)
     recorded = np.zeros((n_skus, n_days), dtype=bool)
 
-    arrs = con.execute(
-        "SELECT CAST(date AS DATE) AS d, sku_id, units_sold, on_hand, on_promo "
-        "FROM obs_source WHERE store_id = ?",
-        [store_id],
-    ).fetchnumpy()
+    query = (
+        "SELECT CAST(date AS DATE) AS d, sku_id, CAST(units_sold AS DOUBLE) AS sold, "
+        "CAST(on_hand_eod AS DOUBLE) AS stock, on_promo FROM obs_source WHERE store_id = ?"
+        if stock_col == "on_hand_eod"
+        else "SELECT CAST(date AS DATE) AS d, sku_id, CAST(units_sold AS DOUBLE) AS sold, "
+        "CAST(on_hand AS DOUBLE) AS stock, on_promo FROM obs_source WHERE store_id = ?"
+    )
+    arrs = con.execute(query, [store_id]).fetchnumpy()
     if len(arrs["d"]) == 0:
         return units_sold, on_hand, on_promo, recorded
 
     d_pos = np.searchsorted(dates_d64, arrs["d"].astype("datetime64[D]"))
     k_pos = np.searchsorted(skus_arr, arrs["sku_id"].astype(str))
     recorded[k_pos, d_pos] = True
-    units_sold[k_pos, d_pos] = np.ma.filled(arrs["units_sold"], np.nan).astype(np.float64)
-    on_hand[k_pos, d_pos] = np.ma.filled(arrs["on_hand"], np.nan).astype(np.float64)
-    on_promo[k_pos, d_pos] = np.ma.filled(arrs["on_promo"], False).astype(bool)
+    units_sold[k_pos, d_pos] = np.ma.filled(arrs["sold"].astype(np.float64), np.nan)
+    on_hand[k_pos, d_pos] = np.ma.filled(arrs["stock"].astype(np.float64), np.nan)
+    on_promo[k_pos, d_pos] = np.ma.filled(arrs["on_promo"].astype(bool), False)
 
     return units_sold, on_hand, on_promo, recorded
 
@@ -131,7 +136,9 @@ def run_detect_basic(
             sample_csv = samples_dir / "observations_sample.csv"
             if not sample_csv.is_file():
                 raise FileNotFoundError(f"Sample dataset not found: {sample_csv}")
-            con.read_csv(str(sample_csv), header=True).create_view("obs_source")
+            rel = con.read_csv(str(sample_csv), header=True)
+            rel.create_view("obs_source")
+            stock_col = "on_hand_eod" if "on_hand_eod" in rel.columns else "on_hand"
             source_kind = SourceKind.SYNTHETIC
         else:
             real_files = sorted(
@@ -151,7 +158,9 @@ def run_detect_basic(
                     f"No Parquet observations found in {parquet_dir}. "
                     "Run seed-synthetic or seed-real first."
                 )
-            con.read_parquet(file_list).create_view("obs_source")
+            rel = con.read_parquet(file_list)
+            rel.create_view("obs_source")
+            stock_col = "on_hand_eod" if "on_hand_eod" in rel.columns else "on_hand"
 
         store_formats = meta_repo.list_store_formats()
         sku_categories = {
@@ -174,7 +183,9 @@ def run_detect_basic(
         # Pass 1: accumulate chain-wide causal signals one store at a time
         accumulator = ChainSignalAccumulator(dates=dates, sku_ids=sku_ids, config=cfg)
         for sid in store_ids:
-            u_sold, on_h, _on_p, rec = _load_store_arrays(con, sid, dates_d64, skus_arr)
+            u_sold, on_h, _on_p, rec = _load_store_arrays(
+                con, sid, dates_d64, skus_arr, stock_col=stock_col
+            )
             accumulator.add_store(
                 store_format=store_formats.get(sid, "standard"),
                 units_sold=u_sold,
@@ -187,7 +198,9 @@ def run_detect_basic(
         all_candidates: list[Candidate] = []
         all_filter_states: list[FilterState] = []
         for store_idx, sid in enumerate(store_ids):
-            u_sold, on_h, on_p, rec = _load_store_arrays(con, sid, dates_d64, skus_arr)
+            u_sold, on_h, on_p, rec = _load_store_arrays(
+                con, sid, dates_d64, skus_arr, stock_col=stock_col
+            )
             pipeline_res = run_store_pipeline(
                 store_id=sid,
                 dates=dates,

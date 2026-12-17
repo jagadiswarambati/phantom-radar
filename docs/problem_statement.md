@@ -1,6 +1,6 @@
-# RT-01: The Phantom Stock-Out Detector
+# R1: The Phantom Stock-Out Detector
 
-Problem Statement ID: RT-01
+Problem Statement ID: R1 (Saffron Retail Group — TalentAP Mega Hackathon 2026)
 Use Case: The Phantom Stock-Out Detector
 
 ## Problem Context
@@ -13,10 +13,9 @@ Given daily sales and system inventory, flag SKU-store combinations where the re
 
 ## Resources & Data Provided
 
-- 18 months of daily sales for ~800 SKUs across 25 stores (synthetic, with realistic seasonality, promotions, and weekday patterns)
-- System-recorded on-hand inventory per SKU-store-day
-- A promotion calendar and a store master (size, format, city tier)
-- A hidden ground-truth label on ~3% of rows marking real phantom stock-outs (held back from teams; used by `evaluate.py`)
+- 548 days (`2025-04-01` to `2026-09-30`) of daily sales and end-of-day system inventory (`on_hand_eod`) across 25 stores (`Hyper`, `Market`, `Express`), 800 SKUs, and 14,544 stocked SKU-store pairs
+- Store master (`size_sqft`, `format`, `city_tier`, `region`, `label_split`), SKU master (`category`, `sub_category`, `brand`, `unit_price_inr`, `unit_cost_inr`, `unit_margin_inr`, `case_pack`), promotion calendar, and holiday calendar
+- Public dev labels (`dev_labels.csv` / `dev_truth.csv`) on 13 `dev_labelled` stores (`2026-06-04`..`2026-09-02`) and hidden labels on 12 `test_hidden` stores (`2026-09-03`..`2026-09-30`), scored by `evaluate.py` (`phantom` and `misplaced` positive; `delisted` decoy)
 
 ## Assumptions & Constraints
 

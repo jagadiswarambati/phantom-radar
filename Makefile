@@ -4,7 +4,7 @@
 	test test-server test-web \
 	e2e audit audit-server audit-web \
 	ci ci-full \
-	profile migrate seed-synthetic seed-real submit submit-sample backtest
+	profile migrate seed-synthetic seed-real submit submit-sample verify-real backtest
 
 setup: setup-server setup-web
 
@@ -76,6 +76,9 @@ submit:
 
 submit-sample:
 	cd server && uv run python -m cli.submit --sample
+
+verify-real:
+	cd server && uv run python -m cli.profile && uv run pytest tests_real/test_r1_real.py -v && uv run python ../data/raw/evaluate.py --submission ../reports/R1_predictions_dev.csv --truth ../data/raw/data/dev_truth.csv --out ../reports/r1_dev_score.json
 
 backtest:
 	@echo "not implemented yet (Prompt 9)" >&2

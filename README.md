@@ -2,7 +2,7 @@
 
 <p align="center"><b>Find the products your system says are on the shelf but your customers can't buy.</b></p>
 
-<p align="center">ZENITH '26 · Retail · RT-01 "Phantom Stock-Out Detector" · Team Trailblazers, MLRIT Hyderabad</p>
+<p align="center">TalentAP Mega Hackathon 2026 · Retail · R1 "The Phantom Stock-Out Detector" · Team Trailblazers, MLRIT Hyderabad</p>
 
 > [!NOTE]
 > **Status (v4, final).** This repository starts as the **specification** the build follows. Spec files: `README.md`, `RULES.md`, `PROMPT.md` at the root; `docs/ARCHITECTURE.md`, `docs/CI.md`, `docs/SETUP.md`. Items marked **[Target]** are design commitments, not claims that they already work. No metric (precision, recall, rupees, latency, FPS, Lighthouse) may appear in this repo unless a command listed in `docs/EVIDENCE.md` produced it, on the dataset named next to it. Results on synthetic data are always labelled *synthetic*.
@@ -97,7 +97,7 @@ A store manager can physically check at most **20 SKUs per store per day**. With
 
 ### 2.1 Innovation pillars
 
-Most RT-01 entries will output a ranked list and stop. A list is not a solution: managers still do not know *whether it is their problem*, *when and why it started*, *what the system cannot see*, or *what to do after they find it*. Phantom Radar adds five things, each computed from the same sales, stock, promotion and store files.
+Most R1 entries will output a ranked list and stop. A list is not a solution: managers still do not know *whether it is their problem*, *when and why it started*, *what the system cannot see*, or *what to do after they find it*. Phantom Radar adds five things, each computed from the same sales, stock, promotion and store files.
 
 | # | Pillar | The question it answers | Why a retailer cares | Needs | Honesty limit |
 |---|---|---|---|---|---|

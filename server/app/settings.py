@@ -1,6 +1,7 @@
 """Typed application settings loaded from environment variables."""
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, SecretStr, ValidationError
@@ -36,6 +37,7 @@ class Settings(BaseSettings):
     database_url: str = Field(min_length=1, alias="DATABASE_URL")
     session_secret: SecretStr = Field(min_length=32, alias="SESSION_SECRET")
     data_dir: str = Field(default="./data/parquet", min_length=1, alias="DATA_DIR")
+    raw_data_dir: str = Field(default="./data/raw", min_length=1, alias="RAW_DATA_DIR")
     allowed_origins: str = Field(default="http://localhost:3000", alias="ALLOWED_ORIGINS")
     cookie_secure: bool = Field(default=False, alias="COOKIE_SECURE")
 
@@ -58,6 +60,38 @@ def get_settings() -> Settings:
             f"Missing or invalid required configuration for: {fields}. "
             "Check your environment or .env file (see .env.example)."
         ) from None
+
+
+def resolve_r1_data_dir(raw_root: Path | None = None) -> Path:
+    """Resolve the active R1 raw data directory (`RAW_DATA_DIR/data` or `RAW_DATA_DIR`)."""
+    if raw_root is None:
+        raw_path = Path(get_raw_data_dir())
+        if not raw_path.is_absolute():
+            repo_root = Path(__file__).resolve().parents[2]
+            raw_root = repo_root / raw_path
+        else:
+            raw_root = raw_path
+    nested = raw_root / "data"
+    if nested.is_dir() and (nested / "daily_sales_inventory.parquet").is_file():
+        return nested
+    return raw_root
+
+
+def get_raw_data_dir() -> str:
+    """Return configured `RAW_DATA_DIR` (defaults to `./data/raw`) without requiring secrets."""
+
+    class _RawDataSettings(BaseSettings):
+        model_config = SettingsConfigDict(
+            env_file=(".env", "../.env"),
+            env_file_encoding="utf-8",
+            extra="ignore",
+        )
+        raw_data_dir: str = Field(default="./data/raw", min_length=1, alias="RAW_DATA_DIR")
+
+    try:
+        return _RawDataSettings().raw_data_dir
+    except ValidationError:
+        return "./data/raw"
 
 
 def get_database_url() -> str:

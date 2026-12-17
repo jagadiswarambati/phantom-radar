@@ -67,3 +67,12 @@ class EngineConfig:
     typology_high_phantom_posterior: float = 0.85
     typology_sibling_uplift_min: float = 0.25
     reason_max_chars: int = 160
+
+    # Official R1 data semantics, slot filling, and evaluation windows (Prompt 7R)
+    closed_day_min_skus: int = 10
+    official_slot_fill: bool = False
+    use_target_day_promo: bool = True
+    official_dev_start: str = "2026-06-04"
+    official_dev_end: str = "2026-09-02"
+    official_test_start: str = "2026-09-03"
+    official_test_end: str = "2026-09-30"

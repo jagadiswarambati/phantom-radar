@@ -44,21 +44,66 @@ class StoreDemandEstimate:
     abstain: NDArray[np.bool_]  # (n_skus, n_days), True when cold-start
 
 
+def detect_closed_store_days(
+    *,
+    units_sold: NDArray[np.float64],
+    recorded: NDArray[np.bool_],
+    min_skus: int,
+) -> NDArray[np.bool_]:
+    """Identify closed store-days causally: all recorded SKUs sold 0 (>= `min_skus` SKUs)."""
+    n_skus, n_days = units_sold.shape
+    if n_days == 0 or n_skus < min_skus:
+        return np.zeros(n_days, dtype=bool)
+    valid_sales = recorded & (~np.isnan(units_sold))
+    rec_cnt = valid_sales.sum(axis=0)
+    pos_sales = (valid_sales & (units_sold != 0.0)).any(axis=0)
+    return np.asarray((rec_cnt >= min_skus) & (~pos_sales), dtype=bool)
+
+
+def causal_forward_fill_on_hand(
+    *,
+    on_hand: NDArray[np.float64],
+    recorded: NDArray[np.bool_],
+) -> NDArray[np.float64]:
+    """Forward-fill missing `on_hand` readings causally from past valid observations (< t)."""
+    n_skus, n_days = on_hand.shape
+    filled = on_hand.copy()
+    if n_skus == 0 or n_days == 0:
+        return filled
+    last_val = np.full(n_skus, np.nan, dtype=np.float64)
+    for t in range(n_days):
+        valid_t = recorded[:, t] & (~np.isnan(filled[:, t]))
+        last_val = np.where(valid_t, filled[:, t], last_val)
+        missing_t = recorded[:, t] & np.isnan(filled[:, t])
+        filled[missing_t, t] = last_val[missing_t]
+    return filled
+
+
 def _compute_silent_runs_and_base_valid(
     *,
     units_sold: NDArray[np.float64],
     on_hand: NDArray[np.float64],
     recorded: NDArray[np.bool_],
+    closed_day_min_skus: int = 10,
 ) -> tuple[NDArray[np.bool_], NDArray[np.int64]]:
     """Return `(base_valid, silent_run)` using only past/current day state up to each day `i`."""
     n_skus, n_days = units_sold.shape
-    in_stock = recorded & (~np.isnan(on_hand)) & (on_hand > 0.0)
+    closed_days = detect_closed_store_days(
+        units_sold=units_sold,
+        recorded=recorded,
+        min_skus=closed_day_min_skus,
+    )
+    eff_on_hand = causal_forward_fill_on_hand(on_hand=on_hand, recorded=recorded)
+    in_stock = recorded & (~closed_days[None, :]) & (~np.isnan(eff_on_hand)) & (eff_on_hand > 0.0)
     nonneg_sales = (~np.isnan(units_sold)) & (units_sold >= 0.0)
     base_valid = in_stock & nonneg_sales
 
     silent_run = np.zeros((n_skus, n_days), dtype=np.int64)
     running = np.zeros(n_skus, dtype=np.int64)
     for t in range(n_days):
+        if closed_days[t]:
+            silent_run[:, t] = running
+            continue
         rec_t = recorded[:, t]
         is_silent_t = base_valid[:, t] & (units_sold[:, t] == 0.0)
         reset_t = rec_t & (~is_silent_t)
@@ -140,6 +185,7 @@ class ChainSignalAccumulator:
             units_sold=units_sold,
             on_hand=on_hand,
             recorded=recorded,
+            closed_day_min_skus=self._cfg.closed_day_min_skus,
         )
         fit_mask = base_valid & (silent_run < self._cfg.suspicious_stretch_days)
         clean_sales = np.where(fit_mask, units_sold, 0.0)
@@ -147,7 +193,14 @@ class ChainSignalAccumulator:
         self._sku_daily_sales += clean_sales
         self._sku_daily_count += count_int
 
-        obs_valid = recorded & (~np.isnan(units_sold)) & (units_sold >= 0.0)
+        closed_days = detect_closed_store_days(
+            units_sold=units_sold,
+            recorded=recorded,
+            min_skus=self._cfg.closed_day_min_skus,
+        )
+        obs_valid = (
+            recorded & (~closed_days[None, :]) & (~np.isnan(units_sold)) & (units_sold >= 0.0)
+        )
         self._sku_obs_daily_sales += np.where(obs_valid, units_sold, 0.0)
         self._sku_obs_daily_count += obs_valid.astype(np.int64)
 
@@ -217,6 +270,7 @@ def estimate_store_demand(
         units_sold=units_sold,
         on_hand=on_hand,
         recorded=recorded,
+        closed_day_min_skus=cfg.closed_day_min_skus,
     )
     fit_mask = base_valid & (silent_run < cfg.suspicious_stretch_days)
     clean_sales = np.where(fit_mask, units_sold, 0.0)
@@ -408,7 +462,8 @@ def estimate_store_demand(
 
         # Predict for day t
         wd_t = weekdays[t]
-        promo_mult = np.where(on_promo[:, t], active_promo_lift, 1.0)
+        promo_active_t = on_promo[:, t] if cfg.use_target_day_promo else False
+        promo_mult = np.where(promo_active_t, active_promo_lift, 1.0)
         day_expected = active_base * active_wd_factors[:, wd_t] * active_trend * promo_mult
 
         if t == 0:

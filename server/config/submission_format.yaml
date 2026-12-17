@@ -1,13 +1,11 @@
-# Provisional submission format (ADR 0005).
-# Update ONLY this file once data/raw/evaluate.py reveals official column headers.
+# Verified R1 submission format (ADR 0006, aligned with data/raw/evaluate.py).
 version: 1
-status: provisional
+status: verified
 max_per_store_day: 20
 date_format: "%Y-%m-%d"
-neutralize_csv_formulas: true
+neutralize_reason_only: true
 
-# Ordered list of exported columns:
-# `field` is the internal candidate attribute; `header` is the CSV column name.
+# Ordered list of exported columns (`evaluate.py` REQUIRED_COLS + OPTIONAL_COLS):
 columns:
   - field: date
     header: date
@@ -21,5 +19,5 @@ columns:
     header: confidence
   - field: reason
     header: reason
-  - field: type
-    header: type
+  - field: predicted_type
+    header: predicted_type

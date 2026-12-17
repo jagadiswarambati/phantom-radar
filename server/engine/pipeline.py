@@ -11,7 +11,12 @@ import numpy as np
 from numpy.typing import NDArray
 
 from engine.config import EngineConfig
-from engine.demand import ChainSignals, StoreDemandEstimate, estimate_store_demand
+from engine.demand import (
+    ChainSignals,
+    StoreDemandEstimate,
+    detect_closed_store_days,
+    estimate_store_demand,
+)
 from engine.features import (
     StoreFeatureContext,
     build_store_feature_context,
@@ -24,7 +29,7 @@ from engine.filter import (
     step_filter_day,
 )
 from engine.reasons import build_reason
-from engine.typology import classify_candidate
+from engine.typology import classify_candidate, to_official_predicted_type
 
 
 @dataclass(frozen=True)
@@ -43,6 +48,7 @@ class EngineCandidate:
     expected_daily: float
     expected_lost_units: float
     last_on_hand: float
+    predicted_type: str = ""
     evidence: dict[str, Any] = field(default_factory=dict)
     is_hypothesis: bool = False
 
@@ -68,46 +74,72 @@ def select_morning_candidates(
     feature_context: StoreFeatureContext | None = None,
     day_idx: int = 0,
     config: EngineConfig | None = None,
+    official_slot_fill: bool | None = None,
 ) -> list[EngineCandidate]:
     """Select at most `config.max_per_store_day` alerts using strictly `< target_date` state."""
     cfg = config if config is not None else EngineConfig()
+    slot_fill = cfg.official_slot_fill if official_slot_fill is None else official_slot_fill
+
     posteriors = state_before_day.posteriors(cfg)
     silent = state_before_day.silent_days
     last_oh = state_before_day.last_on_hand
+    stock_ok = np.isfinite(last_oh) & (last_oh > 0.0) & np.isfinite(posteriors)
 
-    mask = (
+    primary_mask = (
         (~abstain)
         & np.isfinite(expected_demand)
         & (expected_demand >= cfg.min_expected_daily_rate)
         & (silent >= cfg.min_silent_days)
-        & np.isfinite(posteriors)
         & (posteriors >= cfg.filter_min_score_threshold)
-        & np.isfinite(last_oh)
-        & (last_oh > 0.0)
+        & stock_ok
     )
-    idxs = np.flatnonzero(mask)
-    if len(idxs) == 0:
-        return []
-
+    primary_idxs = np.flatnonzero(primary_mask)
     lost_arr = (
         expected_lost_units
         if expected_lost_units is not None
-        else expected_demand * silent.astype(np.float64)
+        else np.where(np.isfinite(expected_demand), expected_demand, 0.0)
+        * silent.astype(np.float64)
     )
 
-    day_rows: list[tuple[float, float, str, int]] = []
-    for k in idxs.tolist():
-        score_val = round(float(posteriors[k]), 4)
+    primary_rows: list[tuple[float, float, str, int]] = []
+    for k in primary_idxs.tolist():
+        score_val = min(1.0, max(0.0, round(float(posteriors[k]), 4)))
         lost_val = float(lost_arr[k])
-        day_rows.append((score_val, lost_val, state_before_day.sku_ids[k], k))
+        primary_rows.append((score_val, lost_val, state_before_day.sku_ids[k], k))
+    primary_rows.sort(key=lambda item: (-item[0], -item[1], item[2]))
+    chosen_indices: list[tuple[int, float, float]] = [
+        (k, score_val, lost_val)
+        for score_val, lost_val, _sid, k in primary_rows[: cfg.max_per_store_day]
+    ]
 
-    day_rows.sort(key=lambda item: (-item[0], -item[1], item[2]))
-    capped = day_rows[: cfg.max_per_store_day]
+    if slot_fill and len(chosen_indices) < cfg.max_per_store_day:
+        fallback_mask = stock_ok & (~primary_mask)
+        fallback_idxs = np.flatnonzero(fallback_mask)
+        fallback_rows: list[tuple[int, float, float, str, int]] = []
+        for k in fallback_idxs.tolist():
+            score_val = min(1.0, max(0.0, round(float(posteriors[k]), 4)))
+            exp_val = float(expected_demand[k]) if np.isfinite(expected_demand[k]) else 0.0
+            abs_flag = 1 if bool(abstain[k]) else 0
+            fallback_rows.append((abs_flag, score_val, exp_val, state_before_day.sku_ids[k], k))
+        fallback_rows.sort(key=lambda item: (item[0], -item[1], -item[2], item[3]))
+        needed = cfg.max_per_store_day - len(chosen_indices)
+        for _abs_flag, score_val, _exp_val, _sid, k in fallback_rows[:needed]:
+            lost_val = float(lost_arr[k]) if np.isfinite(lost_arr[k]) else 0.0
+            chosen_indices.append((k, score_val, lost_val))
+
+    if not chosen_indices:
+        return []
 
     out: list[EngineCandidate] = []
-    for rank, (score_val, lost_val, sku_id, k) in enumerate(capped, start=1):
+    for rank, (k, score_val, lost_val) in enumerate(chosen_indices, start=1):
+        sku_id = state_before_day.sku_ids[k]
         sil = int(silent[k])
-        exp_daily = float(expected_demand[k])
+        raw_exp = expected_demand[k]
+        exp_daily = (
+            float(raw_exp)
+            if np.isfinite(raw_exp)
+            else float(state_before_day.last_expected_demand[k])
+        )
         oh_val = float(last_oh[k])
         lost_rounded = round(lost_val, 2)
         exp_rounded = round(exp_daily, 3)
@@ -141,9 +173,11 @@ def select_morning_candidates(
         ev_dict["rank"] = rank
         ev_dict["silent_days"] = sil
         decision = classify_candidate(ev_dict, config=cfg)
+        pred_type = to_official_predicted_type(decision.candidate_type)
         ev_dict["trigger_evidence"] = dict(decision.trigger_evidence)
         ev_dict["rule_id"] = decision.rule_id
         ev_dict["is_hypothesis"] = decision.is_hypothesis
+        ev_dict["predicted_type"] = pred_type
         if disabled_feats:
             ev_dict["disabled_features"] = disabled_feats
 
@@ -162,6 +196,7 @@ def select_morning_candidates(
                 expected_daily=exp_rounded,
                 expected_lost_units=lost_rounded,
                 last_on_hand=oh_rounded,
+                predicted_type=pred_type,
                 evidence=ev_dict,
                 is_hypothesis=decision.is_hypothesis,
             )
@@ -184,9 +219,12 @@ def run_store_pipeline(
     config: EngineConfig | None = None,
     initial_state: FilterDayState | None = None,
     log_disabled_features: bool = True,
+    official_slot_fill: bool | None = None,
+    emit_dates: frozenset[date] | None = None,
 ) -> StorePipelineResult:
     """Run causal demand estimation, HMM filter, L4 features, L7 typology, and template reasons."""
     cfg = config if config is not None else EngineConfig()
+    slot_fill = cfg.official_slot_fill if official_slot_fill is None else official_slot_fill
     date_list = list(dates)
     sku_list = list(sku_ids)
     n_skus = len(sku_list)
@@ -218,6 +256,12 @@ def run_store_pipeline(
         log_disabled=log_disabled_features,
     )
 
+    closed_days = detect_closed_store_days(
+        units_sold=units_sold,
+        recorded=recorded,
+        min_skus=cfg.closed_day_min_skus,
+    )
+
     state = (
         initial_state.copy()
         if initial_state is not None
@@ -236,7 +280,8 @@ def run_store_pipeline(
         sku_idx = np.arange(n_skus)
 
         for d_idx, target_date in enumerate(date_list):
-            if np.any(state.silent_days >= cfg.min_silent_days):
+            should_emit = emit_dates is None or target_date in emit_dates
+            if should_emit and (slot_fill or np.any(state.silent_days >= cfg.min_silent_days)):
                 sil = state.silent_days
                 prev_idx = d_idx - 1
                 starts = np.maximum(0, d_idx - sil)
@@ -257,6 +302,7 @@ def run_store_pipeline(
                     feature_context=feat_ctx,
                     day_idx=d_idx,
                     config=cfg,
+                    official_slot_fill=slot_fill,
                 )
                 candidates.extend(day_cands)
 
@@ -270,6 +316,7 @@ def run_store_pipeline(
                 dispersion=demand_est.dispersion[:, d_idx],
                 abstain=demand_est.abstain[:, d_idx],
                 config=cfg,
+                is_closed_store_day=bool(closed_days[d_idx]),
             )
             state = step.state
             post_hist[:, d_idx] = step.posterior_phantom
@@ -304,6 +351,7 @@ def run_store_incremental_step(
     dispersion: NDArray[np.float64],
     abstain: NDArray[np.bool_],
     config: EngineConfig | None = None,
+    official_slot_fill: bool | None = None,
 ) -> tuple[list[EngineCandidate], FilterDayState]:
     """Emit morning alerts for `target_date` from `state_before_day`, then absorb `target_date`."""
     cfg = config if config is not None else EngineConfig()
@@ -314,6 +362,7 @@ def run_store_incremental_step(
         expected_demand=expected_demand,
         abstain=abstain,
         config=cfg,
+        official_slot_fill=official_slot_fill,
     )
     step = step_filter_day(
         state_before_day,
