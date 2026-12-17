@@ -1,9 +1,70 @@
-# Phantom Radar
+<h1 align="center">Phantom Radar</h1>
 
-**Find the products your system says are on the shelf but your customers can't buy.**
-ZENITH '26 · Retail · RT-01 "Phantom Stock-Out Detector" · Team Trailblazers (MLRIT)
+<p align="center"><b>Find the products your system says are on the shelf but your customers can't buy.</b></p>
 
-> **Status of this document (v2).** This is the product and architecture specification the build is driven by. Items marked **[Target]** are design commitments, not claims that they already work. Nothing in this repo may state a measured number (precision, recall, rupees, latency, FPS, Lighthouse) unless the number is produced by a command listed in [`docs/EVIDENCE.md`](docs/EVIDENCE.md) and was run on the data named next to it. Results on synthetic data are always labelled *synthetic*.
+<p align="center">ZENITH '26 · Retail · RT-01 "Phantom Stock-Out Detector" · Team Trailblazers, MLRIT Hyderabad</p>
+
+> [!NOTE]
+> **Status (v3).** This repository starts as the **specification** the build follows. Items marked **[Target]** are design commitments, not claims that they already work. No metric (precision, recall, rupees, latency, FPS, Lighthouse) may appear in this repo unless a command listed in `docs/EVIDENCE.md` produced it, on the dataset named next to it. Results on synthetic data are always labelled *synthetic*.
+
+## At a glance
+
+| | |
+|---|---|
+| **Problem** | Inventory says a SKU is in stock, the shelf is empty, nobody notices. Managers can check at most 20 SKUs per store per day |
+| **Output** | A ranked daily list (store, SKU, score, one-line reason), a sales-vs-stock chart, annual rupees recovered with the arithmetic |
+| **Idea** | A causal hidden-state detector, plus routing (chain-wide vs one store), onset and cause hypotheses, a blind-spot map, and a verify-and-fix loop |
+| **Stack** | Next.js + React Three Fiber + Lenis/GSAP (web) · FastAPI + NumPy/pandas + DuckDB (server) · SQLite locally, Supabase Postgres in the cloud step |
+| **Security** | Argon2id, server-side sessions, invite-only sign-up, per-store data scoping, row-level security after the cloud step, audit log |
+| **Look** | Bright, colourful, retail-native 3D scroll story ("The Shadow Shelf"), no dark neon, no purple gradients |
+| **Build files** | [`PROMPT.md`](PROMPT.md) (ordered build prompts) · [`RULES.md`](RULES.md) (standing rules for the coding agent) |
+
+## Contents
+
+- [1. The problem in one minute](#1-the-problem-in-one-minute)
+  - [Why a plain "no sales for N days" rule fails](#why-a-plain-no-sales-for-n-days-rule-fails)
+- [2. What makes this useful and different](#2-what-makes-this-useful-and-different)
+  - [2.1 Innovation pillars](#21-innovation-pillars)
+  - [2.2 Engineering differentiators](#22-engineering-differentiators)
+- [3. Product scope](#3-product-scope)
+  - [3.1 Users, roles and how people get access](#31-users-roles-and-how-people-get-access)
+  - [3.2 Screens](#32-screens)
+  - [3.3 Required deliverables mapped](#33-required-deliverables-mapped)
+- [4. The detection engine (specification)](#4-the-detection-engine-specification)
+  - [4.1 Hard invariants (each has an automated test)](#41-hard-invariants-each-has-an-automated-test)
+  - [4.2 Edge cases the engine and ingest must handle](#42-edge-cases-the-engine-and-ingest-must-handle)
+  - [4.3 Evaluation harness](#43-evaluation-harness)
+  - [4.4 Insight layers (pillars P1–P5)](#44-insight-layers-pillars-p1p5)
+- [5. Architecture](#5-architecture)
+  - [5.0 Build phases (read this first)](#50-build-phases-read-this-first)
+  - [5.1 Fixed tech stack (do not substitute)](#51-fixed-tech-stack-do-not-substitute)
+  - [5.1.1 Free-tier facts](#511-free-tier-facts)
+  - [5.2 System diagram](#52-system-diagram)
+  - [5.3 Backend layering (arrows point inward only)](#53-backend-layering-arrows-point-inward-only)
+  - [5.4 Repository layout](#54-repository-layout)
+  - [5.5 Extensibility (for the surprise on-site challenge)](#55-extensibility-for-the-surprise-on-site-challenge)
+- [6. Security design](#6-security-design)
+  - [6.1 Threat model summary (STRIDE)](#61-threat-model-summary-stride)
+  - [6.2 Controls](#62-controls)
+  - [6.3 What we will not claim](#63-what-we-will-not-claim)
+  - [6.4 Self-challenge review](#64-self-challenge-review)
+- [7. Frontend design: "The Shadow Shelf"](#7-frontend-design-the-shadow-shelf)
+  - [7.1 Concept](#71-concept)
+  - [7.2 Anti-"AI slop" rules](#72-anti-ai-slop-rules)
+  - [7.3 Colour system](#73-colour-system)
+  - [7.4 Typography and iconography](#74-typography-and-iconography)
+  - [7.5 Scroll story (public landing)](#75-scroll-story-public-landing)
+  - [7.6 Pages and in-app 3D](#76-pages-and-in-app-3d)
+  - [7.7 References (technique study)](#77-references-technique-study)
+  - [7.8 Performance and accessibility rules](#78-performance-and-accessibility-rules)
+- [8. Data flow and daily operation](#8-data-flow-and-daily-operation)
+- [9. Quality gates (what an automated code evaluator will look for)](#9-quality-gates-what-an-automated-code-evaluator-will-look-for)
+- [10. Setup and run](#10-setup-and-run)
+- [11. Plan for the 36-hour event](#11-plan-for-the-36-hour-event)
+  - [Jury Q&A topics](#jury-qa-topics)
+- [12. Honesty and AI-use declaration](#12-honesty-and-ai-use-declaration)
+- [13. Team](#13-team)
+- [14. Licence](#14-licence)
 
 ---
 
@@ -142,7 +203,7 @@ flowchart LR
 
 Store closed / holiday / partial-day trading · new SKU (cold start, too little history → abstain) · SKU delisted or range-reset · seasonal SKUs · very slow movers (physically undetectable → abstain, say so) · bulk buyer one-off spikes · price changes · pack-size changes · returns and negative sales · back-dated corrections and late-arriving files · duplicated or re-sent files (idempotent upsert) · time-zone and date-boundary errors · stock count adjustments by the manager · same SKU verified twice in a day · verdict conflicts between users · store with missing days · label noise · stores with different formats / city tiers · schema column renames between dataset versions.
 
-### 4.3 Evaluation harness [Target]
+### 4.3 Evaluation harness
 
 - Local clone of the scoring rule (precision@20 per store-day, recall) behind an adapter; **the organisers' `evaluate.py`, once obtained, is run unmodified** and its output is what we report.
 - Rolling-origin backtest, never random splits.
@@ -209,7 +270,9 @@ Versions are pinned to the latest stable release at scaffold time, recorded in a
 
 **Why Supabase and not Firebase:** the data is relational and time-series, and the isolation design (row-level security) is a Postgres feature. Firestore is a document database with a different rules language, so the data layer would have to be redesigned. Firebase free-tier limits were not checked.
 
-### 5.1.1 Free-tier facts (checked 2026-12-16 against the vendors' own pages; they change, so re-check before relying)
+### 5.1.1 Free-tier facts
+
+*Checked on 2026-12-16 against the vendors' own pages. They change, so re-check before relying on them.*
 
 | Service | What the page said |
 |---|---|
@@ -346,7 +409,9 @@ Not "unhackable", "military-grade" or "OWASP compliant". We will say which OWASP
 
 ---
 
-## 6.4 Self-challenge review: where this plan can fail at national level
+### 6.4 Self-challenge review
+
+*Where this plan can fail at national level, and how it is handled.*
 
 | # | Weakness | How the plan handles it |
 |---|---|---|
@@ -375,7 +440,9 @@ In the 3D world, real stock is a **solid, matte, colourful clay-toy box** in sof
 
 The twelve reference sites are used for **technique only** (scroll choreography, camera moves, instancing, transitions). Many of them are dark and cinematic; our look is deliberately different. Before implementation the team opens each, notes the signature interaction in `docs/adr/0001-motion-references.md`, and records what is borrowed as a technique and what is original. This spec was written without re-browsing them live. Copy no assets, layouts, code or branding.
 
-### 7.2 Anti-"AI slop" rules (binding; the audit prompt checks them)
+### 7.2 Anti-"AI slop" rules
+
+*Binding. The final audit prompt checks them.*
 
 - **No purple, violet or indigo-to-magenta hues anywhere. No gradient blobs, no gradient text, no gradient buttons.** Colour comes from flat fields and tonal steps of one hue.
 - **No dark-mode-by-default, no neon glow, no glassmorphism/frosted cards, no floating orbs.** The base is light.
@@ -412,7 +479,7 @@ Rules: text contrast ≥ 4.5:1 and large text/UI ≥ 3:1, **computed by a script
 - Big, confident headlines with tight tracking; numbers set in mono with tabular figures.
 - One open-licence icon set (agent verifies licence), drawn at one stroke weight, with two-tone fills from the palette. No emoji.
 
-### 7.5 Scroll story (public landing), eight acts, bright
+### 7.5 Scroll story (public landing)
 
 | Act | Scroll beat | 3D / motion | Message |
 |---|---|---|---|
@@ -450,7 +517,9 @@ Background colour wipes between acts (§7.3). Copy is short and uses the real RT
 | awwwards three.js / animation lists | Pattern catalogue | Review for performance tricks and pitfalls |
 | teasertrack.cc, scrollytelling.ai | Scroll-story catalogues | Pacing and section length |
 
-### 7.8 Performance and accessibility rules [Target, measured before claimed]
+### 7.8 Performance and accessibility rules
+
+*[Target]: each number is measured before it is claimed.*
 
 - **One** canvas, **instanced** geometry, no per-frame React state, uniforms updated by refs, frame loop on demand when idle.
 - Asset budget: Procedural geometry (no model or texture downloads), lazy-loaded 3D chunk, non-3D landing text usable before the canvas boots.
@@ -499,7 +568,7 @@ Real-time stance: the data is daily, so the honest design is a **scheduled incre
 
 ## 10. Setup and run
 
-Full environment and account steps, including every value you must create and where it goes, are in `docs/SETUP.md` (created by Prompt 0) and in `PROMPT.md` Layer 0.
+Full environment and account steps, including every value you must create and where it goes, are in `docs/SETUP.md` (created by Prompt 0) and in the manual-work checklist at the top of [`PROMPT.md`](PROMPT.md).
 
 ```
 make setup            # installs server and web dependencies (checks tool versions first)
@@ -542,5 +611,3 @@ Trailblazers, MLRIT Hyderabad. *Names and roles: fill in.*
 ## 14. Licence
 
 Choose before publishing (MIT suggested).
-#   p h a n t o m - r a d a r  
- 
