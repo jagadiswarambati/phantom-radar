@@ -90,3 +90,13 @@ class EngineConfig:
     business_check_minutes: float = 1.5
     business_max_per_category: int = 5
     optimise_default_margin_inr: float = 1.0
+
+    # Backtest & list behaviour (Prompt 9)
+    repeat_policy: str = "official"  # "official" | "product"
+    recheck_days: int = 7
+    backtest_bootstrap_reps: int = 1000
+    backtest_bootstrap_seed: int = 20260903
+    backtest_holdout_start: str = "2026-08-13"
+    backtest_holdout_end: str = "2026-09-02"
+    backtest_store_folds: int = 5
+    backtest_fold_days: int = 7

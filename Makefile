@@ -81,5 +81,4 @@ verify-real:
 	cd server && uv run python -m cli.profile && uv run pytest tests_real/test_r1_real.py -v && uv run python ../data/raw/evaluate.py --submission ../reports/R1_predictions_dev.csv --truth ../data/raw/data/dev_truth.csv --out ../reports/r1_dev_score.json
 
 backtest:
-	@echo "not implemented yet (Prompt 9)" >&2
-	@exit 1
+	cd server && uv run python -m cli.backtest

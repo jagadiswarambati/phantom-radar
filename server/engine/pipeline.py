@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
@@ -210,6 +211,7 @@ def select_morning_candidates(
     feature_context: StoreFeatureContext | None = None,
     day_idx: int = 0,
     sku_margins: Sequence[float | None] | None = None,
+    suppressed_skus: AbstractSet[str] | None = None,
     config: EngineConfig | None = None,
     official_slot_fill: bool | None = None,
 ) -> list[EngineCandidate]:
@@ -342,6 +344,7 @@ def select_morning_candidates(
         opt_inputs,
         objective=cfg.optimise_objective,
         max_items=cfg.max_per_store_day,
+        suppressed_skus=suppressed_skus,
         config=cfg,
     )
 
@@ -414,6 +417,7 @@ def run_store_pipeline(
     log_disabled_features: bool = True,
     official_slot_fill: bool | None = None,
     emit_dates: frozenset[date] | None = None,
+    suppressed_skus_by_date: Mapping[date, AbstractSet[str]] | None = None,
 ) -> StorePipelineResult:
     """Run causal demand estimation, HMM filter, L4 features, L7 typology, and template reasons."""
     cfg = config if config is not None else EngineConfig()
@@ -482,6 +486,11 @@ def run_store_pipeline(
                     feature_context=feat_ctx,
                     day_idx=d_idx,
                     sku_margins=resolved_margins,
+                    suppressed_skus=(
+                        suppressed_skus_by_date.get(target_date)
+                        if suppressed_skus_by_date is not None
+                        else None
+                    ),
                     config=cfg,
                     official_slot_fill=slot_fill,
                 )

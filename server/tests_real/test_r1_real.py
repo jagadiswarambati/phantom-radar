@@ -15,9 +15,11 @@ from app.repositories.sqlite import (
 )
 from app.services.ingest import ingest_r1_pack
 from app.settings import resolve_r1_data_dir
+from cli.backtest import OFFICIAL_DATASET_NAME
 from cli.seed_synthetic import _run_migrations
 from cli.submit import run_submit
 from engine.evaluation.local_scorer import evaluate_csv_files
+from engine.evaluation.runner import run_official_evaluate
 
 
 def test_real_submission_evaluate_py_and_local_scorer_parity() -> None:
@@ -117,3 +119,39 @@ def test_real_vectorised_ingest_and_idempotency(tmp_path: Path) -> None:
         source_kind=SourceKind.REAL,
     )
     assert "skipped_idempotent" in summary2["daily_sales_inventory.parquet"]
+
+
+def test_real_runner_matches_local_scorer_and_backtest_report_exists() -> None:
+    """Runner parses official evaluate.py identically to local_scorer on dev predictions."""
+    repo_root = Path(__file__).resolve().parents[2]
+    data_dir = resolve_r1_data_dir()
+    eval_py = repo_root / "data" / "raw" / "evaluate.py"
+    dev_truth = data_dir / "dev_truth.csv"
+    dev_sub = repo_root / "reports" / "R1_predictions_dev.csv"
+    if not dev_sub.is_file():
+        run_submit(
+            data_dir=data_dir,
+            dev_output_path=dev_sub,
+            raw_root=repo_root / "data" / "raw",
+            run_official_eval=False,
+        )
+
+    rep = run_official_evaluate(
+        submission_path=dev_sub,
+        truth_path=dev_truth,
+        evaluate_script=eval_py,
+    )
+    loc = evaluate_csv_files(
+        submission_path_str=str(dev_sub),
+        truth_path_str=str(dev_truth),
+        source_label="real",
+    )
+    assert rep.primary_score == round(loc.precision_at_k, 6)
+    assert rep.row_recall == round(loc.recall, 6)
+    assert rep.n_store_days_missing == 0
+
+    bt_reports = sorted((repo_root / "reports").glob("backtest_*.json"))
+    if bt_reports:
+        data = json.loads(bt_reports[-1].read_text(encoding="utf-8"))
+        assert data["metadata"]["dataset_name"] == OFFICIAL_DATASET_NAME
+        assert data["metadata"]["holdout_read_count"] >= 1

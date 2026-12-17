@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 
 from engine.config import EngineConfig
@@ -162,6 +163,7 @@ def rank_candidates(
     objective: str | None = None,
     max_items: int | None = None,
     category_cap: int | None = None,
+    suppressed_skus: AbstractSet[str] | None = None,
     config: EngineConfig | None = None,
 ) -> OptimiseResult:
     """Rank eligible candidates into a strictly ordered, budget-capped list.
@@ -169,6 +171,8 @@ def rank_candidates(
     - Never returns more than `max_items` (defaults to `config.max_per_store_day`, 20).
     - Places delisted decoys (`decoy_policy == 'demote'` and either decoy signature or
       `predicted_type == 'delisted'`) strictly behind all non-delisted candidates.
+    - When `config.repeat_policy == 'product'`, rotates out `suppressed_skus` (clean verdicts
+      within `recheck_days`); `official` retains persistent shelves.
     - Uses unclipped continuous log-odds evidence to prevent 1.0000 saturation ties.
     - Fixed deterministic tie-break order: expected_lost_units desc, silent_days desc, sku_id asc.
     """
@@ -186,7 +190,12 @@ def rank_candidates(
             objective_used=obj_name,
         )
 
-    eligible = [c for c in candidates if c.has_stock]
+    apply_suppression = cfg.repeat_policy == "product" and bool(suppressed_skus)
+    eligible = [
+        c
+        for c in candidates
+        if c.has_stock and (not apply_suppression or c.sku_id not in (suppressed_skus or ()))
+    ]
     if not eligible:
         return OptimiseResult(
             choices=[],
