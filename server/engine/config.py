@@ -43,3 +43,12 @@ class EngineConfig:
     min_expected_daily_rate: float = 0.25
     min_score_threshold: float = 0.20
     score_scale_units: float = 6.0
+
+    # Two-state HMM suspicion filter (Prompt 6)
+    filter_daily_hazard: float = 0.004
+    filter_initial_prior: float = 0.005
+    filter_phantom_zero_prob: float = 0.99
+    filter_min_score_threshold: float = 0.25
+    filter_log_odds_min: float = -12.0
+    filter_log_odds_max: float = 12.0
+    filter_eps: float = 1e-12

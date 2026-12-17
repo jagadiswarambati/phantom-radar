@@ -191,3 +191,9 @@ class SystemMetadataRepository(Protocol):
         source: str,
         candidates: list[Candidate],
     ) -> int: ...
+
+    def replace_filter_states_for_source(
+        self,
+        source: str,
+        states: list[FilterState],
+    ) -> int: ...

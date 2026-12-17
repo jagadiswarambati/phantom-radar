@@ -16,15 +16,16 @@ from app.domain.models import (
     Candidate,
     CandidateScopeFlag,
     CandidateType,
+    FilterState,
     Sku,
     SourceKind,
     Store,
 )
 from app.repositories.sqlite import SQLAlchemySystemMetadataRepository, create_session_factory
 from app.settings import get_database_url
-from engine.baseline import score_store_matrix
 from engine.config import EngineConfig
 from engine.demand import ChainSignalAccumulator
+from engine.pipeline import run_store_pipeline
 from numpy.typing import NDArray
 
 
@@ -179,11 +180,12 @@ def run_detect_basic(
             )
         chain_signals = accumulator.build()
 
-        # Pass 2: estimate demand and score each store one at a time
+        # Pass 2: estimate demand, run HMM filter, and score each store one at a time
         all_candidates: list[Candidate] = []
+        all_filter_states: list[FilterState] = []
         for sid in store_ids:
             u_sold, on_h, on_p, rec = _load_store_arrays(con, sid, dates_d64, skus_arr)
-            store_cands = score_store_matrix(
+            pipeline_res = run_store_pipeline(
                 store_id=sid,
                 dates=dates,
                 sku_ids=sku_ids,
@@ -195,7 +197,7 @@ def run_detect_basic(
                 chain_signals=chain_signals,
                 config=cfg,
             )
-            for cand in store_cands:
+            for cand in pipeline_res.candidates:
                 all_candidates.append(
                     Candidate(
                         candidate_id=f"cand_{uuid.uuid4().hex[:16]}",
@@ -220,10 +222,28 @@ def run_detect_basic(
                         created_at=now,
                     )
                 )
+            final_state = pipeline_res.final_state
+            if final_state.last_date is not None:
+                sku_payloads = final_state.to_sku_payloads(cfg)
+                for sku_id, payload in sku_payloads.items():
+                    all_filter_states.append(
+                        FilterState(
+                            store_id=sid,
+                            sku_id=sku_id,
+                            last_date=final_state.last_date,
+                            posterior_phantom=float(payload["posterior_phantom"]),
+                            expected_demand=float(payload["expected_demand"]),
+                            silent_days=int(payload["silent_days"]),
+                            state_payload=payload,
+                            source=source_kind,
+                            updated_at=now,
+                        )
+                    )
     finally:
         con.close()
 
     meta_repo.replace_candidates_for_source(str(source_kind), all_candidates)
+    meta_repo.replace_filter_states_for_source(str(source_kind), all_filter_states)
     return source_kind, all_candidates
 
 

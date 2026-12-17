@@ -993,3 +993,33 @@ class SQLAlchemySystemMetadataRepository:
                     db.execute(insert(CandidateORM), rows)
             db.commit()
             return len(candidates)
+
+    def replace_filter_states_for_source(
+        self,
+        source: str,
+        states: list[FilterState],
+    ) -> int:
+        """Replace serialised filter states for `source` in batched inserts."""
+        with self._session_factory() as db:
+            db.execute(delete(FilterStateORM).where(FilterStateORM.source == source))
+            if states:
+                batch_size = 5000
+                for start in range(0, len(states), batch_size):
+                    chunk = states[start : start + batch_size]
+                    rows = [
+                        {
+                            "store_id": s.store_id,
+                            "sku_id": s.sku_id,
+                            "last_date": s.last_date,
+                            "posterior_phantom": s.posterior_phantom,
+                            "expected_demand": s.expected_demand,
+                            "silent_days": s.silent_days,
+                            "state_payload_json": dict(s.state_payload),
+                            "source": str(s.source),
+                            "updated_at": s.updated_at,
+                        }
+                        for s in chunk
+                    ]
+                    db.execute(insert(FilterStateORM), rows)
+            db.commit()
+            return len(states)
