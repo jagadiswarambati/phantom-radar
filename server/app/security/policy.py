@@ -306,6 +306,44 @@ ROUTE_POLICIES: dict[tuple[str, str], RoutePolicy] = {
         path_pattern="/v1/admin/jobs/{job_id}",
         allowed_roles=ADMIN_ONLY,
     ),
+    ("POST", "/v1/datasets"): RoutePolicy(
+        method="POST",
+        path_pattern="/v1/datasets",
+        allowed_roles=ADMIN_ONLY,
+        requires_csrf=True,
+    ),
+    ("GET", "/v1/datasets"): RoutePolicy(
+        method="GET",
+        path_pattern="/v1/datasets",
+        allowed_roles=ADMIN_ONLY,
+    ),
+    ("GET", "/v1/datasets/{dataset_id}"): RoutePolicy(
+        method="GET",
+        path_pattern="/v1/datasets/{dataset_id}",
+        allowed_roles=ADMIN_ONLY,
+    ),
+    ("POST", "/v1/datasets/{dataset_id}/runs"): RoutePolicy(
+        method="POST",
+        path_pattern="/v1/datasets/{dataset_id}/runs",
+        allowed_roles=ADMIN_ONLY,
+        requires_csrf=True,
+    ),
+    ("GET", "/v1/runs/{run_id}"): RoutePolicy(
+        method="GET",
+        path_pattern="/v1/runs/{run_id}",
+        allowed_roles=ADMIN_ONLY,
+    ),
+    ("GET", "/v1/runs/{run_id}/lists"): RoutePolicy(
+        method="GET",
+        path_pattern="/v1/runs/{run_id}/lists",
+        allowed_roles=ADMIN_ONLY,
+    ),
+    ("POST", "/v1/runs/{run_id}/cancel"): RoutePolicy(
+        method="POST",
+        path_pattern="/v1/runs/{run_id}/cancel",
+        allowed_roles=ADMIN_ONLY,
+        requires_csrf=True,
+    ),
 }
 
 

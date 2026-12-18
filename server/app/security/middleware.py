@@ -60,9 +60,16 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 class RequestSizeLimitMiddleware(BaseHTTPMiddleware):
     """Reject requests exceeding the configured maximum payload size (413)."""
 
-    def __init__(self, app: ASGIApp, *, max_body_bytes: int) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        *,
+        max_body_bytes: int,
+        max_upload_bytes: int = 500 * 1024 * 1024,
+    ) -> None:
         super().__init__(app)
         self._max_bytes = max(1024, int(max_body_bytes))
+        self._max_upload_bytes = max(1024, int(max_upload_bytes))
 
     async def dispatch(
         self,
@@ -75,14 +82,27 @@ class RequestSizeLimitMiddleware(BaseHTTPMiddleware):
                     status_code=431,
                     content={"detail": "Request header fields too large."},
                 )
+
+        content_type = request.headers.get("content-type", "").lower()
+        is_dataset_multipart = (
+            request.method == "POST"
+            and request.url.path == "/v1/datasets"
+            and "multipart/form-data" in content_type
+        )
+        effective_limit = self._max_upload_bytes if is_dataset_multipart else self._max_bytes
+
         raw_len = request.headers.get("content-length")
         if raw_len is not None:
             try:
                 content_len = int(raw_len)
             except ValueError:
                 return JSONResponse(status_code=400, content={"detail": "Invalid Content-Length."})
-            if content_len > self._max_bytes:
+            if content_len > effective_limit:
                 return JSONResponse(status_code=413, content={"detail": "Request body too large."})
+
+        if is_dataset_multipart:
+            # Let streaming multipart endpoint read request.stream() directly with early abort.
+            return await call_next(request)
 
         body = await request.body()
         if len(body) > self._max_bytes:

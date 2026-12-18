@@ -423,3 +423,87 @@ class StoreJobLock:
     lock_owner: str
     acquired_at: datetime
     expires_at: datetime
+
+
+class DatasetStatus(StrEnum):
+    """Lifecycle status for immutable admin-uploaded datasets."""
+
+    UPLOADED = "uploaded"
+    VALIDATING = "validating"
+    READY = "ready"
+    REJECTED = "rejected"
+
+
+class DatasetRunStatus(StrEnum):
+    """Lifecycle status for versioned dataset engine runs."""
+
+    QUEUED = "queued"
+    RUNNING = "running"
+    DONE = "done"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+@dataclass(frozen=True)
+class DatasetRecord:
+    """Immutable registered dataset version backed by content-addressed storage."""
+
+    dataset_id: str
+    name: str
+    sha256: str
+    byte_size: int
+    row_count: int
+    date_min: date | None
+    date_max: date | None
+    store_count: int
+    sku_count: int
+    status: DatasetStatus
+    validation_report_path: str | None
+    uploaded_by: str
+    created_at: datetime
+    storage_path: str
+    schema_map_version: int
+    has_labels: bool = False
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class DatasetRunRecord:
+    """Reproducible execution of the pure engine on an immutable dataset version."""
+
+    run_id: str
+    dataset_id: str
+    idempotency_key: str
+    config_name: str
+    config_hash: str
+    code_version: str
+    as_of_from: date | None
+    as_of_to: date | None
+    status: DatasetRunStatus
+    progress: float
+    started_at: datetime
+    finished_at: datetime | None
+    result_hash: str | None
+    report_path: str | None
+    accuracy_status: str
+    precision_at_20: float | None
+    summary: dict[str, Any]
+    created_by: str
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class DatasetRunResultItem:
+    """Single ranked output or `low_evidence` record keyed by `run_id`."""
+
+    result_id: str
+    run_id: str
+    result_date: date
+    store_id: str
+    sku_id: str
+    rank: int
+    score: float
+    predicted_type: str
+    reason: str
+    evidence_status: str
+    evidence: dict[str, Any]

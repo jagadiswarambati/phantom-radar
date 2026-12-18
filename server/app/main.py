@@ -17,6 +17,7 @@ from app.routers.admin import router as admin_router
 from app.routers.analytics import router as analytics_router
 from app.routers.auth import router as auth_router
 from app.routers.daily_list import router as daily_list_router
+from app.routers.datasets import datasets_router, runs_router
 from app.routers.impact import router as impact_router
 from app.routers.insights import router as insights_router
 from app.routers.model_lab import router as model_lab_router
@@ -110,6 +111,9 @@ def create_app(
     absolute_hours = settings.session_absolute_hours if settings is not None else 12
     cookie_secure = settings.cookie_secure if settings is not None else False
     max_body_bytes = settings.request_max_body_bytes if settings is not None else 10 * 1024 * 1024
+    max_upload_bytes = (
+        int(settings.max_upload_mb * 1024 * 1024) if settings is not None else 500 * 1024 * 1024
+    )
     force_hsts = cookie_secure or is_prod
     allowed_origins = parse_allowed_origins(allowed_origins_raw)
 
@@ -123,14 +127,21 @@ def create_app(
     application.state.rate_limiter = InMemoryRateLimiter()
     application.state.read_api_config = _build_read_api_config(settings)
     application.state.reports_dir = resolve_repo_path("./reports")
-    application.state.parquet_dir = resolve_repo_path(
+    parquet_root = resolve_repo_path(
         settings.data_dir if settings is not None else "./data/parquet"
     )
+    application.state.parquet_dir = parquet_root
+    application.state.uploads_dir = parquet_root / "uploads"
+    application.state.max_upload_bytes = max_upload_bytes
     application.state.raw_store_dir = resolve_repo_path("./data/raw_store")
     application.state.samples_dir = resolve_repo_path("./data/samples")
 
     application.add_middleware(DenyByDefaultPolicyMiddleware)
-    application.add_middleware(RequestSizeLimitMiddleware, max_body_bytes=max_body_bytes)
+    application.add_middleware(
+        RequestSizeLimitMiddleware,
+        max_body_bytes=max_body_bytes,
+        max_upload_bytes=max_upload_bytes,
+    )
     application.add_middleware(SecurityHeadersMiddleware, force_hsts=force_hsts)
     application.add_middleware(
         CORSMiddleware,
@@ -202,6 +213,8 @@ def create_app(
     application.include_router(model_lab_router)
     application.include_router(insights_router)
     application.include_router(admin_router)
+    application.include_router(datasets_router)
+    application.include_router(runs_router)
 
     return application
 

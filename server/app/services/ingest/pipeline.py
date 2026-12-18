@@ -255,6 +255,7 @@ def ingest_file(
     admin_override: bool = False,
     override_actor_user_id: str | None = None,
     worker_delay_seconds: float = 0.0,
+    update_catalog: bool = True,
 ) -> IngestOutcome:
     """Safely validate, archive, quarantine, and ingest a raw retail file into Parquet."""
     active_schema = schema_map if schema_map is not None else load_schema_map()
@@ -585,7 +586,8 @@ def ingest_file(
     )
     pq.write_table(table, parquet_path, compression="zstd")
 
-    metadata_repo.upsert_stores_and_skus(list(stores_seen.values()), list(skus_seen.values()))
+    if update_catalog:
+        metadata_repo.upsert_stores_and_skus(list(stores_seen.values()), list(skus_seen.values()))
     _write_ingest_report(
         report_path,
         run_id=run_id,

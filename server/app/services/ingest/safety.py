@@ -24,6 +24,7 @@ class SafetyLimits:
     max_rows: int = 15_000_000
     max_cols: int = 64
     parse_timeout_seconds: float = 30.0
+    max_row_chars: int = 65_536
 
 
 _DANGEROUS_MAGIC_PREFIXES: tuple[tuple[bytes, str], ...] = (
@@ -31,6 +32,9 @@ _DANGEROUS_MAGIC_PREFIXES: tuple[tuple[bytes, str], ...] = (
     (b"\x7fELF", "ELF executable magic bytes"),
     (b"%PDF-", "PDF document magic bytes"),
     (b"PK\x03\x04", "ZIP archive magic bytes"),
+    (b"\x1f\x8b", "GZIP archive magic bytes"),
+    (b"Rar!", "RAR archive magic bytes"),
+    (b"7z\xbc\xaf\x27\x1c", "7z archive magic bytes"),
     (b"\x89PNG", "PNG image magic bytes"),
     (b"\xff\xd8\xff", "JPEG image magic bytes"),
     (b"#!", "Script shebang header"),
@@ -122,6 +126,7 @@ def _subprocess_parse_check(
     max_rows: int,
     max_cols: int,
     queue: multiprocessing.Queue[str | None],
+    max_row_chars: int = 65_536,
 ) -> None:
     """Worker entrypoint executed in a separate spawned process to bound parse time."""
     path = Path(path_str)
@@ -158,6 +163,9 @@ def _subprocess_parse_check(
                 if idx > max_rows:
                     queue.put(f"Row count exceeds limit ({max_rows}).")
                     return
+                if sum(len(cell) for cell in _row) > max_row_chars:
+                    queue.put(f"Row character length exceeds limit ({max_row_chars}).")
+                    return
         queue.put(None)
     except Exception as exc:
         queue.put(f"Parse error in '{path.name}': {exc}")
@@ -187,7 +195,14 @@ def run_safe_parse_preflight(
     else:
         proc = ctx.Process(
             target=_subprocess_parse_check,
-            args=(str(path), detected_format, limits.max_rows, limits.max_cols, queue),
+            args=(
+                str(path),
+                detected_format,
+                limits.max_rows,
+                limits.max_cols,
+                queue,
+                limits.max_row_chars,
+            ),
         )
     proc.start()
     proc.join(timeout=limits.parse_timeout_seconds)

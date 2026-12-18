@@ -42,6 +42,12 @@ MANAGER_FORBIDDEN_ROUTES: frozenset[str] = frozenset(
         "/v1/auth/access-requests/{request_id}/deny",
         "/v1/auth/password-reset/issue",
         "/v1/insights/systemic-queue",
+        "/v1/datasets",
+        "/v1/datasets/{dataset_id}",
+        "/v1/datasets/{dataset_id}/runs",
+        "/v1/runs/{run_id}",
+        "/v1/runs/{run_id}/lists",
+        "/v1/runs/{run_id}/cancel",
     }
 )
 
@@ -154,8 +160,9 @@ def _render_target(
         .replace("{request_id}", "req_nonexistent")
         .replace("{candidate_id}", candidate_id)
         .replace("{verdict_id}", "verd_nonexistent")
-        .replace("{run_id}", "ing_nonexistent")
+        .replace("{run_id}", "drun_nonexistent")
         .replace("{job_id}", "job_nonexistent")
+        .replace("{dataset_id}", "ds_nonexistent")
     )
     if rendered == "/v1/dates":
         return f"/v1/dates?store_id={store_id}"
@@ -194,6 +201,7 @@ def _minimal_valid_payload(route_path: str) -> dict[str, Any]:
         "/v1/admin/uploads": {"filename": "a.csv", "content_text": "date,store_id\n"},
         "/v1/admin/config-versions": {"payload": {"k": 1}},
         "/v1/admin/run-detect-now": {"use_sample": True},
+        "/v1/datasets/{dataset_id}/runs": {"config_name": "default"},
     }
     return dict(samples.get(route_path, {}))
 

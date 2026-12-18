@@ -631,3 +631,114 @@ class StoreJobLockORM(Base):
     lock_owner: Mapped[str] = mapped_column(String(128), nullable=False)
     acquired_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class DatasetORM(Base):
+    """Immutable content-addressed uploaded datasets for the product re-run path."""
+
+    __tablename__ = "datasets"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('uploaded', 'validating', 'ready', 'rejected')",
+            name="ck_datasets_status",
+        ),
+    )
+
+    dataset_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    sha256: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
+    byte_size: Mapped[int] = mapped_column(Integer, nullable=False)
+    row_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    date_min: Mapped[date | None] = mapped_column(Date, nullable=True)
+    date_max: Mapped[date | None] = mapped_column(Date, nullable=True)
+    store_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    sku_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False)
+    validation_report_path: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    uploaded_by: Mapped[str] = mapped_column(
+        String(64),
+        ForeignKey("users.user_id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    storage_path: Mapped[str] = mapped_column(String(500), nullable=False)
+    schema_map_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    has_labels: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+
+
+class DatasetRunORM(Base):
+    """Reproducible detection runs keyed by `(dataset_id, config_hash, code_version, as_of)`."""
+
+    __tablename__ = "dataset_runs"
+    __table_args__ = (
+        Index("ix_dataset_runs_dataset_id", "dataset_id"),
+        CheckConstraint(
+            "status IN ('queued', 'running', 'done', 'failed', 'cancelled')",
+            name="ck_dataset_runs_status",
+        ),
+    )
+
+    run_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    dataset_id: Mapped[str] = mapped_column(
+        String(64),
+        ForeignKey("datasets.dataset_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    idempotency_key: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
+    config_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    config_hash: Mapped[str] = mapped_column(String(128), nullable=False)
+    code_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    as_of_from: Mapped[date | None] = mapped_column(Date, nullable=True)
+    as_of_to: Mapped[date | None] = mapped_column(Date, nullable=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False)
+    progress: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    result_hash: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    report_path: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    accuracy_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    precision_at_20: Mapped[float | None] = mapped_column(Float, nullable=True)
+    summary_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    created_by: Mapped[str] = mapped_column(
+        String(64),
+        ForeignKey("users.user_id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class DatasetRunResultORM(Base):
+    """Per-run ranked alert and `low_evidence` rows isolated from competition/live tables."""
+
+    __tablename__ = "dataset_run_results"
+    __table_args__ = (
+        UniqueConstraint(
+            "run_id",
+            "result_date",
+            "store_id",
+            "sku_id",
+            name="uq_dataset_run_results_key",
+        ),
+        Index("ix_dataset_run_results_lookup", "run_id", "result_date", "store_id", "rank"),
+        CheckConstraint(
+            "evidence_status IN ('scored', 'low_evidence')",
+            name="ck_dataset_run_results_ev_status",
+        ),
+    )
+
+    result_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    run_id: Mapped[str] = mapped_column(
+        String(64),
+        ForeignKey("dataset_runs.run_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    result_date: Mapped[date] = mapped_column(Date, nullable=False)
+    store_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    sku_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    rank: Mapped[int] = mapped_column(Integer, nullable=False)
+    score: Mapped[float] = mapped_column(Float, nullable=False)
+    predicted_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    reason: Mapped[str] = mapped_column(String(500), nullable=False)
+    evidence_status: Mapped[str] = mapped_column(String(24), nullable=False)
+    evidence_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)

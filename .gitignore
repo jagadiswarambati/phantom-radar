@@ -15,6 +15,7 @@ data/raw_store/*
 !data/parquet/
 data/parquet/*
 !data/parquet/.gitkeep
+uploads/
 models/
 *.db
 *.sqlite

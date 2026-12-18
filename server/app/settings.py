@@ -64,6 +64,12 @@ class Settings(BaseSettings):
         ge=1024,
         alias="REQUEST_MAX_BODY_BYTES",
     )
+    max_upload_mb: float = Field(
+        default=500.0,
+        gt=0.0,
+        le=10_240.0,
+        alias="MAX_UPLOAD_MB",
+    )
 
     @model_validator(mode="after")
     def _validate_environment_safety(self) -> "Settings":

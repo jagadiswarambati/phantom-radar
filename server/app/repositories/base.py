@@ -14,6 +14,10 @@ from app.domain.models import (
     Candidate,
     ChartSeriesPoint,
     ConfigVersion,
+    DatasetRecord,
+    DatasetRunRecord,
+    DatasetRunResultItem,
+    DatasetRunStatus,
     DetectabilityRecord,
     FilterState,
     IngestRun,
@@ -49,6 +53,10 @@ class EntityMissingError(LookupError):
 
 class StoreLockBusyError(RuntimeError):
     """Raised when another job currently holds an active lease lock for the target store."""
+
+
+class ActiveRunConflictError(RuntimeError):
+    """Raised when a dataset already has an active queued or running analysis run."""
 
 
 @dataclass(frozen=True)
@@ -408,3 +416,84 @@ class SystemMetadataRepository(Protocol):
         filter_states: Sequence[FilterState],
         detectability_records: Sequence[DetectabilityRecord],
     ) -> None: ...
+
+
+class DatasetRepository(Protocol):
+    """Scoped persistence interface for uploaded dataset versions and pure engine runs."""
+
+    def get_dataset_by_sha256(self, scope: Scope, sha256: str) -> DatasetRecord | None: ...
+
+    def get_dataset(self, scope: Scope, dataset_id: str) -> DatasetRecord | None: ...
+
+    def list_datasets(
+        self, scope: Scope, *, limit: int = 50, offset: int = 0
+    ) -> list[DatasetRecord]: ...
+
+    def upsert_dataset(self, scope: Scope, dataset: DatasetRecord) -> DatasetRecord: ...
+
+    def get_run_by_idempotency_key(
+        self, scope: Scope, idempotency_key: str
+    ) -> DatasetRunRecord | None: ...
+
+    def get_run(self, scope: Scope, run_id: str) -> DatasetRunRecord | None: ...
+
+    def list_runs_for_dataset(
+        self,
+        scope: Scope,
+        *,
+        dataset_id: str,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[DatasetRunRecord]: ...
+
+    def create_run_if_idle(
+        self, scope: Scope, run: DatasetRunRecord
+    ) -> tuple[DatasetRunRecord, bool]: ...
+
+    def update_run_state(
+        self,
+        scope: Scope,
+        *,
+        run_id: str,
+        status: DatasetRunStatus | None = None,
+        progress: float | None = None,
+        finished_at: datetime | None = None,
+        result_hash: str | None = None,
+        report_path: str | None = None,
+        accuracy_status: str | None = None,
+        precision_at_20: float | None = None,
+        summary: dict[str, Any] | None = None,
+    ) -> DatasetRunRecord | None: ...
+
+    def save_run_store_results(
+        self,
+        scope: Scope,
+        *,
+        run_id: str,
+        store_id: str,
+        progress: float,
+        summary: dict[str, Any],
+        results: Sequence[DatasetRunResultItem],
+    ) -> None: ...
+
+    def list_run_results(
+        self,
+        scope: Scope,
+        *,
+        run_id: str,
+        result_date: date | None = None,
+        store_id: str | None = None,
+        limit: int = 200,
+        offset: int = 0,
+    ) -> list[DatasetRunResultItem]: ...
+
+    def list_all_run_results(
+        self,
+        scope: Scope,
+        *,
+        run_id: str,
+    ) -> list[DatasetRunResultItem]: ...
+
+    def cancel_run(
+        self, scope: Scope, *, run_id: str, finished_at: datetime
+    ) -> DatasetRunRecord | None: ...

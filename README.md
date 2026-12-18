@@ -61,6 +61,7 @@ Copy `.env.example` to `.env` before running the web server locally (never commi
 | `SESSION_IDLE_MINUTES` | Sliding idle session timeout in minutes | `30` |
 | `SESSION_ABSOLUTE_HOURS` | Absolute session lifetime in hours | `12` |
 | `REQUEST_MAX_BODY_BYTES` | Request payload size limit in bytes | `10485760` |
+| `MAX_UPLOAD_MB` | Hard streaming multipart dataset upload cap in MiB | `500` |
 | `BACKEND_URL` | Origin to which Next.js forwards `/api/*` rewrites | `http://localhost:8000` |
 
 ### Data Location (`RAW_DATA_DIR`)
