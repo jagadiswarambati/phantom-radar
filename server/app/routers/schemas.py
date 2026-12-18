@@ -18,24 +18,12 @@ PaginationLimit = Annotated[int, Query(ge=1, le=200)]
 PaginationOffset = Annotated[int, Query(ge=0, le=100_000)]
 
 
-class ApiErrorFieldSchema(BaseModel):
-    """Structured validation issue field inside `ApiErrorResponseSchema`."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    field: str
-    message: str
-    type: str
-
-
 class ApiErrorResponseSchema(BaseModel):
     """Uniform API error payload returned for all 4xx/5xx error responses."""
 
     model_config = ConfigDict(extra="forbid")
 
     detail: str
-    code: str
-    errors: list[ApiErrorFieldSchema] | None = None
 
 
 def get_reports_dir_from_app(request: Request) -> Path:

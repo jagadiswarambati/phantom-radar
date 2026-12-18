@@ -425,19 +425,24 @@ class DenyByDefaultPolicyMiddleware(BaseHTTPMiddleware):
     ) -> StarletteResponse:
         matched_path: str | None = None
         for route in request.app.routes:
-            match, _ = route.matches(request.scope)
-            if match == Match.FULL:
-                matched_path = getattr(route, "path", None)
-                break
+            if hasattr(route, "effective_route_contexts"):
+                for ctx in route.effective_route_contexts():
+                    ctx_match, _ = ctx.matches(request.scope)
+                    if ctx_match == Match.FULL:
+                        matched_path = getattr(ctx, "path", None)
+                        break
+                if matched_path is not None:
+                    break
+            else:
+                match, _ = route.matches(request.scope)
+                if match == Match.FULL:
+                    matched_path = getattr(route, "path", None)
+                    break
         if matched_path is not None:
             policy = ROUTE_POLICIES.get((request.method.upper(), matched_path))
             if policy is None:
                 return JSONResponse(
                     status_code=status.HTTP_403_FORBIDDEN,
-                    content={
-                        "detail": "Endpoint denied by default security policy.",
-                        "code": "http_403",
-                        "errors": None,
-                    },
+                    content={"detail": "Endpoint denied by default security policy."},
                 )
         return await call_next(request)

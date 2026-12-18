@@ -372,7 +372,7 @@ def _build_api_fixture(
 
 def test_health_probes_daily_list_candidate_and_csv_export(tmp_path: Path) -> None:
     """Probes return no data; daily-list respects objective/cap; CSV neutralizes formulas."""
-    app, _sf, anon, _admin, mgr, _hq = _build_api_fixture(tmp_path)
+    app, sf, anon, _admin, mgr, _hq = _build_api_fixture(tmp_path)
 
     hz = anon.get("/healthz")
     assert hz.status_code == 204
@@ -386,6 +386,7 @@ def test_health_probes_daily_list_candidate_and_csv_export(tmp_path: Path) -> No
     rz_down = anon.get("/readyz")
     assert rz_down.status_code == 503
     assert rz_down.content == b""
+    app.state.session_factory = sf
 
     # Daily list benchmark vs business ordering + candidate detail
     bench = mgr.get("/v1/stores/S001/daily-list?date=2026-09-10&objective=benchmark")
@@ -505,7 +506,7 @@ def test_verdict_atomic_phantom_closure_idempotency_and_undo(tmp_path: Path) -> 
         headers=CSRF_HEADERS,
     )
     assert conflict.status_code == 409
-    assert conflict.json()["code"] == "http_409"
+    assert set(conflict.json().keys()) == {"detail"}
 
     # 5. Undo reverses stock adjustment and restores FilterState while keeping verdict
     undo_res = mgr.post(

@@ -169,11 +169,24 @@ def _render_route_path(path: str) -> str:
     return rendered
 
 
+def _iter_api_routes(app: FastAPI) -> list[APIRoute]:
+    collected: list[APIRoute] = []
+    for route in app.routes:
+        if isinstance(route, APIRoute):
+            collected.append(route)
+        elif hasattr(route, "effective_route_contexts"):
+            for ctx in route.effective_route_contexts():
+                orig = getattr(ctx, "original_route", None)
+                if isinstance(orig, APIRoute):
+                    collected.append(orig)
+    return collected
+
+
 def test_every_route_server_authorized_no_ui_dependency(tmp_path: Path) -> None:
     """R5: Enumerate every FastAPI route; verify anon gets 401 and wrong role/store gets 403."""
     app, anon, _admin, mgr = _make_app_and_users(tmp_path)
-    api_routes = [r for r in app.routes if isinstance(r, APIRoute)]
-    assert api_routes, "Expected registered API routes."
+    api_routes = _iter_api_routes(app)
+    assert len(api_routes) >= 30, "Expected all registered API routes."
 
     for route in api_routes:
         for method in sorted(route.methods or ()):

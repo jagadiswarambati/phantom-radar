@@ -21,7 +21,7 @@ from app.routers.impact import router as impact_router
 from app.routers.insights import router as insights_router
 from app.routers.model_lab import router as model_lab_router
 from app.routers.read_api import router as read_api_router
-from app.routers.schemas import ApiErrorFieldSchema, ApiErrorResponseSchema
+from app.routers.schemas import ApiErrorResponseSchema
 from app.routers.verdicts import router as verdicts_router
 from app.security.csrf import parse_allowed_origins
 from app.security.lockout import LoginLockoutTracker
@@ -145,11 +145,7 @@ def create_app(
         _request: Request, exc: StarletteHTTPException
     ) -> JSONResponse:
         """Return explicit allow-listed error payload for HTTP exceptions."""
-        payload = ApiErrorResponseSchema(
-            detail=str(exc.detail),
-            code=f"http_{exc.status_code}",
-            errors=None,
-        )
+        payload = ApiErrorResponseSchema(detail=str(exc.detail))
         return JSONResponse(
             status_code=exc.status_code,
             content=payload.model_dump(),
@@ -160,19 +156,13 @@ def create_app(
     async def validation_exception_handler(
         _request: Request, exc: RequestValidationError
     ) -> JSONResponse:
-        """Return structured validation errors matching `ApiErrorResponseSchema`."""
-        fields = [
-            ApiErrorFieldSchema(
-                field=".".join(str(part) for part in err.get("loc", ())),
-                message=str(err.get("msg", "Invalid value")),
-                type=str(err.get("type", "value_error")),
-            )
+        """Return concise validation errors matching `ApiErrorResponseSchema`."""
+        summary = "; ".join(
+            f"{'.'.join(str(p) for p in err.get('loc', ()))}: {err.get('msg', 'invalid')}"
             for err in exc.errors()
-        ]
+        )
         payload = ApiErrorResponseSchema(
-            detail="Request validation failed.",
-            code="validation_error",
-            errors=fields,
+            detail=f"Request validation failed: {summary}" if summary else "Request validation failed.",
         )
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -182,11 +172,7 @@ def create_app(
     @application.exception_handler(Exception)
     async def unhandled_exception_handler(_request: Request, _exc: Exception) -> JSONResponse:
         """Return generic 500 response without stack traces or internal file paths."""
-        payload = ApiErrorResponseSchema(
-            detail="Internal server error.",
-            code="internal_error",
-            errors=None,
-        )
+        payload = ApiErrorResponseSchema(detail="Internal server error.")
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             content=payload.model_dump(),

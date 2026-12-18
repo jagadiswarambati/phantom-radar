@@ -192,10 +192,23 @@ def _minimal_valid_payload(route_path: str) -> dict[str, Any]:
     return dict(samples.get(route_path, {}))
 
 
+def _iter_api_routes(app: FastAPI) -> list[APIRoute]:
+    collected: list[APIRoute] = []
+    for route in app.routes:
+        if isinstance(route, APIRoute):
+            collected.append(route)
+        elif hasattr(route, "effective_route_contexts"):
+            for ctx in route.effective_route_contexts():
+                orig = getattr(ctx, "original_route", None)
+                if isinstance(orig, APIRoute):
+                    collected.append(orig)
+    return collected
+
+
 def test_every_endpoint_negative_matrix(tmp_path: Path) -> None:
     """Every route enforces auth, role, store, malformed, oversize, and extra=forbid."""
     app, anon, admin, mgr = _setup_matrix_app(tmp_path, max_body_bytes=1024)
-    routes = [r for r in app.routes if isinstance(r, APIRoute)]
+    routes = _iter_api_routes(app)
     assert len(routes) >= 30
 
     oversize_raw = '{"x":"' + ("A" * 2048) + '"}'
@@ -231,7 +244,7 @@ def test_every_endpoint_negative_matrix(tmp_path: Path) -> None:
             elif route.path not in PUBLIC_AUTH_POST_ROUTES:
                 r_anon = anon.request(method, target_s1, json={}, headers=headers)
                 assert r_anon.status_code == 401, f"{method} {route.path} allowed anon"
-                assert set(r_anon.json().keys()) == {"detail", "code", "errors"}
+                assert set(r_anon.json().keys()) == {"detail"}
 
             # 3. Wrong role check (store manager -> admin / HQ routes must return 403)
             if route.path.startswith("/v1/admin") or route.path in MANAGER_FORBIDDEN_ROUTES:
@@ -262,7 +275,14 @@ def test_every_endpoint_negative_matrix(tmp_path: Path) -> None:
                 bad_target = _render_target(route.path, store_id="BAD;STORE")
                 r_bad_q = admin.get(bad_target)
                 assert r_bad_q.status_code == 422, f"{method} {route.path} accepted invalid ID"
-                assert r_bad_q.json()["code"] == "validation_error"
+                assert set(r_bad_q.json().keys()) == {"detail"}
+            elif method == "GET" and any(
+                q.name == "limit" for q in route.dependant.query_params
+            ):
+                sep = "&" if "?" in target_s1 else "?"
+                r_cap = admin.get(f"{target_s1}{sep}limit=99999")
+                assert r_cap.status_code == 422, f"{method} {route.path} exceeded pagination cap"
+                assert set(r_cap.json().keys()) == {"detail"}
 
             if method in {"POST", "PUT", "PATCH", "DELETE"}:
                 r_malformed = admin.request(
@@ -275,7 +295,7 @@ def test_every_endpoint_negative_matrix(tmp_path: Path) -> None:
                     assert r_malformed.status_code == 422, (
                         f"{method} {route.path} did not reject malformed JSON"
                     )
-                    assert r_malformed.json()["code"] == "validation_error"
+                    assert set(r_malformed.json().keys()) == {"detail"}
 
                 # 6. Oversize body check (exceeds 1024-byte test cap -> 413)
                 r_big = admin.request(
@@ -285,7 +305,7 @@ def test_every_endpoint_negative_matrix(tmp_path: Path) -> None:
                     headers={**CSRF_HEADERS, "Content-Type": "application/json"},
                 )
                 assert r_big.status_code == 413, f"{method} {route.path} allowed oversize body"
-                assert r_big.json()["code"] == "payload_too_large"
+                assert set(r_big.json().keys()) == {"detail"}
 
             # 7. Unknown field rejection (`extra='forbid'` -> 422)
             if body_field is not None:
@@ -304,4 +324,4 @@ def test_every_endpoint_negative_matrix(tmp_path: Path) -> None:
                 assert r_extra.status_code == 422, (
                     f"{method} {route.path} did not reject unknown field"
                 )
-                assert r_extra.json()["code"] == "validation_error"
+                assert set(r_extra.json().keys()) == {"detail"}
