@@ -203,3 +203,9 @@ class SystemMetadataRepository(Protocol):
         source: str,
         issues: list[SystemicIssue],
     ) -> int: ...
+
+    def replace_detectability_for_source(
+        self,
+        source: str,
+        records: list[DetectabilityRecord],
+    ) -> int: ...

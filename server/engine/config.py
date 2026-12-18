@@ -167,3 +167,11 @@ class EngineConfig:
     cause_transposition_min_uplift: float = 0.15
     cause_frozen_min_days: int = 4
     cause_min_expected_lost: float = 0.5
+
+    # Detectability & blind spots (Pillar P3, Prompt 7C)
+    detectability_window_days: int = 14
+    detectability_max_sim_days: int = 90
+    detectability_slow_days: int = 7
+    detectability_fast_cadence_days: int = 30
+    detectability_slow_cadence_days: int = 14
+    detectability_blind_spot_cadence_days: int = 7

@@ -1090,3 +1090,33 @@ class SQLAlchemySystemMetadataRepository:
                     db.execute(insert(SystemicIssueORM), rows)
             db.commit()
             return len(issues)
+
+    def replace_detectability_for_source(
+        self,
+        source: str,
+        records: list[DetectabilityRecord],
+    ) -> int:
+        """Replace SKU-store detectability records for `source` in batched inserts."""
+        with self._session_factory() as db:
+            db.execute(delete(DetectabilityORM).where(DetectabilityORM.source == source))
+            if records:
+                batch_size = 5000
+                for start in range(0, len(records), batch_size):
+                    chunk = records[start : start + batch_size]
+                    rows = [
+                        {
+                            "record_id": rec.record_id,
+                            "store_id": rec.store_id,
+                            "sku_id": rec.sku_id,
+                            "expected_daily_demand": rec.expected_daily_demand,
+                            "days_to_detect": rec.days_to_detect,
+                            "is_blind_spot": rec.is_blind_spot,
+                            "cycle_count_cadence_days": rec.cycle_count_cadence_days,
+                            "source": str(rec.source),
+                            "updated_at": rec.updated_at,
+                        }
+                        for rec in chunk
+                    ]
+                    db.execute(insert(DetectabilityORM), rows)
+            db.commit()
+            return len(records)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import uuid
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -16,6 +17,7 @@ from app.domain.models import (
     Candidate,
     CandidateScopeFlag,
     CandidateType,
+    DetectabilityRecord,
     FilterState,
     Sku,
     SourceKind,
@@ -26,6 +28,7 @@ from app.repositories.sqlite import SQLAlchemySystemMetadataRepository, create_s
 from app.settings import get_database_url
 from engine.config import EngineConfig
 from engine.demand import ChainSignalAccumulator
+from engine.detectability import assess_store_detectability
 from engine.pipeline import run_store_pipeline
 from engine.systemic import (
     SystemicSignalAccumulator,
@@ -247,6 +250,7 @@ def run_detect_basic(
         # Pass 2: estimate demand, run HMM filter, and score each store one at a time
         all_candidates: list[Candidate] = []
         all_filter_states: list[FilterState] = []
+        all_detectability: list[DetectabilityRecord] = []
         for store_idx, sid in enumerate(store_ids):
             u_sold, on_h, on_p, rec = _load_store_arrays(
                 con, sid, dates_d64, skus_arr, stock_col=stock_col
@@ -313,12 +317,38 @@ def run_detect_basic(
                             updated_at=now,
                         )
                     )
+            if dates and sku_ids:
+                dem = pipeline_res.demand_estimate
+                assessments = assess_store_detectability(
+                    store_id=sid,
+                    sku_ids=sku_ids,
+                    expected_daily_demand=dem.expected_demand[:, -1],
+                    dispersion=dem.dispersion[:, -1],
+                    abstain=dem.abstain[:, -1],
+                    config=cfg,
+                )
+                for a in assessments:
+                    digest = hashlib.sha256(f"{a.store_id}||{a.sku_id}".encode()).hexdigest()[:24]
+                    all_detectability.append(
+                        DetectabilityRecord(
+                            record_id=f"det_{digest}",
+                            store_id=a.store_id,
+                            sku_id=a.sku_id,
+                            expected_daily_demand=a.expected_daily_demand,
+                            days_to_detect=a.days_to_detect,
+                            is_blind_spot=a.is_blind_spot,
+                            cycle_count_cadence_days=a.cycle_count_cadence_days,
+                            source=source_kind,
+                            updated_at=now,
+                        )
+                    )
     finally:
         con.close()
 
     meta_repo.replace_candidates_for_source(str(source_kind), all_candidates)
     meta_repo.replace_filter_states_for_source(str(source_kind), all_filter_states)
     meta_repo.replace_systemic_issues_for_source(str(source_kind), sys_entities)
+    meta_repo.replace_detectability_for_source(str(source_kind), all_detectability)
     return source_kind, all_candidates
 
 

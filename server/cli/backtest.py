@@ -22,6 +22,11 @@ import pandas as pd
 from app.settings import resolve_r1_data_dir
 from engine.config import EngineConfig
 from engine.demand import ChainSignalAccumulator
+from engine.detectability import (
+    DetectabilityAssessment,
+    assess_store_detectability,
+    summarize_detectability_coverage,
+)
 from engine.evaluation.backtest import (
     MetricWithCI,
     compute_breakdowns,
@@ -558,6 +563,32 @@ def _render_backtest_markdown(report: dict[str, Any]) -> str:
             ),
         ]
     )
+    det_cov = report.get("detectability_coverage")
+    if isinstance(det_cov, dict):
+        win = int(det_cov.get("window_days", 14))
+        lines.extend(
+            [
+                "",
+                f"## Detectability & Blind-Spot Coverage ({win}-Day Window)",
+                "",
+                f"- **Coverage statement:** {det_cov.get('statement', '')}",
+                (
+                    f"- **Detectable within {win} days:** "
+                    f"`{det_cov.get('detectable_within_window', 0)}/"
+                    f"{det_cov.get('total_pairs', 0)}` "
+                    f"(`{float(det_cov.get('coverage_share', 0.0)):.4f}`)"
+                ),
+                (
+                    f"- **Blind-spot SKU-store pairs:** "
+                    f"`{det_cov.get('blind_spot_count', 0)}` "
+                    f"(`{float(det_cov.get('blind_spot_share', 0.0)):.4f}`)"
+                ),
+                (
+                    "- **Median days-to-detect (detectable pairs):** "
+                    f"`{det_cov.get('median_days_to_detect')}`"
+                ),
+            ]
+        )
     return "\n".join(lines) + "\n"
 
 
@@ -786,6 +817,7 @@ def run_backtest_cli(
 
     # 1. Run Current Phantom Radar across dev stores
     cur_cands: list[EngineCandidate] = []
+    det_assessments: list[DetectabilityAssessment] = []
     for idx_s, sid in enumerate(dev_stores):
         u, oh, op, rec = store_data[sid]
         res = run_store_pipeline(
@@ -807,6 +839,19 @@ def run_backtest_cli(
             systemic_skus_by_date=systemic_by_date,
         )
         cur_cands.extend(res.candidates)
+        if full_dates and sku_ids:
+            dem = res.demand_estimate
+            det_assessments.extend(
+                assess_store_detectability(
+                    store_id=sid,
+                    sku_ids=sku_ids,
+                    expected_daily_demand=dem.expected_demand[:, -1],
+                    dispersion=dem.dispersion[:, -1],
+                    abstain=dem.abstain[:, -1],
+                    config=cfg,
+                )
+            )
+    detectability_cov = summarize_detectability_coverage(det_assessments, config=cfg)
     cur_df = _cands_to_df(cur_cands)
     cur_metric = summarize_predictions_with_ci(
         "Current Phantom Radar (Prompt 8)", cur_df, truth_df, config=cfg
@@ -1017,6 +1062,7 @@ def run_backtest_cli(
             "product": product_behav,
             "product_metric": product_metric.__dict__,
         },
+        "detectability_coverage": detectability_cov.__dict__,
     }
 
     stem = f"backtest_{commit_sha}_{obs_sha[:12]}"

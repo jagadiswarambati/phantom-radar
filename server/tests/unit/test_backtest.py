@@ -196,5 +196,10 @@ def test_cli_backtest_on_synthetic_sample(tmp_path: Path) -> None:
     assert len(report["store_folds"]) >= 2
     assert "per_format" in report["breakdowns"]
     assert "official" in report["list_behaviour"]
+    assert "detectability_coverage" in report
+    assert 0.0 <= float(report["detectability_coverage"]["coverage_share"]) <= 1.0
+    assert int(report["detectability_coverage"]["window_days"]) == 14
+    md_text = md_path.read_text(encoding="utf-8")
+    assert "Detectability & Blind-Spot Coverage" in md_text
     loaded = json.loads(json_path.read_text(encoding="utf-8"))
     assert loaded["metadata"]["dataset_name"] == SAMPLE_DATASET_NAME
