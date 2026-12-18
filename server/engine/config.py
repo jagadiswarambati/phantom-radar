@@ -154,3 +154,16 @@ class EngineConfig:
     systemic_min_affected_stores: int = 2
     systemic_high_posterior: float = 0.70
     systemic_stocking_lookback_days: int = 60
+
+    # Onset & cause hypotheses (Pillar P2, Prompt 7B)
+    onset_max_lookback_days: int = 90
+    onset_pre_run_padding_days: int = 2
+    onset_interval_tail_alpha: float = 0.05
+    onset_prior_floor: float = 1e-3
+    onset_max_rate_penalty: float = 4.0
+    cause_receiving_lookback_days: int = 5
+    cause_receiving_lookahead_days: int = 2
+    cause_receiving_max_sales_ratio: float = 0.25
+    cause_transposition_min_uplift: float = 0.15
+    cause_frozen_min_days: int = 4
+    cause_min_expected_lost: float = 0.5

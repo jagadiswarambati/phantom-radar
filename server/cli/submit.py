@@ -47,16 +47,6 @@ from engine.systemic import (
 )
 from engine.typology import to_official_predicted_type
 
-from cli._r1_io import (
-    load_master_metadata as _load_master_metadata,
-)
-from cli._r1_io import (
-    load_sku_margins as _load_sku_margins,
-)
-from cli._r1_io import (
-    load_store_arrays as _load_store_arrays,
-)
-
 CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 
 

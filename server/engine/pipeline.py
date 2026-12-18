@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from collections.abc import Set as AbstractSet
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
 
+from engine.causes import evaluate_cause_hypotheses
 from engine.config import EngineConfig
 from engine.demand import (
     ChainSignals,
@@ -39,6 +40,7 @@ from engine.learned import (
     precompute_store_learned_context,
     score_batch_with_learned_bundle,
 )
+from engine.onset import estimate_onset_interval
 from engine.optimise import (
     OptimiseCandidate,
     estimate_p_delisted,
@@ -51,6 +53,10 @@ from engine.typology import classify_candidate, to_official_predicted_type
 
 def _empty_evidence() -> dict[str, Any]:
     return {}
+
+
+def _empty_hypotheses() -> list[dict[str, Any]]:
+    return []
 
 
 @dataclass(frozen=True)
@@ -73,6 +79,11 @@ class EngineCandidate:
     evidence: dict[str, Any] = field(default_factory=_empty_evidence)
     is_hypothesis: bool = False
     is_decoy: bool = False
+    onset_earliest: date | None = None
+    onset_most_likely: date | None = None
+    onset_latest: date | None = None
+    expected_lost_since_onset: float | None = None
+    cause_hypotheses: list[dict[str, Any]] = field(default_factory=_empty_hypotheses)
 
 
 @dataclass(frozen=True)
@@ -442,12 +453,14 @@ def run_store_pipeline(
     sku_meta_map: Mapping[str, SkuMetaFeatures] | None = None,
     store_meta: StoreMetaFeatures | None = None,
     holidays: Sequence[HolidayEntry] = (),
+    deliveries_visible: bool | None = None,
 ) -> StorePipelineResult:
     """Run causal demand estimation, HMM filter, L4 features, L7 typology, and template reasons."""
     cfg = config if config is not None else EngineConfig()
     slot_fill = cfg.official_slot_fill if official_slot_fill is None else official_slot_fill
     date_list = list(dates)
     sku_list = list(sku_ids)
+    sku_index_by_id = {sid: idx for idx, sid in enumerate(sku_list)}
     resolved_margins = _resolve_sku_margins(sku_list, sku_margins)
     n_skus = len(sku_list)
     n_days = len(date_list)
@@ -603,7 +616,76 @@ def run_store_pipeline(
                         decoys_demoted_total += int(
                             day_cands[0].evidence.get("decoys_demoted_total", 0)
                         )
-                candidates.extend(day_cands)
+                enriched_day_cands: list[EngineCandidate] = []
+                for dc in day_cands:
+                    k_idx = sku_index_by_id.get(dc.sku_id)
+                    if k_idx is None:
+                        enriched_day_cands.append(dc)
+                        continue
+                    onset_est = estimate_onset_interval(
+                        dates=date_list,
+                        day_idx=d_idx,
+                        post_hist_row=post_hist[k_idx],
+                        silent_hist_row=silent_hist[k_idx],
+                        units_sold_row=units_sold[k_idx],
+                        recorded_row=recorded[k_idx],
+                        expected_demand_row=demand_est.expected_demand[k_idx],
+                        closed_days=closed_days,
+                        config=cfg,
+                    )
+                    causes_res = evaluate_cause_hypotheses(
+                        day_idx=d_idx,
+                        sku_idx=k_idx,
+                        onset_idx=onset_est.onset_idx_most_likely,
+                        silent_days=dc.silent_days,
+                        expected_lost_units=(
+                            onset_est.expected_lost_since_onset
+                            if onset_est.expected_lost_since_onset > 0.0
+                            else dc.expected_lost_units
+                        ),
+                        last_on_hand=dc.last_on_hand,
+                        units_sold_row=units_sold[k_idx],
+                        on_hand_row=on_hand[k_idx],
+                        recorded_row=recorded[k_idx],
+                        feature_context=feat_ctx,
+                        evidence_values=dc.evidence,
+                        deliveries_visible=deliveries_visible,
+                        config=cfg,
+                    )
+                    hyps_list = [h.to_dict() for h in causes_res.hypotheses]
+                    ev_upd = dict(dc.evidence)
+                    ev_upd["onset_earliest"] = (
+                        onset_est.onset_earliest.isoformat()
+                        if onset_est.onset_earliest is not None
+                        else None
+                    )
+                    ev_upd["onset_most_likely"] = (
+                        onset_est.onset_most_likely.isoformat()
+                        if onset_est.onset_most_likely is not None
+                        else None
+                    )
+                    ev_upd["onset_latest"] = (
+                        onset_est.onset_latest.isoformat()
+                        if onset_est.onset_latest is not None
+                        else None
+                    )
+                    ev_upd["onset_expected_lost_units"] = onset_est.expected_lost_since_onset
+                    ev_upd["onset_interval_mass"] = onset_est.interval_mass
+                    ev_upd["cause_hypotheses"] = hyps_list
+                    if causes_res.disabled_causes:
+                        ev_upd["disabled_causes"] = dict(causes_res.disabled_causes)
+                    enriched_day_cands.append(
+                        replace(
+                            dc,
+                            evidence=ev_upd,
+                            onset_earliest=onset_est.onset_earliest,
+                            onset_most_likely=onset_est.onset_most_likely,
+                            onset_latest=onset_est.onset_latest,
+                            expected_lost_since_onset=onset_est.expected_lost_since_onset,
+                            cause_hypotheses=hyps_list,
+                        )
+                    )
+                candidates.extend(enriched_day_cands)
 
             step = step_filter_day(
                 state,
