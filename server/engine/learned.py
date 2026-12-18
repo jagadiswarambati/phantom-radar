@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import math
 from collections.abc import Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
@@ -526,6 +527,7 @@ def build_day_candidate_features(
     holidays: Sequence[HolidayEntry] = (),
     on_promo_target_day: NDArray[np.bool_] | None = None,
     pool_size: int | None = None,
+    systemic_skus: AbstractSet[str] | None = None,
     config: EngineConfig | None = None,
 ) -> DayCandidateBatch:
     """Select top-K rule candidates (on_hand > 0 at D-1) and compute exact causal D-1 features.
@@ -703,6 +705,7 @@ def build_day_candidate_features(
         opt_inputs,
         objective=cfg.optimise_objective,
         max_items=k_limit,
+        systemic_skus=systemic_skus,
         config=cfg,
     )
 

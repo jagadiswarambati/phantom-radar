@@ -164,6 +164,7 @@ def rank_candidates(
     max_items: int | None = None,
     category_cap: int | None = None,
     suppressed_skus: AbstractSet[str] | None = None,
+    systemic_skus: AbstractSet[str] | None = None,
     config: EngineConfig | None = None,
 ) -> OptimiseResult:
     """Rank eligible candidates into a strictly ordered, budget-capped list.
@@ -191,10 +192,13 @@ def rank_candidates(
         )
 
     apply_suppression = cfg.repeat_policy == "product" and bool(suppressed_skus)
+    apply_systemic = cfg.systemic_router_enabled and bool(systemic_skus)
     eligible = [
         c
         for c in candidates
-        if c.has_stock and (not apply_suppression or c.sku_id not in (suppressed_skus or ()))
+        if c.has_stock
+        and (not apply_suppression or c.sku_id not in (suppressed_skus or ()))
+        and (not apply_systemic or c.sku_id not in (systemic_skus or ()))
     ]
     if not eligible:
         return OptimiseResult(

@@ -34,5 +34,6 @@ web/coverage/
 web/playwright-report/
 web/test-results/
 
-# Temporary reports
+# Temporary reports and submission zips
 reports/*.tmp
+dist/

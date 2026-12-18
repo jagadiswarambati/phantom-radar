@@ -20,12 +20,17 @@ from app.domain.models import (
     Sku,
     SourceKind,
     Store,
+    SystemicIssue,
 )
 from app.repositories.sqlite import SQLAlchemySystemMetadataRepository, create_session_factory
 from app.settings import get_database_url
 from engine.config import EngineConfig
 from engine.demand import ChainSignalAccumulator
 from engine.pipeline import run_store_pipeline
+from engine.systemic import (
+    SystemicSignalAccumulator,
+    collect_store_morning_systemic_inputs,
+)
 from numpy.typing import NDArray
 
 
@@ -194,6 +199,51 @@ def run_detect_basic(
             )
         chain_signals = accumulator.build()
 
+        # Pass 1b: compute causal cross-store systemic issues (< D) for HQ queue & routing
+        sys_acc = SystemicSignalAccumulator(dates=dates, sku_ids=sku_ids, config=cfg)
+        for sid in store_ids:
+            u_sold, on_h, on_p, rec = _load_store_arrays(
+                con, sid, dates_d64, skus_arr, stock_col=stock_col
+            )
+            post_b, sil_b, oh_b, lost_b, elig_b = collect_store_morning_systemic_inputs(
+                dates=dates,
+                sku_ids=sku_ids,
+                store_format=store_formats.get(sid, "standard"),
+                units_sold=u_sold,
+                on_hand=on_h,
+                recorded=rec,
+                on_promo=on_p,
+                chain_signals=chain_signals,
+                config=cfg,
+            )
+            sys_acc.add_store(
+                store_id=sid,
+                recorded=rec,
+                units_sold=u_sold,
+                on_hand=on_h,
+                posterior_before_day=post_b,
+                silent_days_before_day=sil_b,
+                last_on_hand_before_day=oh_b,
+                expected_lost_before_day=lost_b,
+                eligible_mask=elig_b,
+            )
+        sys_res = sys_acc.build()
+        sys_entities = [
+            SystemicIssue(
+                issue_id=f"sys_{iss.issue_date.isoformat()}_{iss.sku_id}",
+                issue_date=iss.issue_date,
+                sku_id=iss.sku_id,
+                affected_store_ids=iss.affected_store_ids,
+                affected_store_count=iss.affected_store_count,
+                onset_date=iss.onset_date,
+                estimated_lost_units=iss.estimated_lost_units,
+                summary=iss.summary,
+                source=source_kind,
+                created_at=now,
+            )
+            for iss in sys_res.issues
+        ]
+
         # Pass 2: estimate demand, run HMM filter, and score each store one at a time
         all_candidates: list[Candidate] = []
         all_filter_states: list[FilterState] = []
@@ -212,6 +262,7 @@ def run_detect_basic(
                 store_format=store_formats.get(sid, "standard"),
                 chain_signals=chain_signals,
                 sku_categories=sku_categories if sku_categories else None,
+                systemic_skus_by_date=sys_res.systemic_skus_by_date,
                 config=cfg,
                 log_disabled_features=(store_idx == 0),
             )
@@ -267,6 +318,7 @@ def run_detect_basic(
 
     meta_repo.replace_candidates_for_source(str(source_kind), all_candidates)
     meta_repo.replace_filter_states_for_source(str(source_kind), all_filter_states)
+    meta_repo.replace_systemic_issues_for_source(str(source_kind), sys_entities)
     return source_kind, all_candidates
 
 

@@ -8,6 +8,7 @@ import sys
 import tempfile
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
@@ -835,6 +836,7 @@ def run_layer_ablations(
         cfg: EngineConfig,
         *,
         use_pre_rate_lost: bool,
+        systemic_skus_by_date: Mapping[date, AbstractSet[str]] | None = None,
     ) -> MetricWithCI:
         _build_base_snaps()
         all_cands: list[EngineCandidate] = []
@@ -857,6 +859,9 @@ def run_layer_ablations(
                 expected_lost_units=exp_lost_override,
                 feature_context=fctx,
                 day_idx=d_idx,
+                systemic_skus=(
+                    systemic_skus_by_date.get(td) if systemic_skus_by_date is not None else None
+                ),
                 config=cfg,
                 official_slot_fill=True,
             )
@@ -869,8 +874,15 @@ def run_layer_ablations(
         cfg: EngineConfig,
         use_chain: bool = True,
         use_pre_rate_lost: bool = True,
+        systemic_skus_by_date: Mapping[date, AbstractSet[str]] | None = None,
     ) -> MetricWithCI:
-        if use_chain and cfg == cfg_full and use_pre_rate_lost and full_metric is not None:
+        if (
+            use_chain
+            and cfg == cfg_full
+            and use_pre_rate_lost
+            and systemic_skus_by_date is None
+            and full_metric is not None
+        ):
             return full_metric
         if use_chain and (
             cfg.weekday_min_factor == cfg_full.weekday_min_factor
@@ -879,7 +891,12 @@ def run_layer_ablations(
             and cfg.promo_max_lift == cfg_full.promo_max_lift
             and cfg.trend_damping == cfg_full.trend_damping
         ):
-            return _run_from_snaps(label, cfg, use_pre_rate_lost=use_pre_rate_lost)
+            return _run_from_snaps(
+                label,
+                cfg,
+                use_pre_rate_lost=use_pre_rate_lost,
+                systemic_skus_by_date=systemic_skus_by_date,
+            )
         all_cands: list[EngineCandidate] = []
         csig = chain_signals if use_chain else None
         for sid in dev_stores:
@@ -985,10 +1002,88 @@ def run_layer_ablations(
         ),
     ]
 
+    # Build early-window calibrated systemic routing map strictly using < min(emit_dates)
+    from engine.systemic import (
+        SystemicSignalAccumulator,
+        collect_store_morning_systemic_inputs,
+    )
+
+    sys_acc = SystemicSignalAccumulator(dates=dates, sku_ids=sku_ids, config=cfg_full)
+    for sid in dev_stores:
+        u, oh, op, rec = store_data[sid]
+        post_b, sil_b, oh_b, lost_b, elig_b = collect_store_morning_systemic_inputs(
+            dates=dates,
+            sku_ids=sku_ids,
+            store_format=store_formats.get(sid, "Market"),
+            units_sold=u,
+            on_hand=oh,
+            recorded=rec,
+            on_promo=op,
+            chain_signals=chain_signals,
+            config=cfg_full,
+        )
+        sys_acc.add_store(
+            store_id=sid,
+            recorded=rec,
+            units_sold=u,
+            on_hand=oh,
+            posterior_before_day=post_b,
+            silent_days_before_day=sil_b,
+            last_on_hand_before_day=oh_b,
+            expected_lost_before_day=lost_b,
+            eligible_mask=elig_b,
+        )
+    early_cutoff = min(emit_dates) if emit_dates else dates[-1]
+    cal_sys = sys_acc.calibrate_thresholds_before(cutoff_date=early_cutoff)
+    sys_res = sys_acc.build(
+        share_threshold=cal_sys.share_threshold,
+        min_duration_days=cal_sys.min_duration_days,
+    )
+    sys_on_cfg = EngineConfig(
+        **{
+            **cfg_full.__dict__,
+            "systemic_router_enabled": True,
+            "systemic_share_threshold": cal_sys.share_threshold,
+            "systemic_min_duration_days": cal_sys.min_duration_days,
+        }
+    )
+    sys_off_cfg = EngineConfig(**{**cfg_full.__dict__, "systemic_router_enabled": False})
+
+    variants_with_sys: list[
+        tuple[str, EngineConfig, bool, bool, Mapping[date, AbstractSet[str]] | None]
+    ] = []
+    for name, v_cfg, use_ch, use_pre in variants:
+        variants_with_sys.append((name, v_cfg, use_ch, use_pre, None))
+    variants_with_sys.append(
+        (
+            f"+ Systemic router ON (share>={cal_sys.share_threshold:.2f}, "
+            f"dur>={cal_sys.min_duration_days}d)",
+            sys_on_cfg,
+            True,
+            True,
+            sys_res.systemic_skus_by_date,
+        )
+    )
+    variants_with_sys.append(
+        (
+            "- Systemic router OFF",
+            sys_off_cfg,
+            True,
+            True,
+            None,
+        )
+    )
+
     results: list[dict[str, Any]] = []
     full_p20: float | None = None
-    for name, v_cfg, use_ch, use_pre in variants:
-        m = _run_variant(name, v_cfg, use_chain=use_ch, use_pre_rate_lost=use_pre)
+    for name, v_cfg, use_ch, use_pre, sys_map in variants_with_sys:
+        m = _run_variant(
+            name,
+            v_cfg,
+            use_chain=use_ch,
+            use_pre_rate_lost=use_pre,
+            systemic_skus_by_date=sys_map,
+        )
         if full_p20 is None:
             full_p20 = m.precision_at_20
         results.append(

@@ -1059,3 +1059,34 @@ class SQLAlchemySystemMetadataRepository:
                     db.execute(insert(FilterStateORM), rows)
             db.commit()
             return len(states)
+
+    def replace_systemic_issues_for_source(
+        self,
+        source: str,
+        issues: list[SystemicIssue],
+    ) -> int:
+        """Replace HQ systemic issue records for `source` in batched inserts."""
+        with self._session_factory() as db:
+            db.execute(delete(SystemicIssueORM).where(SystemicIssueORM.source == source))
+            if issues:
+                batch_size = 5000
+                for start in range(0, len(issues), batch_size):
+                    chunk = issues[start : start + batch_size]
+                    rows = [
+                        {
+                            "issue_id": iss.issue_id,
+                            "issue_date": iss.issue_date,
+                            "sku_id": iss.sku_id,
+                            "affected_store_ids_json": list(iss.affected_store_ids),
+                            "affected_store_count": iss.affected_store_count,
+                            "onset_date": iss.onset_date,
+                            "estimated_lost_units": iss.estimated_lost_units,
+                            "summary": iss.summary,
+                            "source": str(iss.source),
+                            "created_at": iss.created_at,
+                        }
+                        for iss in chunk
+                    ]
+                    db.execute(insert(SystemicIssueORM), rows)
+            db.commit()
+            return len(issues)

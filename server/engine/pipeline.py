@@ -222,6 +222,7 @@ def select_morning_candidates(
     day_idx: int = 0,
     sku_margins: Sequence[float | None] | None = None,
     suppressed_skus: AbstractSet[str] | None = None,
+    systemic_skus: AbstractSet[str] | None = None,
     config: EngineConfig | None = None,
     official_slot_fill: bool | None = None,
 ) -> list[EngineCandidate]:
@@ -355,6 +356,7 @@ def select_morning_candidates(
         objective=cfg.optimise_objective,
         max_items=cfg.max_per_store_day,
         suppressed_skus=suppressed_skus,
+        systemic_skus=systemic_skus,
         config=cfg,
     )
 
@@ -428,6 +430,7 @@ def run_store_pipeline(
     official_slot_fill: bool | None = None,
     emit_dates: frozenset[date] | None = None,
     suppressed_skus_by_date: Mapping[date, AbstractSet[str]] | None = None,
+    systemic_skus_by_date: Mapping[date, AbstractSet[str]] | None = None,
     learned_bundle: LearnedModelBundle | None = None,
     sku_meta_map: Mapping[str, SkuMetaFeatures] | None = None,
     store_meta: StoreMetaFeatures | None = None,
@@ -518,6 +521,11 @@ def run_store_pipeline(
                         learned_context=learned_ctx,
                         holidays=holidays,
                         on_promo_target_day=promo_mat[:, d_idx],
+                        systemic_skus=(
+                            systemic_skus_by_date.get(target_date)
+                            if systemic_skus_by_date is not None
+                            else None
+                        ),
                         config=cfg,
                     )
                     choices = score_batch_with_learned_bundle(
@@ -571,6 +579,11 @@ def run_store_pipeline(
                         suppressed_skus=(
                             suppressed_skus_by_date.get(target_date)
                             if suppressed_skus_by_date is not None
+                            else None
+                        ),
+                        systemic_skus=(
+                            systemic_skus_by_date.get(target_date)
+                            if systemic_skus_by_date is not None
                             else None
                         ),
                         config=cfg,

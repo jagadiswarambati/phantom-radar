@@ -19,6 +19,7 @@ CI only calls `make` targets, so the laptop and CI run the same commands (RULES 
 | `e2e` | `make setup`, Chromium install, `make e2e` (Playwright against the production build and the API on sample data) | none | Prompt 1 (trivial test), grows with Prompts 4B, 15 onward |
 | `audit` | `make setup`, `make audit` | none | Prompt 1 |
 | `secrets` | gitleaks over the full git history | none | Prompt 1 |
+| `asof-sample` | `make setup-server`, `make verify-asof-sample` (no-look-ahead sample parity check) | none | Prompt 10B |
 | `ci-green` | verifies every job above (and every later required job) succeeded | all required jobs | Prompt 1 |
 | `docker` | build both images, start Compose, smoke-test `/healthz` | none | Prompt 14B |
 | `postgres` | repository and row-level-security tests against a `postgres:16` service container | none | Prompt 26 |

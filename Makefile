@@ -4,7 +4,7 @@
 	test test-server test-web \
 	e2e audit audit-server audit-web \
 	ci ci-full \
-	profile migrate seed-synthetic seed-real train impact submit submit-sample verify-real backtest
+	profile migrate seed-synthetic seed-real train impact submit submit-sample verify-asof-sample verify-real backtest
 
 setup: setup-server setup-web
 
@@ -21,7 +21,7 @@ dev:
 lint: lint-server lint-web
 
 lint-server:
-	cd server && uv run ruff check . ../scripts/check_ci.py && uv run ruff format --check . ../scripts/check_ci.py && uv run lint-imports && uv run python ../scripts/check_ci.py
+	cd server && uv run ruff check . ../scripts && uv run ruff format --check . ../scripts && uv run lint-imports && uv run python ../scripts/check_ci.py
 
 lint-web:
 	cd web && pnpm lint && pnpm exec prettier --check .
@@ -83,8 +83,11 @@ submit:
 submit-sample:
 	cd server && uv run python -m cli.submit --sample
 
+verify-asof-sample:
+	cd server && uv run python ../scripts/verify_asof.py --sample
+
 verify-real:
-	cd server && uv run python -m cli.profile && uv run pytest tests_real/test_r1_real.py -v && uv run python ../data/raw/evaluate.py --submission ../reports/R1_predictions_dev.csv --truth ../data/raw/data/dev_truth.csv --out ../reports/r1_dev_score.json
+	cd server && uv run python -m cli.profile && uv run pytest tests_real/test_r1_real.py -v && uv run python ../data/raw/evaluate.py --submission ../reports/R1_predictions_dev.csv --truth ../data/raw/data/dev_truth.csv --out ../reports/r1_dev_score.json && uv run python ../scripts/validate_submission.py ../submission/R1_predictions.csv --store-master ../data/raw/data/store_master.csv && uv run python ../scripts/verify_asof.py
 
 backtest:
 	cd server && uv run python -m cli.backtest

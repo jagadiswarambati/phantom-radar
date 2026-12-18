@@ -143,3 +143,12 @@ class EngineConfig:
     impact_store_similarity_high: float = 1.15
     impact_mc_simulations: int = 5000
     impact_mc_seed: int = 20260903
+
+    # Systemic router (Pillar P1, Prompt 7A)
+    systemic_router_enabled: bool = False  # ON only if neutral or better on earlier windows
+    systemic_share_threshold: float = 0.50
+    systemic_min_duration_days: int = 3
+    systemic_min_stocking_stores: int = 3
+    systemic_min_affected_stores: int = 2
+    systemic_high_posterior: float = 0.70
+    systemic_stocking_lookback_days: int = 60

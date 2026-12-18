@@ -32,6 +32,10 @@ from engine.learned import (
     StoreMetaFeatures,
 )
 from engine.pipeline import EngineCandidate, run_store_pipeline
+from engine.systemic import (
+    SystemicSignalAccumulator,
+    collect_store_morning_systemic_inputs,
+)
 from engine.typology import to_official_predicted_type
 from numpy.typing import NDArray
 
@@ -134,6 +138,27 @@ def export_submission_csv(
                 writer.writerow([field_values[col.field] for col in fmt.columns])
                 total_written += 1
     return total_written
+
+
+def _read_obs_max_date(resolved_data: Path, *, use_sample: bool) -> date | None:
+    obs_path = (
+        resolved_data / "observations_sample.csv"
+        if use_sample
+        else resolved_data / "daily_sales_inventory.parquet"
+    )
+    if not obs_path.is_file():
+        return None
+    con = duckdb.connect(":memory:")
+    try:
+        rel = (
+            con.read_csv(str(obs_path), header=True)
+            if use_sample
+            else con.read_parquet(str(obs_path))
+        )
+        rows = rel.aggregate("MAX(CAST(date AS DATE))").limit(1).fetchall()
+        return rows[0][0] if rows and isinstance(rows[0][0], date) else None
+    finally:
+        con.close()
 
 
 def _has_trainable_truth(
@@ -263,6 +288,7 @@ def run_submit(
     *,
     data_dir: Path | None = None,
     samples_dir: Path | None = None,
+    out_dir: Path | None = None,
     test_output_path: Path | None = None,
     dev_output_path: Path | None = None,
     raw_root: Path | None = None,
@@ -286,19 +312,34 @@ def run_submit(
     )
     fmt = load_submission_format(format_path)
     resolved_samples = samples_dir if samples_dir is not None else repo_root / "data" / "samples"
-    resolved_raw_root = raw_root if raw_root is not None else resolve_r1_data_dir().parent
     resolved_data = (
         data_dir
         if data_dir is not None
         else (resolved_samples if use_sample else resolve_r1_data_dir())
     )
+    if (
+        not use_sample
+        and data_dir is not None
+        and not (resolved_data / "daily_sales_inventory.parquet").is_file()
+        and (resolved_data / "data" / "daily_sales_inventory.parquet").is_file()
+    ):
+        resolved_data = resolved_data / "data"
+    resolved_raw_root = (
+        raw_root
+        if raw_root is not None
+        else (resolved_data.parent if data_dir is not None else resolve_r1_data_dir().parent)
+    )
     out_test = (
         test_output_path
         if test_output_path is not None
         else (
-            repo_root / "reports" / "submission_sample.csv"
-            if use_sample
-            else repo_root / "submission" / "R1_predictions.csv"
+            out_dir / ("submission_sample.csv" if use_sample else "R1_predictions.csv")
+            if out_dir is not None
+            else (
+                repo_root / "reports" / "submission_sample.csv"
+                if use_sample
+                else repo_root / "submission" / "R1_predictions.csv"
+            )
         )
     )
     out_dev = (
@@ -339,17 +380,29 @@ def run_submit(
                 )
             )
         )
+        effective_as_of = as_of_date
+        if effective_as_of is None and default_model.is_file():
+            obs_max = _read_obs_max_date(resolved_data, use_sample=use_sample)
+            max_dev_end = date.fromisoformat(cfg.official_dev_end)
+            if obs_max is not None and obs_max <= max_dev_end:
+                cached_meta = LearnedModelBundle.from_json_str(
+                    default_model.read_text(encoding="utf-8")
+                ).metadata
+                cached_cutoff = str(cached_meta.get("label_cutoff_date") or "")
+                if cached_cutoff > (obs_max - timedelta(days=1)).isoformat():
+                    effective_as_of = obs_max
+
         if model_path is not None and model_path.is_file():
             learned_bundle = LearnedModelBundle.from_json_str(
                 model_path.read_text(encoding="utf-8")
             )
-        elif as_of_date is not None:
+        elif effective_as_of is not None:
             if trainable:
                 with tempfile.TemporaryDirectory() as tmp_m:
                     as_of_model, _rep = run_train(
                         data_dir=resolved_data,
                         use_sample=use_sample,
-                        as_of_date=as_of_date,
+                        as_of_date=effective_as_of,
                         model_out_path=Path(tmp_m) / cfg.learned_model_filename,
                         report_out_dir=Path(tmp_m),
                         write_docs=False,
@@ -474,6 +527,41 @@ def run_submit(
             )
         chain_signals = accumulator.build()
 
+        systemic_by_date = None
+        if cfg.systemic_router_enabled:
+            sys_acc = SystemicSignalAccumulator(dates=full_dates, sku_ids=sku_ids, config=cfg)
+            for sid in store_ids:
+                u_sold, on_h, on_p, rec = _load_store_arrays(
+                    con,
+                    sid,
+                    dates_d64,
+                    skus_arr,
+                    has_on_hand_eod=has_on_hand_eod,
+                )
+                post_b, sil_b, oh_b, lost_b, elig_b = collect_store_morning_systemic_inputs(
+                    dates=full_dates,
+                    sku_ids=sku_ids,
+                    store_format=store_formats.get(sid, "Market"),
+                    units_sold=u_sold,
+                    on_hand=on_h,
+                    recorded=rec,
+                    on_promo=on_p,
+                    chain_signals=chain_signals,
+                    config=cfg,
+                )
+                sys_acc.add_store(
+                    store_id=sid,
+                    recorded=rec,
+                    units_sold=u_sold,
+                    on_hand=on_h,
+                    posterior_before_day=post_b,
+                    silent_days_before_day=sil_b,
+                    last_on_hand_before_day=oh_b,
+                    expected_lost_before_day=lost_b,
+                    eligible_mask=elig_b,
+                )
+            systemic_by_date = sys_acc.build().systemic_skus_by_date
+
         # Pass 2: run pure causal detection store-by-store and collect dev + test candidates
         test_cands: list[EngineCandidate] = []
         dev_cands: list[EngineCandidate] = []
@@ -503,6 +591,7 @@ def run_submit(
                 log_disabled_features=(idx_s == 0),
                 official_slot_fill=True,
                 emit_dates=emit_dates,
+                systemic_skus_by_date=systemic_by_date,
                 learned_bundle=learned_bundle,
                 sku_meta_map=sku_meta_map,
                 store_meta=store_meta_map.get(sid) if store_meta_map is not None else None,
@@ -620,6 +709,12 @@ def main() -> int:
         help="Optional directory containing main R1 parquet + masters (supports as-of folders).",
     )
     parser.add_argument(
+        "--out-dir",
+        type=Path,
+        default=None,
+        help="Optional output directory where R1_predictions.csv is written.",
+    )
+    parser.add_argument(
         "--as-of",
         type=str,
         default=None,
@@ -635,6 +730,7 @@ def main() -> int:
     cutoff = date.fromisoformat(args.as_of) if args.as_of else None
     test_rows, dev_rows, _eval_res, scorer_msg = run_submit(
         data_dir=args.data_dir,
+        out_dir=args.out_dir,
         use_sample=bool(args.sample),
         as_of_date=cutoff,
         run_official_eval=not bool(args.no_eval),

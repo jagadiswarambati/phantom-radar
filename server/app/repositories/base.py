@@ -197,3 +197,9 @@ class SystemMetadataRepository(Protocol):
         source: str,
         states: list[FilterState],
     ) -> int: ...
+
+    def replace_systemic_issues_for_source(
+        self,
+        source: str,
+        issues: list[SystemicIssue],
+    ) -> int: ...
