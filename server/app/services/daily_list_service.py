@@ -41,20 +41,37 @@ class DailyListService:
         )
 
     def list_stores(self, scope: Scope) -> list[StoreMasterRow]:
-        """List stores permitted by `scope`, reading DB stores or falling back to `store_master`."""
+        """List stores permitted by `scope`, preferring real `store_master` rows when seeded."""
         meta_by_id: dict[str, StoreMasterRow] = {}
         if self._file_repo is not None:
             meta_by_id = {s.store_id: s for s in self._file_repo.load_all_stores()}
 
         eff_scope = scope
         db_stores = self._repo.list_stores(scope)
-        if not db_stores and self._file_repo is not None and scope.role in CHAIN_WIDE_ROLES:
-            all_ids = frozenset(meta_by_id.keys()).union(scope.allowed_store_ids)
-            eff_scope = Scope(user_id=scope.user_id, role=scope.role, allowed_store_ids=all_ids)
-            db_stores = self._repo.list_stores(eff_scope)
+        has_real_master = any(m.source == "real" for m in meta_by_id.values())
+        if scope.role in CHAIN_WIDE_ROLES and self._file_repo is not None:
+            if not db_stores:
+                all_ids = frozenset(meta_by_id.keys()).union(scope.allowed_store_ids)
+                eff_scope = Scope(user_id=scope.user_id, role=scope.role, allowed_store_ids=all_ids)
+                db_stores = self._repo.list_stores(eff_scope)
+            elif has_real_master:
+                # Expand chain-wide roles across real master stores when real stores are in DB.
+                all_real_scope = Scope(
+                    user_id=scope.user_id,
+                    role=scope.role,
+                    allowed_store_ids=frozenset(meta_by_id.keys()),
+                )
+                real_in_db = self._repo.list_stores(all_real_scope)
+                if real_in_db:
+                    eff_scope = Scope(
+                        user_id=scope.user_id,
+                        role=scope.role,
+                        allowed_store_ids=scope.allowed_store_ids.union(meta_by_id.keys()),
+                    )
+                    db_stores = self._repo.list_stores(eff_scope)
 
         if db_stores:
-            return [
+            enriched = [
                 StoreMasterRow(
                     store_id=s.store_id,
                     name=s.name,
@@ -68,6 +85,9 @@ class DailyListService:
                 )
                 for s in db_stores
             ]
+            # Sort real/master stores first so `/app` selects a store with predictions by default.
+            enriched.sort(key=lambda r: (0 if r.store_id in meta_by_id else 1, r.store_id))
+            return enriched
 
         if self._file_repo is not None:
             return self._file_repo.list_stores(eff_scope)

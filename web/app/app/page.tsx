@@ -32,9 +32,21 @@ export default function AppListPage() {
           return;
         }
         setStores(res.stores);
-        const firstId = res.stores[0]?.store_id ?? "";
-        setSelectedStore(firstId);
-        if (!firstId) {
+        let chosenStore = res.stores[0]?.store_id ?? "";
+        // Pick the first accessible store that actually has prediction dates if possible.
+        for (const candidate of res.stores.slice(0, 30)) {
+          try {
+            const datesRes = await ds.getDates(candidate.store_id);
+            if (datesRes.dates.length > 0) {
+              chosenStore = candidate.store_id;
+              break;
+            }
+          } catch {
+            // Try next store
+          }
+        }
+        setSelectedStore(chosenStore);
+        if (!chosenStore) {
           setLoading(false);
         }
       } catch (err) {
@@ -216,10 +228,10 @@ export default function AppListPage() {
       {loading ? <Spinner label="Loading Today's 20 list..." /> : null}
       {error ? <ErrorState message={error} /> : null}
 
-      {!loading && !error && listData && listData.items.length === 0 ? (
+      {!loading && !error && (!listData || listData.items.length === 0) ? (
         <EmptyState
-          title="No candidates for this store and date"
-          description="Select another date or run prediction generation first."
+          title="No predictions for this store and date"
+          description="This store has no prediction rows in R1_predictions_dev.csv / submission/R1_predictions.csv. Pick a real STR-* store or run `make submit`."
         />
       ) : null}
 
