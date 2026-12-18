@@ -391,9 +391,15 @@ export default function LandingPage() {
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-4">
           <Link
             href="/"
-            className="rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+            aria-label="Phantom Radar home"
+            className="shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
           >
-            <Logo variant="full" />
+            <span className="sm:hidden">
+              <Logo variant="compact" />
+            </span>
+            <span className="hidden sm:inline-flex">
+              <Logo variant="full" />
+            </span>
           </Link>
 
           <nav
@@ -430,7 +436,7 @@ export default function LandingPage() {
             </Link>
             <Link
               href={isSnapshot ? "/app" : "/login"}
-              className="inline-flex min-h-[44px] items-center rounded-lg bg-[var(--tomato)] px-3.5 text-sm font-semibold text-[var(--tomato-ink)] hover:bg-[var(--tomato-hover)]"
+              className="inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-lg bg-[var(--tomato)] px-3.5 text-sm font-semibold text-[var(--tomato-ink)] hover:bg-[var(--tomato-hover)]"
             >
               {isSnapshot ? "Open the demo" : "Open app"}
             </Link>
