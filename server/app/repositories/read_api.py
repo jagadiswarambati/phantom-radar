@@ -154,14 +154,10 @@ class FileReadRepository:
                         region=region,
                         city=str(city_raw).strip() if city_raw and str(city_raw).strip() else None,
                         state=(
-                            str(state_raw).strip()
-                            if state_raw and str(state_raw).strip()
-                            else None
+                            str(state_raw).strip() if state_raw and str(state_raw).strip() else None
                         ),
                         label_split=(
-                            str(split_raw).strip()
-                            if split_raw and str(split_raw).strip()
-                            else None
+                            str(split_raw).strip() if split_raw and str(split_raw).strip() else None
                         ),
                         source=str(src_raw).strip() if src_raw else source_kind,
                     )
@@ -338,16 +334,25 @@ class FileReadRepository:
         history_limit = max(days + 120, 180)
         con = duckdb.connect(":memory:")
         try:
-            reader_fn = "read_parquet(?)" if obs_kind == "parquet" else "read_csv_auto(?)"
-            sql = (
+            parquet_sql = (
                 "SELECT CAST(date AS DATE) AS obs_date, "
                 "CAST(units_sold AS DOUBLE) AS units_sold, "
                 "CAST(on_hand_eod AS DOUBLE) AS on_hand_eod, "
                 "COALESCE(CAST(on_promo AS BOOLEAN), FALSE) AS on_promo "
-                f"FROM {reader_fn} "  # noqa: S608 - reader_fn selected from fixed allowlist
+                "FROM read_parquet(?) "
                 "WHERE store_id = ? AND sku_id = ? AND CAST(date AS DATE) <= CAST(? AS DATE) "
                 "ORDER BY obs_date DESC LIMIT ?"
             )
+            csv_sql = (
+                "SELECT CAST(date AS DATE) AS obs_date, "
+                "CAST(units_sold AS DOUBLE) AS units_sold, "
+                "CAST(on_hand_eod AS DOUBLE) AS on_hand_eod, "
+                "COALESCE(CAST(on_promo AS BOOLEAN), FALSE) AS on_promo "
+                "FROM read_csv_auto(?) "
+                "WHERE store_id = ? AND sku_id = ? AND CAST(date AS DATE) <= CAST(? AS DATE) "
+                "ORDER BY obs_date DESC LIMIT ?"
+            )
+            sql = parquet_sql if obs_kind == "parquet" else csv_sql
             fetched = con.execute(
                 sql,
                 [str(obs_path), store_id, sku_id, end_date.isoformat(), history_limit],
@@ -387,9 +392,7 @@ class FileReadRepository:
             and (pt.on_hand_eod is None or pt.on_hand_eod > 0.0)
         ]
         recent_28 = valid_prior[-28:]
-        usual_rate_28d = (
-            round(sum(recent_28) / len(recent_28), 3) if recent_28 else None
-        )
+        usual_rate_28d = round(sum(recent_28) / len(recent_28), 3) if recent_28 else None
 
         visible_rows = tuple(all_points[-days:])
         return SkuSeriesResult(

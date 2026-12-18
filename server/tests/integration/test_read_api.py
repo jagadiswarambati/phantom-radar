@@ -18,6 +18,7 @@ from app.settings import Settings
 from cli.create_admin import create_admin_interactive
 from cli.export_snapshot import export_snapshot
 from cli.submit import run_submit
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 CSRF_HEADERS = {
@@ -28,7 +29,7 @@ CSRF_HEADERS = {
 
 def _setup_sample_env(
     tmp_path: Path,
-) -> tuple[TestClient, TestClient, TestClient, TestClient, Path, Path]:
+) -> tuple[FastAPI, TestClient, TestClient, TestClient, TestClient, Path, Path]:
     repo_root = Path(__file__).resolve().parents[3]
     samples_dir = repo_root / "data" / "samples"
     pred_csv = tmp_path / "sample_dev_preds.csv"
@@ -133,12 +134,12 @@ def _setup_sample_env(
         == 200
     )
     _ = datetime.now(UTC)
-    return anon, admin_client, mgr_client, analyst_client, samples_dir, pred_csv
+    return app, anon, admin_client, mgr_client, analyst_client, samples_dir, pred_csv
 
 
 def test_read_api_auth_scoping_validation_and_payloads(tmp_path: Path) -> None:
     """Verify 401/403 scoping, parameter validation, and real rows on synthetic sample."""
-    anon, _admin, mgr, analyst, samples_dir, pred_csv = _setup_sample_env(tmp_path)
+    app, anon, _admin, mgr, analyst, samples_dir, pred_csv = _setup_sample_env(tmp_path)
 
     # 401 when unauthenticated
     assert anon.get("/v1/stores").status_code == 401
@@ -158,9 +159,7 @@ def test_read_api_auth_scoping_validation_and_payloads(tmp_path: Path) -> None:
     # Cross-store reads return 403 for S001 manager requesting S002
     assert mgr.get("/v1/dates?store_id=S002").status_code == 403
     assert mgr.get("/v1/lists?store_id=S002&date=2026-08-01").status_code == 403
-    assert (
-        mgr.get("/v1/series?store_id=S002&sku_id=SKU0001&end_date=2026-08-01").status_code == 403
-    )
+    assert mgr.get("/v1/series?store_id=S002&sku_id=SKU0001&end_date=2026-08-01").status_code == 403
 
     # Validation checks
     assert mgr.get("/v1/dates?store_id=BAD;STORE").status_code == 422
@@ -200,7 +199,7 @@ def test_read_api_auth_scoping_validation_and_payloads(tmp_path: Path) -> None:
     # Missing file returns plain 404
     cfg_missing = tmp_path / "empty_missing"
     cfg_missing.mkdir()
-    mgr.app.state.read_api_config = FileReadConfig(  # type: ignore[union-attr]
+    app.state.read_api_config = FileReadConfig(
         raw_data_dir=cfg_missing,
         predictions_dev_path=cfg_missing / "missing_dev.csv",
         predictions_test_path=cfg_missing / "missing_test.csv",

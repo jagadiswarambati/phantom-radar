@@ -10,10 +10,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, ConfigDict
 
 from app.domain.scope import Scope
-from app.repositories.base import ScopeError
-from app.repositories.read_api import FileReadConfig, MissingArtifactError
 from app.security.policy import require_scope
-from app.services.read_api_service import ReadApiService
+from app.services.read_api_service import (
+    ReadApiService,
+    ReadArtifactMissingError,
+    ReadConfig,
+    StoreScopeDeniedError,
+)
 from app.settings import get_raw_data_dir, resolve_r1_data_dir, resolve_repo_path
 
 router = APIRouter(prefix="/v1", tags=["read-api"])
@@ -96,15 +99,15 @@ class EvidenceResponseSchema(BaseModel):
     report: dict[str, Any]
 
 
-def get_read_api_config_from_app(request: Request) -> FileReadConfig:
+def get_read_api_config_from_app(request: Request) -> ReadConfig:
     """Resolve configured read-API file locations from `app.state` or safe defaults."""
-    cfg: FileReadConfig | None = getattr(request.app.state, "read_api_config", None)
+    cfg: ReadConfig | None = getattr(request.app.state, "read_api_config", None)
     if cfg is not None:
         return cfg
     raw_dir = resolve_r1_data_dir(resolve_repo_path(get_raw_data_dir()))
     if not raw_dir.is_dir():
         raw_dir = Path(get_raw_data_dir())
-    return FileReadConfig(
+    return ReadConfig(
         raw_data_dir=raw_dir,
         predictions_dev_path=resolve_repo_path("./reports/R1_predictions_dev.csv"),
         predictions_test_path=resolve_repo_path("./submission/R1_predictions.csv"),
@@ -125,9 +128,9 @@ async def get_dates(
     """List dates with predictions for `store_id`."""
     try:
         dates = service.list_dates(scope, store_id=store_id)
-    except ScopeError as exc:
+    except StoreScopeDeniedError as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
-    except MissingArtifactError as exc:
+    except ReadArtifactMissingError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     return DatesResponseSchema(store_id=store_id, dates=dates)
 
@@ -145,9 +148,9 @@ async def get_lists(
     """Return up to 20 ranked predictions for `(store_id, date)`."""
     try:
         res = service.get_daily_list(scope, store_id=store_id, target_date=target_date)
-    except ScopeError as exc:
+    except StoreScopeDeniedError as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
-    except MissingArtifactError as exc:
+    except ReadArtifactMissingError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     return ReadListResponseSchema(
         store_id=res.store_id,
@@ -190,9 +193,9 @@ async def get_series(
             end_date=end_date,
             days=days,
         )
-    except ScopeError as exc:
+    except StoreScopeDeniedError as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
-    except MissingArtifactError as exc:
+    except ReadArtifactMissingError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     return SkuSeriesResponseSchema(
         store_id=res.store_id,
@@ -221,6 +224,6 @@ async def get_evidence(
     del scope
     try:
         res = service.get_evidence()
-    except MissingArtifactError as exc:
+    except ReadArtifactMissingError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     return EvidenceResponseSchema(file_date=res.file_date, report=res.report)

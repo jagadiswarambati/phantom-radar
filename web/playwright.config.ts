@@ -20,8 +20,8 @@ export default defineConfig({
   ],
   webServer: {
     command: useProdServer
-      ? "pnpm exec next start --port 3000"
-      : "pnpm exec next dev --port 3000",
+      ? "node ./node_modules/next/dist/bin/next start --port 3000"
+      : "node ./node_modules/next/dist/bin/next dev --port 3000",
     url: "http://127.0.0.1:3000",
     reuseExistingServer: !process.env.CI,
     timeout: 120000,

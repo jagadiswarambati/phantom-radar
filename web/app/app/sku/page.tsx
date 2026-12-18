@@ -19,16 +19,15 @@ function SkuDetailInner() {
   const targetDate = params.get("date") ?? "";
   const ds = useMemo(() => createDataSource(), []);
 
+  const hasRequiredParams = Boolean(storeId && skuId && targetDate);
   const [item, setItem] = useState<ListItem | null>(null);
   const [labelSplit, setLabelSplit] = useState<string | null>(null);
   const [series, setSeries] = useState<SkuSeriesResponse | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(hasRequiredParams);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!storeId || !skuId || !targetDate) {
-      setError("Missing store, sku, or date query parameters.");
-      setLoading(false);
+    if (!hasRequiredParams) {
       return;
     }
     let active = true;
@@ -64,10 +63,13 @@ function SkuDetailInner() {
     return () => {
       active = false;
     };
-  }, [ds, storeId, skuId, targetDate]);
+  }, [ds, hasRequiredParams, storeId, skuId, targetDate]);
 
   const showDevLabel =
     labelSplit === "dev_labelled" && Boolean(item?.known_label);
+  const effectiveError = !hasRequiredParams
+    ? "Missing store, sku, or date query parameters."
+    : error;
 
   return (
     <AppShell activePath="/app/sku">
@@ -84,9 +86,9 @@ function SkuDetailInner() {
       </div>
 
       {loading ? <Spinner label="Loading 60-day SKU series..." /> : null}
-      {error ? <ErrorState message={error} /> : null}
+      {effectiveError ? <ErrorState message={effectiveError} /> : null}
 
-      {!loading && !error && series ? (
+      {!loading && !effectiveError && series ? (
         <div className="space-y-4">
           <Card>
             <div className="flex flex-wrap items-start justify-between gap-3">
