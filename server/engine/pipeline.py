@@ -29,6 +29,16 @@ from engine.filter import (
     init_filter_state,
     step_filter_day,
 )
+from engine.learned import (
+    HolidayEntry,
+    LearnedModelBundle,
+    SkuMetaFeatures,
+    StoreLearnedContext,
+    StoreMetaFeatures,
+    build_day_candidate_features,
+    precompute_store_learned_context,
+    score_batch_with_learned_bundle,
+)
 from engine.optimise import (
     OptimiseCandidate,
     estimate_p_delisted,
@@ -418,6 +428,10 @@ def run_store_pipeline(
     official_slot_fill: bool | None = None,
     emit_dates: frozenset[date] | None = None,
     suppressed_skus_by_date: Mapping[date, AbstractSet[str]] | None = None,
+    learned_bundle: LearnedModelBundle | None = None,
+    sku_meta_map: Mapping[str, SkuMetaFeatures] | None = None,
+    store_meta: StoreMetaFeatures | None = None,
+    holidays: Sequence[HolidayEntry] = (),
 ) -> StorePipelineResult:
     """Run causal demand estimation, HMM filter, L4 features, L7 typology, and template reasons."""
     cfg = config if config is not None else EngineConfig()
@@ -472,33 +486,103 @@ def run_store_pipeline(
     decoys_in_top_20_total = 0
     decoys_demoted_total = 0
 
+    use_learned = cfg.ranker == "learned" and learned_bundle is not None
+    learned_ctx: StoreLearnedContext | None = (
+        precompute_store_learned_context(
+            dates=date_list,
+            sku_ids=sku_list,
+            units_sold=units_sold,
+            on_hand=on_hand,
+            recorded=recorded,
+            on_promo=on_promo,
+            sku_meta_map=sku_meta_map,
+            store_meta=store_meta,
+            config=cfg,
+        )
+        if use_learned
+        else None
+    )
+
     if n_skus > 0 and n_days > 0:
         for d_idx, target_date in enumerate(date_list):
             should_emit = emit_dates is None or target_date in emit_dates
             if should_emit and (slot_fill or np.any(state.silent_days >= cfg.min_silent_days)):
-                day_cands = select_morning_candidates(
-                    store_id=store_id,
-                    target_date=target_date,
-                    state_before_day=state,
-                    expected_demand=demand_est.expected_demand[:, d_idx],
-                    abstain=demand_est.abstain[:, d_idx],
-                    expected_lost_units=None,
-                    feature_context=feat_ctx,
-                    day_idx=d_idx,
-                    sku_margins=resolved_margins,
-                    suppressed_skus=(
-                        suppressed_skus_by_date.get(target_date)
-                        if suppressed_skus_by_date is not None
-                        else None
-                    ),
-                    config=cfg,
-                    official_slot_fill=slot_fill,
-                )
-                if day_cands:
-                    decoys_in_top_20_total += int(day_cands[0].evidence.get("decoys_in_top_20", 0))
-                    decoys_demoted_total += int(
-                        day_cands[0].evidence.get("decoys_demoted_total", 0)
+                if use_learned and learned_bundle is not None and learned_ctx is not None:
+                    batch = build_day_candidate_features(
+                        store_id=store_id,
+                        target_date=target_date,
+                        day_idx=d_idx,
+                        state_before_day=state,
+                        demand_estimate=demand_est,
+                        feature_context=feat_ctx,
+                        learned_context=learned_ctx,
+                        holidays=holidays,
+                        on_promo_target_day=promo_mat[:, d_idx],
+                        config=cfg,
                     )
+                    choices = score_batch_with_learned_bundle(
+                        batch,
+                        learned_bundle,
+                        max_items=cfg.max_per_store_day,
+                        config=cfg,
+                    )
+                    day_cands = []
+                    for ch in choices:
+                        oi = ch.orig_idx
+                        ev = dict(batch.evidence_dicts[oi])
+                        ev["rank"] = ch.rank
+                        ev["confidence_label"] = "estimated hit chance (calibrated on dev stores)"
+                        ev["learned_raw_margin"] = round(ch.raw_margin, 4)
+                        ev["learned_type_probs"] = [round(v, 4) for v in ch.type_probs]
+                        ev["predicted_type"] = ch.predicted_type
+                        reason = build_reason(batch.rule_candidate_types[oi], ev, config=cfg)
+                        day_cands.append(
+                            EngineCandidate(
+                                store_id=store_id,
+                                sku_id=ch.sku_id,
+                                candidate_date=target_date,
+                                rank=ch.rank,
+                                score=min(1.0, max(0.0, round(ch.calibrated_prob, 4))),
+                                candidate_type=batch.rule_candidate_types[oi],
+                                scope_flag="store_local",
+                                reason=reason,
+                                silent_days=batch.silent_days[oi],
+                                expected_daily=round(batch.expected_dailies[oi], 3),
+                                expected_lost_units=round(batch.expected_lost_units[oi], 2),
+                                last_on_hand=round(batch.last_on_hands[oi], 2),
+                                predicted_type=ch.predicted_type,
+                                evidence=ev,
+                                is_hypothesis=batch.rule_is_hypotheses[oi],
+                                is_decoy=(ch.predicted_type == "delisted"),
+                            )
+                        )
+                    decoys_in_top_20_total += sum(1 for c in day_cands if c.is_decoy)
+                else:
+                    day_cands = select_morning_candidates(
+                        store_id=store_id,
+                        target_date=target_date,
+                        state_before_day=state,
+                        expected_demand=demand_est.expected_demand[:, d_idx],
+                        abstain=demand_est.abstain[:, d_idx],
+                        expected_lost_units=None,
+                        feature_context=feat_ctx,
+                        day_idx=d_idx,
+                        sku_margins=resolved_margins,
+                        suppressed_skus=(
+                            suppressed_skus_by_date.get(target_date)
+                            if suppressed_skus_by_date is not None
+                            else None
+                        ),
+                        config=cfg,
+                        official_slot_fill=slot_fill,
+                    )
+                    if day_cands:
+                        decoys_in_top_20_total += int(
+                            day_cands[0].evidence.get("decoys_in_top_20", 0)
+                        )
+                        decoys_demoted_total += int(
+                            day_cands[0].evidence.get("decoys_demoted_total", 0)
+                        )
                 candidates.extend(day_cands)
 
             step = step_filter_day(

@@ -33,6 +33,8 @@ class ChainSignals:
     sku_obs_cum_count: NDArray[np.int64] | None = None
     chain_obs_cum_sales: NDArray[np.float64] | None = None
     chain_obs_cum_count: NDArray[np.int64] | None = None
+    sku_silent_daily_count: NDArray[np.int64] | None = None
+    sku_active_daily_count: NDArray[np.int64] | None = None
 
 
 @dataclass(frozen=True)
@@ -166,6 +168,8 @@ class ChainSignalAccumulator:
         self._sku_daily_count = np.zeros((n_skus, n_days), dtype=np.int64)
         self._sku_obs_daily_sales = np.zeros((n_skus, n_days), dtype=np.float64)
         self._sku_obs_daily_count = np.zeros((n_skus, n_days), dtype=np.int64)
+        self._sku_silent_daily_count = np.zeros((n_skus, n_days), dtype=np.int64)
+        self._sku_active_daily_count = np.zeros((n_skus, n_days), dtype=np.int64)
         self._format_wd_sales: dict[str, NDArray[np.float64]] = {}
         self._format_wd_count: dict[str, NDArray[np.int64]] = {}
         self._weekdays = np.array([d.weekday() for d in dates], dtype=np.int64)
@@ -203,6 +207,8 @@ class ChainSignalAccumulator:
         )
         self._sku_obs_daily_sales += np.where(obs_valid, units_sold, 0.0)
         self._sku_obs_daily_count += obs_valid.astype(np.int64)
+        self._sku_silent_daily_count += (obs_valid & (units_sold == 0.0)).astype(np.int64)
+        self._sku_active_daily_count += obs_valid.astype(np.int64)
 
         if store_format not in self._format_wd_sales:
             self._format_wd_sales[store_format] = np.zeros((7, len(self._dates)), dtype=np.float64)
@@ -232,6 +238,8 @@ class ChainSignalAccumulator:
             sku_obs_cum_count=np.cumsum(self._sku_obs_daily_count, axis=1),
             chain_obs_cum_sales=np.cumsum(self._sku_obs_daily_sales.sum(axis=0)),
             chain_obs_cum_count=np.cumsum(self._sku_obs_daily_count.sum(axis=0)),
+            sku_silent_daily_count=self._sku_silent_daily_count,
+            sku_active_daily_count=self._sku_active_daily_count,
         )
 
 

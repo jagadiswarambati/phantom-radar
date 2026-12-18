@@ -675,6 +675,8 @@ Why a hidden-state model and not a classifier · how leakage is prevented (show 
 
 The code, documentation and this specification were produced with AI assistance (Claude for specification, prompts and review, Gemini Antigravity for implementation). The team declares this as the organisers require, reads and understands every module, and verifies behaviour through the tests listed above. Metrics are reported only from commands in `docs/EVIDENCE.md`. Confirm with the organisers that AI-written code is permitted for the prototype stage.
 
+> **Manual Gate Item M31 (`dev_labels` Training Permission):** Before submitting the learned re-ranker (`EngineConfig.ranker = "learned"`, trained strictly on public `dev_truth.csv` from the 13 `dev_labelled` stores up to `2026-09-02`) for official evaluation, confirm with the R1 organisers that training on public `dev_labels` / `dev_truth` is permitted. If disallowed, switch `EngineConfig.ranker` back to `"rules"` (the Prompt 8 rule-based ranker, which uses zero labels and remains intact behind the `ranker` config toggle).
+
 ## 13. Team
 
 Trailblazers, MLRIT Hyderabad. *Names and roles: fill in.*

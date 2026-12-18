@@ -9,6 +9,7 @@ import argparse
 import csv
 import subprocess
 import sys
+import tempfile
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -23,6 +24,12 @@ from engine.demand import ChainSignalAccumulator
 from engine.evaluation.local_scorer import (
     EvaluationResult,
     evaluate_csv_files,
+)
+from engine.learned import (
+    HolidayEntry,
+    LearnedModelBundle,
+    SkuMetaFeatures,
+    StoreMetaFeatures,
 )
 from engine.pipeline import EngineCandidate, run_store_pipeline
 from engine.typology import to_official_predicted_type
@@ -227,6 +234,7 @@ def run_submit(
     as_of_date: date | None = None,
     format_path: Path | None = None,
     run_official_eval: bool = True,
+    model_path: Path | None = None,
     config: EngineConfig | None = None,
 ) -> tuple[int, int, EvaluationResult | None, str]:
     """Generate official test + dev prediction CSVs directly from files (no DB/network)."""
@@ -265,6 +273,67 @@ def run_submit(
 
     store_formats, sku_categories = _load_master_metadata(resolved_data, use_sample=use_sample)
     sku_margins = _load_sku_margins(resolved_data, use_sample=use_sample)
+
+    learned_bundle: LearnedModelBundle | None = None
+    sku_meta_map: dict[str, SkuMetaFeatures] | None = None
+    store_meta_map: dict[str, StoreMetaFeatures] | None = None
+    holidays: tuple[HolidayEntry, ...] = ()
+    if cfg.ranker == "learned":
+        from cli.train import load_learned_static_metadata, run_train
+
+        sku_meta_map, store_meta_map, _ls, _cv, _sv, holidays = load_learned_static_metadata(
+            resolved_data, use_sample=use_sample
+        )
+        default_model = (
+            model_path
+            if model_path is not None
+            else (
+                repo_root
+                / "models"
+                / (
+                    f"sample_{cfg.learned_model_filename}"
+                    if use_sample
+                    else cfg.learned_model_filename
+                )
+            )
+        )
+        if as_of_date is not None:
+            with tempfile.TemporaryDirectory() as tmp_m:
+                as_of_model, _rep = run_train(
+                    data_dir=resolved_data,
+                    use_sample=use_sample,
+                    as_of_date=as_of_date,
+                    model_out_path=Path(tmp_m) / cfg.learned_model_filename,
+                    report_out_dir=Path(tmp_m),
+                    write_docs=False,
+                    config=cfg,
+                )
+                learned_bundle = LearnedModelBundle.from_json_str(
+                    as_of_model.read_text(encoding="utf-8")
+                )
+        else:
+            if not default_model.is_file():
+                if use_sample:
+                    with tempfile.TemporaryDirectory() as tmp_rep:
+                        run_train(
+                            data_dir=resolved_data,
+                            use_sample=True,
+                            model_out_path=default_model,
+                            report_out_dir=Path(tmp_rep),
+                            write_docs=False,
+                            config=cfg,
+                        )
+                else:
+                    run_train(
+                        data_dir=resolved_data,
+                        use_sample=False,
+                        model_out_path=default_model,
+                        write_docs=False,
+                        config=cfg,
+                    )
+            learned_bundle = LearnedModelBundle.from_json_str(
+                default_model.read_text(encoding="utf-8")
+            )
 
     con = duckdb.connect(":memory:")
     try:
@@ -384,6 +453,10 @@ def run_submit(
                 log_disabled_features=(idx_s == 0),
                 official_slot_fill=True,
                 emit_dates=emit_dates,
+                learned_bundle=learned_bundle,
+                sku_meta_map=sku_meta_map,
+                store_meta=store_meta_map.get(sid) if store_meta_map is not None else None,
+                holidays=holidays,
             )
             for c in res.candidates:
                 if c.candidate_date in test_dates:

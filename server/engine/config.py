@@ -100,3 +100,24 @@ class EngineConfig:
     backtest_holdout_end: str = "2026-09-02"
     backtest_store_folds: int = 5
     backtest_fold_days: int = 7
+
+    # Gated learned re-ranker on public dev labels (Prompt 9B; adopted via store-CV gate)
+    ranker: str = "learned"  # "rules" | "learned"
+    learned_candidate_pool_size: int = 200
+    learned_min_pool_recall: float = 0.90
+    learned_seed: int = 42
+    learned_cutoff_date: str = "2026-07-26"
+    learned_inner_val_days: int = 14
+    learned_n_estimators: int = 250
+    learned_learning_rate: float = 0.05
+    learned_num_leaves: int = 31
+    learned_max_depth: int = 5
+    learned_min_child_samples: int = 50
+    learned_early_stopping_rounds: int = 25
+    learned_big_jump_min_units: float = 5.0
+    learned_big_jump_ratio: float = 0.5
+    learned_promo_window_days: int = 14
+    learned_zero_window_days: int = 60
+    learned_holiday_cap_days: int = 30
+    learned_type_confidence_min: float = 0.40
+    learned_model_filename: str = "learned_ranker.json"

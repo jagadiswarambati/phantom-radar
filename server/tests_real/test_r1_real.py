@@ -155,3 +155,17 @@ def test_real_runner_matches_local_scorer_and_backtest_report_exists() -> None:
         data = json.loads(bt_reports[-1].read_text(encoding="utf-8"))
         assert data["metadata"]["dataset_name"] == OFFICIAL_DATASET_NAME
         assert data["metadata"]["holdout_read_count"] >= 1
+
+
+def test_real_learned_ranker_validation_report_and_dev_parity() -> None:
+    """Prompt 9B validation report & trained model exist locally with >=90% pool recall."""
+    repo_root = Path(__file__).resolve().parents[2]
+    val_json = repo_root / "reports" / "learned_ranker_validation.json"
+    model_json = repo_root / "models" / "learned_ranker.json"
+    assert val_json.is_file(), f"Missing {val_json}; run make train first"
+    assert model_json.is_file(), f"Missing {model_json}; run make train first"
+
+    rep = json.loads(val_json.read_text(encoding="utf-8"))
+    assert rep["dataset_name"] == OFFICIAL_DATASET_NAME
+    assert rep["pool_positive_recall"] >= 0.90
+    assert rep["learned_heldout"]["precision_at_20"] >= rep["rules_heldout"]["precision_at_20"]
