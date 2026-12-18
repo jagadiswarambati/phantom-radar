@@ -28,6 +28,44 @@
   --delisted: #505a6e;
   --delisted-ink: #ffffff;
   --delisted-soft: #edf0f5;
+
+  /* Motion & interaction tokens (flat, tactile retail physics) */
+  --dur-instant: 90ms;
+  --dur-fast: 150ms;
+  --dur-base: 240ms;
+  --dur-slow: 420ms;
+  --dur-exit: 150ms;
+  --dur-enter: 210ms;
+  --dur-move: 340ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-spring: linear(
+    0,
+    0.009,
+    0.035 2.1%,
+    0.141,
+    0.281 6.7%,
+    0.723 12.9%,
+    0.938 16.7%,
+    1.017,
+    1.077,
+    1.121,
+    1.149 24.3%,
+    1.159,
+    1.163,
+    1.161,
+    1.154 29.9%,
+    1.129 32.8%,
+    1.051 39.6%,
+    1.017 43.1%,
+    0.991,
+    0.977 51%,
+    0.974 53.8%,
+    0.975 57.1%,
+    0.997 69.8%,
+    1.003 76.9%,
+    1
+  );
 }
 
 :root[data-theme="dark"] {
@@ -163,5 +201,503 @@ body {
   .radar-sweep-animate {
     animation: none;
     transform: translateX(46%);
+  }
+
+  .pr-reveal,
+  .pr-reveal[data-revealed="false"],
+  .pr-split-word {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: opacity var(--dur-fast) linear !important;
+    animation: none !important;
+  }
+
+  .pr-pointer-tilt,
+  .pr-sticker-peel:hover,
+  .pr-tape-wiggle:hover {
+    transform: none !important;
+  }
+
+  .pr-scroll-progress,
+  .pr-timeline-progress,
+  .pr-sticky-shrink {
+    animation: none !important;
+    transform: none !important;
+  }
+
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
+}
+
+/* ── Content Visibility & Clip Utilities ───────────────────────────── */
+.pr-cv-auto {
+  content-visibility: auto;
+}
+
+.pr-clip-x {
+  overflow-x: clip;
+}
+
+/* ── Progressive Enhancement Reveals (no-JS always visible) ────────── */
+.pr-reveal {
+  opacity: 1;
+  transform: none;
+}
+
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  .pr-reveal[data-revealed="false"] {
+    opacity: 0;
+  }
+
+  .pr-reveal[data-reveal="rise"][data-revealed="false"] {
+    transform: translate3d(0, 14px, 0);
+  }
+
+  .pr-reveal[data-reveal="stamp"][data-revealed="false"] {
+    transform: scale(0.96) rotate(-1deg);
+  }
+
+  .pr-reveal[data-revealed="true"] {
+    opacity: 1;
+    transform: none;
+    transition:
+      opacity var(--dur-base) var(--ease-out),
+      transform var(--dur-slow) var(--ease-spring);
+    transition-delay: calc(var(--i, 0) * 45ms);
+  }
+
+  .pr-split-word {
+    display: inline-block;
+    animation: prWordRise var(--dur-slow) var(--ease-out) both;
+    animation-delay: calc(var(--i, 0) * 42ms);
+  }
+}
+
+@keyframes prWordRise {
+  from {
+    opacity: 0.01;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* ── Scroll-Driven Animations (Baseline; Firefox needs 1ms duration) ─ */
+@keyframes prGrowX {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes prGrowY {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes prHeaderCompact {
+  from {
+    border-bottom-color: var(--border-subtle);
+  }
+  to {
+    border-bottom-color: var(--ink);
+  }
+}
+
+.pr-scroll-progress {
+  transform: scaleX(0);
+}
+
+.pr-timeline-progress {
+  transform: scaleY(1);
+  transform-origin: top;
+}
+
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .pr-scroll-progress {
+      animation: prGrowX 1ms linear both;
+      animation-timeline: scroll(root block);
+    }
+
+    .pr-timeline-progress {
+      animation: prGrowY 1ms linear both;
+      animation-timeline: view();
+      animation-range: entry 10% exit 70%;
+    }
+
+    .pr-sticky-shrink {
+      animation: prHeaderCompact 1ms linear both;
+      animation-timeline: scroll(root block);
+      animation-range: 0px 120px;
+    }
+  }
+}
+
+/* ── Flat Tactile Cursor-Reactive Micro-Interactions ───────────────── */
+.pr-pointer-tilt[data-pointer-tilt="true"] {
+  transform: perspective(900px)
+    rotateY(calc(var(--rx, 0) * var(--tilt-max, 3.5deg)))
+    rotateX(calc(var(--ry, 0) * var(--tilt-max, 3.5deg) * -1));
+  transition: transform var(--dur-fast) var(--ease-out);
+  will-change: transform;
+}
+
+.pr-pointer-edge {
+  border-color: var(--border-sand);
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pr-pointer-field[data-pointer-active="true"] .pr-pointer-edge {
+    border-color: var(--ink);
+  }
+
+  .pr-sticker-peel {
+    transition: transform var(--dur-base) var(--ease-spring);
+  }
+
+  .pr-sticker-peel:hover {
+    transform: translate3d(0, -2px, 0) rotate(-2deg);
+  }
+
+  .pr-tape-wiggle {
+    transition: transform var(--dur-base) var(--ease-spring);
+  }
+
+  .pr-tape-wiggle:hover {
+    transform: rotate(1.5deg);
+  }
+
+  .pr-hover-lift {
+    transition:
+      transform var(--dur-fast) var(--ease-out),
+      border-color var(--dur-fast) var(--ease-out);
+  }
+
+  .pr-hover-lift:hover {
+    transform: translate3d(0, -2px, 0);
+    border-color: var(--ink);
+  }
+}
+
+@media (hover: none) {
+  .pr-hover-only {
+    display: none !important;
+  }
+
+  .pr-pointer-tilt {
+    transform: none !important;
+  }
+}
+
+/* ── Hard-Edged Flat Clip-Path Circle Reveal (no blur/gradient) ────── */
+.pr-clip-wipe {
+  clip-path: circle(
+    150% at calc(var(--px, 0.5) * 100%) calc(var(--py, 0.5) * 100%)
+  );
+  transition: clip-path var(--dur-slow) var(--ease-out);
+}
+
+/* ── Native Dialog, Popover & Toast @starting-style Transitions ────── */
+dialog.pr-dialog {
+  color: var(--ink);
+  background: var(--bg-surface);
+  border: 1.5px solid var(--ink);
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    transform var(--dur-base) var(--ease-out),
+    display var(--dur-fast) allow-discrete,
+    overlay var(--dur-fast) allow-discrete;
+}
+
+dialog.pr-dialog::backdrop {
+  background-color: rgba(20, 23, 31, 0.5);
+  opacity: 1;
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    display var(--dur-fast) allow-discrete,
+    overlay var(--dur-fast) allow-discrete;
+}
+
+@starting-style {
+  dialog.pr-dialog[open] {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.98);
+  }
+  dialog.pr-dialog[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+dialog.pr-sheet {
+  color: var(--ink);
+  background: var(--bg-surface);
+  border: 1.5px solid var(--ink);
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    transform var(--dur-base) var(--ease-out),
+    display var(--dur-fast) allow-discrete,
+    overlay var(--dur-fast) allow-discrete;
+}
+
+dialog.pr-sheet::backdrop {
+  background-color: rgba(20, 23, 31, 0.5);
+  opacity: 1;
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    display var(--dur-fast) allow-discrete,
+    overlay var(--dur-fast) allow-discrete;
+}
+
+@starting-style {
+  dialog.pr-sheet[open] {
+    opacity: 0;
+    transform: translate3d(0, 24px, 0);
+  }
+  dialog.pr-sheet[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+[popover].pr-popover {
+  margin: 0;
+  opacity: 0;
+  transform: translate3d(0, 4px, 0);
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out),
+    display var(--dur-fast) allow-discrete,
+    overlay var(--dur-fast) allow-discrete;
+}
+
+[popover].pr-popover:popover-open {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+@starting-style {
+  [popover].pr-popover:popover-open {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0);
+  }
+}
+
+.pr-toast {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition:
+    opacity var(--dur-base) var(--ease-out),
+    transform var(--dur-base) var(--ease-out);
+}
+
+@starting-style {
+  .pr-toast {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+}
+
+/* ── CSS Anchor Positioning (with @supports not fallback) ──────────── */
+@supports (anchor-name: --pr-anchor) and (position-area: bottom) {
+  .pr-anchored-panel {
+    position: fixed;
+    inset: auto;
+    position-area: bottom span-right;
+    position-try-fallbacks: flip-block, flip-inline;
+    margin-top: 6px;
+  }
+
+  .pr-tooltip-panel {
+    position: fixed;
+    inset: auto;
+    position-area: top center;
+    position-try-fallbacks: flip-block;
+    margin-bottom: 6px;
+  }
+}
+
+@supports not (anchor-name: --pr-anchor) {
+  .pr-anchored-panel,
+  .pr-tooltip-panel {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+  }
+}
+
+/* ── Container-Query Card Layouts ──────────────────────────────────── */
+.pr-cq-host {
+  container-type: inline-size;
+}
+
+.pr-cq-price-tag {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: 1fr;
+}
+
+@container (min-width: 520px) {
+  .pr-cq-price-tag {
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+  }
+}
+
+/* ── View Transitions (React 19.3 <ViewTransition>) ────────────────── */
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-group(app-sidebar),
+::view-transition-group(site-header) {
+  animation: none;
+  z-index: 40;
+}
+
+::view-transition-old(app-sidebar),
+::view-transition-old(site-header) {
+  display: none;
+}
+
+::view-transition-new(app-sidebar),
+::view-transition-new(site-header) {
+  animation: none;
+}
+
+::view-transition-group(.morph) {
+  animation-duration: 320ms;
+  animation-timing-function: var(--ease-out);
+}
+
+@keyframes prVtFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes prVtSlide {
+  from {
+    translate: var(--slide-offset, 28px) 0;
+  }
+  to {
+    translate: 0 0;
+  }
+}
+
+::view-transition-old(.nav-forward) {
+  --slide-offset: -28px;
+  animation:
+    var(--dur-exit) var(--ease-in) both prVtFade reverse,
+    var(--dur-move) var(--ease-out) both prVtSlide reverse;
+}
+
+::view-transition-new(.nav-forward) {
+  --slide-offset: 28px;
+  animation:
+    var(--dur-enter) var(--ease-out) var(--dur-exit) both prVtFade,
+    var(--dur-move) var(--ease-out) both prVtSlide;
+}
+
+::view-transition-old(.nav-back) {
+  --slide-offset: 28px;
+  animation:
+    var(--dur-exit) var(--ease-in) both prVtFade reverse,
+    var(--dur-move) var(--ease-out) both prVtSlide reverse;
+}
+
+::view-transition-new(.nav-back) {
+  --slide-offset: -28px;
+  animation:
+    var(--dur-enter) var(--ease-out) var(--dur-exit) both prVtFade,
+    var(--dur-move) var(--ease-out) both prVtSlide;
+}
+
+/* ── Focus-Visible Global Baseline ─────────────────────────────────── */
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* ── Barcode Divider Pattern ───────────────────────────────────────── */
+.pr-barcode {
+  background-image: repeating-linear-gradient(
+    90deg,
+    var(--ink) 0px,
+    var(--ink) 2px,
+    transparent 2px,
+    transparent 4px,
+    var(--ink) 4px,
+    var(--ink) 5px,
+    transparent 5px,
+    transparent 9px,
+    var(--tomato) 9px,
+    var(--tomato) 11px,
+    transparent 11px,
+    transparent 13px
+  );
+}
+
+/* ── Flip Card (Act 4 typology, CSS 3D flip disabled under reduced motion) */
+.pr-flip-card {
+  perspective: 900px;
+}
+
+.pr-flip-inner {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform var(--dur-slow) var(--ease-out);
+}
+
+.pr-flip-card[data-flipped="true"] .pr-flip-inner {
+  transform: rotateY(180deg);
+}
+
+.pr-flip-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.pr-flip-back {
+  transform: rotateY(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pr-flip-inner {
+    transition: none;
+  }
+  .pr-flip-card[data-flipped="true"] .pr-flip-inner {
+    transform: none;
+  }
+  .pr-flip-card[data-flipped="true"] .pr-flip-front {
+    display: none;
+  }
+  .pr-flip-card[data-flipped="false"] .pr-flip-back {
+    display: none;
+  }
+  .pr-flip-back {
+    transform: none;
   }
 }

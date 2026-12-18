@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import json
 import re
 from pathlib import Path
 
@@ -41,6 +42,19 @@ WEB_FORBIDDEN_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("tls_reject_false", re.compile(r"rejectUnauthorized\s*:\s*false")),
     ("node_tls_zero", re.compile(r"NODE_TLS_REJECT_UNAUTHORIZED\s*=\s*['\"]?0")),
 )
+WEB_NO_3D_SOURCE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "forbidden_3d_or_anim_import",
+        re.compile(
+            r"""(?:from\s+|import\s*\(\s*|require\s*\(\s*)['"](?:three|@react-three(?:/[^'"]*)?|gsap|lenis)['"]"""
+        ),
+    ),
+    (
+        "forbidden_webgl_context",
+        re.compile(r"""getContext\s*\(\s*['"](?:experimental-)?webgl2?['"]"""),
+    ),
+)
+WEB_BANNED_PACKAGES: tuple[str, ...] = ("three", "@react-three", "gsap", "lenis")
 
 
 def _rel_posix(path: Path, repo_root: Path) -> str:
@@ -110,11 +124,25 @@ def scan_python_file(path: Path, repo_root: Path) -> list[str]:
 
 
 def scan_web_files(repo_root: Path) -> list[str]:
-    """Scan web TypeScript/JS files (excluding tests and build output) for unsafe sinks."""
+    """Scan web TypeScript/JS files and package.json for unsafe sinks and banned 3D/anim libs."""
     violations: list[str] = []
     web_root = repo_root / "web"
     if not web_root.is_dir():
         return violations
+    pkg_path = web_root / "package.json"
+    if pkg_path.is_file():
+        pkg_data = json.loads(pkg_path.read_text(encoding="utf-8"))
+        for section in ("dependencies", "devDependencies", "optionalDependencies"):
+            deps = pkg_data.get(section, {})
+            if isinstance(deps, dict):
+                for dep_name in deps:
+                    if any(
+                        dep_name == banned or dep_name.startswith(f"{banned}/")
+                        for banned in WEB_BANNED_PACKAGES
+                    ):
+                        violations.append(
+                            f"web/package.json: forbidden dependency `{dep_name}` in `{section}`"
+                        )
     for path in web_root.rglob("*"):
         if not path.is_file():
             continue
@@ -123,10 +151,15 @@ def scan_web_files(repo_root: Path) -> list[str]:
         if path.suffix not in {".ts", ".tsx", ".js", ".mjs", ".cjs"}:
             continue
         rel = _rel_posix(path, repo_root)
+        is_test = "tests" in path.relative_to(web_root).parts
         for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
             for kind, pat in WEB_FORBIDDEN_PATTERNS:
                 if pat.search(line):
                     violations.append(f"{rel}:{lineno}: forbidden web pattern `{kind}`")
+            if not is_test:
+                for kind, pat in WEB_NO_3D_SOURCE_PATTERNS:
+                    if pat.search(line):
+                        violations.append(f"{rel}:{lineno}: forbidden 3D/animation `{kind}`")
     return violations
 
 

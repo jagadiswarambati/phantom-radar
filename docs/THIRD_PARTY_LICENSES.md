@@ -35,6 +35,7 @@ Generated from pinned lockfiles (`server/uv.lock` via Python `importlib.metadata
 | `next` | `16.5.2` | Runtime | MIT | No |
 | `react` | `19.3.1` | Runtime | MIT | No |
 | `react-dom` | `19.3.1` | Runtime | MIT | No |
+| `@axe-core/playwright` | `4.14.1` | Dev | MPL-2.0 | Weak copyleft (dev test dependency only; unmodified library use) |
 | `@playwright/test` | `1.66.0` | Dev | Apache-2.0 | No |
 | `@tailwindcss/turbopack` | `4.3.3` | Dev | MIT | No |
 | `@types/node` | `20.19.43` | Dev | MIT | No |
@@ -55,3 +56,4 @@ Generated from pinned lockfiles (`server/uv.lock` via Python `importlib.metadata
 | `Geist` & `Geist_Mono` fonts (`next/font/google`) | Web typography loaded in `web/app/layout.tsx` | SIL Open Font License 1.1 (`OFL-1.1`) | Verify bundled/CDN font distribution rules |
 | `@img/sharp-win32-x64` | Optional Next.js transitive image-optimization dependency | `Apache-2.0 AND LGPL-3.0-or-later` | Flagged for human confirmation (unmodified binary package, Windows dev host) |
 | `lightningcss` / `axe-core` | Transitive web CSS / Playwright accessibility dev packages | `MPL-2.0` | Weak copyleft (dev tooling only; unmodified use) |
+| `web/components/ui/Icons.tsx` | Original single-stroke inline SVG icon set drawn in-repo | Project (original) | Zero remote icon fonts or third-party icon packages |

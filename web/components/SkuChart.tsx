@@ -1,9 +1,12 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { IntentChartGate } from "@/components/interact";
+import { loadOnIntent } from "@/lib/interact";
 import type { SkuChartProps } from "./SkuChartInner";
 
-const SkuChartDynamic = dynamic(() => import("./SkuChartInner"), {
+const loadSkuChartInner = loadOnIntent(() => import("./SkuChartInner"));
+const SkuChartDynamic = dynamic(loadSkuChartInner, {
   ssr: false,
   loading: () => (
     <div className="flex h-80 w-full items-center justify-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] text-sm text-[var(--ink-muted)]">
@@ -15,7 +18,13 @@ const SkuChartDynamic = dynamic(() => import("./SkuChartInner"), {
 export function SkuChart(props: SkuChartProps) {
   return (
     <div className="space-y-3">
-      <SkuChartDynamic {...props} />
+      <IntentChartGate
+        height={320}
+        label="Chart loads as you approach or scroll here…"
+        onPreload={() => void loadSkuChartInner()}
+      >
+        <SkuChartDynamic {...props} />
+      </IntentChartGate>
       <details className="rounded-lg border border-[var(--border-sand)] bg-[var(--bg-paper-warm)] px-3 py-2 text-xs">
         <summary className="cursor-pointer font-semibold text-[var(--ink)]">
           View data as table ({props.rows.length} days)

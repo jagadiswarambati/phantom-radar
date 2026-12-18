@@ -1,24 +1,32 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { IntentChartGate } from "@/components/interact";
+import { loadOnIntent } from "@/lib/interact";
 import type { StoreDrilldownChartProps } from "./StoreDrilldownChartInner";
 
-const StoreDrilldownDynamic = dynamic(
+const loadStoreDrilldownInner = loadOnIntent(
   () => import("./StoreDrilldownChartInner"),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="flex h-72 w-full items-center justify-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] text-sm text-[var(--ink-muted)]">
-        Loading store timeline...
-      </div>
-    ),
-  },
 );
+const StoreDrilldownDynamic = dynamic(loadStoreDrilldownInner, {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-72 w-full items-center justify-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] text-sm text-[var(--ink-muted)]">
+      Loading store timeline...
+    </div>
+  ),
+});
 
 export function StoreDrilldownChart(props: StoreDrilldownChartProps) {
   return (
     <div className="space-y-2.5">
-      <StoreDrilldownDynamic {...props} />
+      <IntentChartGate
+        height={288}
+        label="Store timeline chart loads on approach…"
+        onPreload={() => void loadStoreDrilldownInner()}
+      >
+        <StoreDrilldownDynamic {...props} />
+      </IntentChartGate>
       <details className="rounded-lg border border-[var(--border-sand)] bg-[var(--bg-paper-warm)] px-3 py-2 text-xs">
         <summary className="cursor-pointer font-semibold text-[var(--ink)]">
           View data as table ({props.daily.length} days)

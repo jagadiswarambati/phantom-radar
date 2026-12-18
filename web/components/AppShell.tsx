@@ -1,18 +1,51 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Logo } from "@/components/brand/Logo";
 import { ThemeToggle } from "@/components/ThemeProvider";
-import { Banner, Button, Spinner } from "@/components/ui";
+import {
+  Banner,
+  Button,
+  Icon,
+  Kbd,
+  Popover,
+  Sheet,
+  Spinner,
+  ToastProvider,
+} from "@/components/ui";
 import {
   createDataSource,
   fetchCurrentUser,
   getDataMode,
   logoutSession,
+  type StoreSummary,
   type UserProfile,
 } from "@/lib/data";
+import {
+  loadOnIntent,
+  shouldIdlePreload,
+  useIntent,
+  useInteractionPolicy,
+} from "@/lib/interact";
+import {
+  NAV_ITEMS,
+  SIDEBAR_COLLAPSED_COOKIE,
+  filterNavForRole,
+  matchNavShortcut,
+  resolveActiveNavItem,
+} from "@/lib/nav";
+import { ShortcutsDialog } from "./shell/ShortcutsDialog";
+import { ShellProvider, useShellContext } from "./shell/ShellContext";
 
 export type AppNavPath =
   | "/app"
@@ -25,120 +58,11 @@ export type AppNavPath =
 interface AppShellProps {
   children: ReactNode;
   activePath?: AppNavPath;
+  initialCollapsed?: boolean;
 }
 
-function NavIcon({
-  kind,
-}: {
-  kind: "today" | "analytics" | "impact" | "about" | "arch";
-}) {
-  if (kind === "today") {
-    return (
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 20 20"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className="h-[18px] w-[18px] shrink-0"
-      >
-        <rect x="4" y="3" width="12" height="14" rx="2" />
-        <path d="M7.5 7.5h5M7.5 10.5h5M7.5 13.5h3.5" />
-      </svg>
-    );
-  }
-  if (kind === "analytics") {
-    return (
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 20 20"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className="h-[18px] w-[18px] shrink-0"
-      >
-        <path d="M3.5 16.5h13" />
-        <rect x="4.5" y="10" width="2.5" height="6.5" rx="0.5" />
-        <rect x="8.75" y="6.5" width="2.5" height="10" rx="0.5" />
-        <rect x="13" y="4" width="2.5" height="12.5" rx="0.5" />
-      </svg>
-    );
-  }
-  if (kind === "impact") {
-    return (
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 20 20"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className="h-[18px] w-[18px] shrink-0"
-      >
-        <path d="M5.5 4.5h9M5.5 8h9M10 4.5a3.2 3.2 0 0 1 0 6.4H6.5L13.5 16" />
-      </svg>
-    );
-  }
-  if (kind === "about") {
-    return (
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 20 20"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className="h-[18px] w-[18px] shrink-0"
-      >
-        <path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H16v14H6.5A2.5 2.5 0 0 0 4 18V4.5Z" />
-        <path d="M4 15.5A2 2 0 0 1 6 13.5h10" />
-      </svg>
-    );
-  }
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 20 20"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="h-[18px] w-[18px] shrink-0"
-    >
-      <rect x="2.5" y="3" width="5" height="5" rx="1" />
-      <rect x="12.5" y="3" width="5" height="5" rx="1" />
-      <rect x="7.5" y="12" width="5" height="5" rx="1" />
-      <path d="M7.5 5.5h5M5 8v2.5h5V12M15 8v2.5h-5" />
-    </svg>
-  );
-}
-
-const PRIMARY_NAV: ReadonlyArray<{
-  href: "/app" | "/app/analytics" | "/app/impact" | "/app/about";
-  label: string;
-  icon: "today" | "analytics" | "impact" | "about";
-}> = [
-  { href: "/app", label: "Today's 20", icon: "today" },
-  { href: "/app/analytics", label: "Analytics", icon: "analytics" },
-  { href: "/app/impact", label: "Impact (₹)", icon: "impact" },
-  { href: "/app/about", label: "How it works & Evidence", icon: "about" },
-];
-
-const ROUTE_TITLES: Record<AppNavPath, string> = {
-  "/app": "Today's 20",
-  "/app/analytics": "Analytics",
-  "/app/impact": "Impact (₹)",
-  "/app/about": "How it works & Evidence",
-  "/app/sku": "SKU Detail",
-  "/app/architecture": "Architecture",
-};
+const loadCommandPalette = loadOnIntent(() => import("./shell/CommandPalette"));
+const CommandPaletteDynamic = dynamic(loadCommandPalette, { ssr: false });
 
 function notifyChartsResize() {
   if (typeof window !== "undefined") {
@@ -146,10 +70,40 @@ function notifyChartsResize() {
   }
 }
 
-export function AppShell({ children, activePath = "/app" }: AppShellProps) {
+function writeCollapsedCookie(collapsed: boolean) {
+  if (typeof document !== "undefined") {
+    document.cookie = `${SIDEBAR_COLLAPSED_COOKIE}=${collapsed ? "1" : "0"}; SameSite=Lax; path=/; max-age=31536000`;
+  }
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) {
+    return false;
+  }
+  const tag = target.tagName.toLowerCase();
+  return (
+    tag === "input" ||
+    tag === "textarea" ||
+    tag === "select" ||
+    target.isContentEditable
+  );
+}
+
+function AppShellInner({
+  children,
+  activePath,
+  initialCollapsed = false,
+}: AppShellProps) {
   const router = useRouter();
   const pathname = usePathname();
   const mode = getDataMode();
+  const policy = useInteractionPolicy();
+  const shellCtx = useShellContext();
+
+  const resolvedNav = activePath
+    ? (NAV_ITEMS.find((i) => i.href === activePath) ??
+      resolveActiveNavItem(pathname))
+    : resolveActiveNavItem(pathname);
 
   const [user, setUser] = useState<UserProfile | null>(null);
   const [bannerText, setBannerText] = useState<string | null>(
@@ -159,27 +113,81 @@ export function AppShell({ children, activePath = "/app" }: AppShellProps) {
   );
   const [ready, setReady] = useState<boolean>(mode === "snapshot");
   const [authFailure, setAuthFailure] = useState<string | null>(null);
+  const [fallbackStores, setFallbackStores] = useState<StoreSummary[]>([]);
 
-  const [collapsed, setCollapsed] = useState<boolean>(false);
+  const [collapsed, setCollapsed] = useState<boolean>(initialCollapsed);
   const [mobileOpen, setMobileOpen] = useState<boolean>(false);
-  const [trackedPath, setTrackedPath] = useState<string>(pathname);
+  const [moreSheetOpen, setMoreSheetOpen] = useState<boolean>(false);
+  const [paletteRequested, setPaletteRequested] = useState<boolean>(false);
+  const [paletteOpen, setPaletteOpen] = useState<boolean>(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
+  const [storeSearch, setStoreSearch] = useState<string>("");
 
+  const paletteTriggerRef = useRef<HTMLButtonElement>(null);
+  const goPendingRef = useRef<number | null>(null);
+
+  const [trackedPath, setTrackedPath] = useState<string>(pathname);
   if (pathname !== trackedPath) {
     setTrackedPath(pathname);
     if (mobileOpen) {
       setMobileOpen(false);
     }
+    if (moreSheetOpen) {
+      setMoreSheetOpen(false);
+    }
   }
 
+  const warmPalette = useCallback(() => {
+    void loadCommandPalette();
+  }, []);
+
+  const openPalette = useCallback(() => {
+    warmPalette();
+    setPaletteRequested(true);
+    setPaletteOpen(true);
+  }, [warmPalette]);
+
+  useEffect(() => {
+    shellCtx.setPaletteOpener(openPalette);
+  }, [openPalette, shellCtx]);
+
+  // Intent: pointer within 160 px, focus, or touchstart on palette trigger.
+  useIntent(paletteTriggerRef, {
+    distance: 160,
+    once: true,
+    enabled: !paletteRequested,
+    onIntent: () => {
+      warmPalette();
+    },
+  });
+
+  // Idle preload after 4 s (skipped when Save-Data or slow connection 2g/3g).
+  useEffect(() => {
+    if (!shouldIdlePreload(policy)) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      warmPalette();
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [policy, warmPalette]);
+
+  // Session & banner check (Activity-safe cleanup).
   useEffect(() => {
     let active = true;
     async function checkAccess() {
       if (mode === "snapshot") {
         try {
           const ds = createDataSource("snapshot");
-          const text = await ds.getBannerText();
+          const [text, storesRes] = await Promise.all([
+            ds.getBannerText(),
+            ds.getStores().catch(() => null),
+          ]);
           if (active && text) {
             setBannerText(text);
+          }
+          if (active && storesRes) {
+            setFallbackStores(storesRes.stores);
           }
         } catch {
           // Keep default demo banner; page body renders any load errors.
@@ -219,23 +227,106 @@ export function AppShell({ children, activePath = "/app" }: AppShellProps) {
     return () => window.clearTimeout(t);
   }, [collapsed]);
 
+  // Global keyboard shortcuts (Ctrl/Cmd+K, /, ?, g+t/a/i/e/r).
   useEffect(() => {
-    if (!mobileOpen) {
-      return;
-    }
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        setMobileOpen(false);
+    function clearPending() {
+      if (goPendingRef.current !== null) {
+        window.clearTimeout(goPendingRef.current);
+        goPendingRef.current = null;
       }
     }
+
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        if (mobileOpen) {
+          setMobileOpen(false);
+        }
+        clearPending();
+        return;
+      }
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        openPalette();
+        return;
+      }
+
+      if (e.metaKey || e.ctrlKey || e.altKey || isEditableTarget(e.target)) {
+        return;
+      }
+
+      if (goPendingRef.current !== null) {
+        const match = matchNavShortcut(e.key);
+        clearPending();
+        if (match) {
+          e.preventDefault();
+          router.push(match.href, { transitionTypes: ["nav-forward"] });
+          return;
+        }
+      }
+
+      if (e.key === "/") {
+        e.preventDefault();
+        openPalette();
+      } else if (e.key === "?") {
+        e.preventDefault();
+        setShortcutsOpen(true);
+      } else if (e.key.toLowerCase() === "g") {
+        clearPending();
+        goPendingRef.current = window.setTimeout(() => {
+          goPendingRef.current = null;
+        }, 1200);
+      }
+    }
+
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [mobileOpen]);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      clearPending();
+    };
+  }, [mobileOpen, openPalette, router]);
+
+  function toggleCollapsed() {
+    setCollapsed((prev) => {
+      const next = !prev;
+      writeCollapsedCookie(next);
+      return next;
+    });
+  }
 
   async function handleLogout() {
     await logoutSession();
     router.push("/login");
   }
+
+  const visibleNav = useMemo(() => filterNavForRole(user?.role), [user?.role]);
+  const primaryNav = useMemo(
+    () => visibleNav.filter((i) => i.showInSidebar && i.section === "primary"),
+    [visibleNav],
+  );
+  const referenceNav = useMemo(
+    () =>
+      visibleNav.filter((i) => i.showInSidebar && i.section === "reference"),
+    [visibleNav],
+  );
+  const bottomBarItems = useMemo(
+    () => visibleNav.filter((i) => i.showInBottomBar).slice(0, 4),
+    [visibleNav],
+  );
+
+  const storesList =
+    shellCtx.stores.length > 0 ? shellCtx.stores : fallbackStores;
+  const filteredStores = useMemo(() => {
+    const q = storeSearch.trim().toLowerCase();
+    if (!q) {
+      return storesList;
+    }
+    return storesList.filter((s) =>
+      `${s.store_id} ${s.name} ${s.store_format} ${s.city ?? ""}`
+        .toLowerCase()
+        .includes(q),
+    );
+  }, [storeSearch, storesList]);
 
   const userSummaryText = user
     ? `${user.username} (${user.role}${
@@ -244,6 +335,19 @@ export function AppShell({ children, activePath = "/app" }: AppShellProps) {
           : ""
       })`
     : "";
+
+  const dateIdx = shellCtx.dates.indexOf(shellCtx.selectedDate);
+  const hasDateStepper = shellCtx.dates.length > 1 && shellCtx.onSelectDate;
+
+  function stepDate(delta: number) {
+    if (!shellCtx.onSelectDate || shellCtx.dates.length === 0) {
+      return;
+    }
+    const nextIdx = dateIdx + delta;
+    if (nextIdx >= 0 && nextIdx < shellCtx.dates.length) {
+      shellCtx.onSelectDate(shellCtx.dates[nextIdx]!);
+    }
+  }
 
   function renderSidebarContents(
     isCompactRail: boolean,
@@ -281,19 +385,9 @@ export function AppShell({ children, activePath = "/app" }: AppShellProps) {
               type="button"
               onClick={() => setMobileOpen(false)}
               aria-label="Close navigation menu"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] text-[var(--ink)] hover:bg-[var(--bg-paper-warm)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] text-[var(--ink)] hover:bg-[var(--bg-paper-warm)]"
             >
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 20 20"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.75"
-                strokeLinecap="round"
-                className="h-4 w-4"
-              >
-                <path d="M5 5l10 10M15 5L5 15" />
-              </svg>
+              <Icon name="close" size={16} />
             </button>
           ) : (
             <button
@@ -306,25 +400,13 @@ export function AppShell({ children, activePath = "/app" }: AppShellProps) {
                   : "Collapse sidebar navigation"
               }
               title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-              onClick={() => setCollapsed((prev) => !prev)}
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] text-[var(--ink)] transition-colors hover:bg-[var(--bg-paper-warm)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+              onClick={toggleCollapsed}
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] text-[var(--ink)] transition-colors hover:bg-[var(--bg-paper-warm)]"
             >
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 20 20"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.75"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="h-4 w-4"
-              >
-                {collapsed ? (
-                  <path d="M7.5 4.5L13 10l-5.5 5.5" />
-                ) : (
-                  <path d="M12.5 4.5L7 10l5.5 5.5" />
-                )}
-              </svg>
+              <Icon
+                name={collapsed ? "chevronRight" : "chevronLeft"}
+                size={16}
+              />
             </button>
           )}
         </div>
@@ -332,25 +414,33 @@ export function AppShell({ children, activePath = "/app" }: AppShellProps) {
         {/* Scrollable navigation region */}
         <div className="flex-1 overflow-y-auto px-2 py-3">
           <nav aria-label="Primary navigation" className="space-y-1">
-            {PRIMARY_NAV.map((item) => {
-              const isActive = activePath === item.href;
+            {primaryNav.map((item) => {
+              const isActive = resolvedNav.id === item.id;
               return (
                 <Link
-                  key={item.href}
+                  key={item.id}
                   href={item.href}
+                  transitionTypes={[isActive ? "nav-back" : "nav-forward"]}
                   aria-current={isActive ? "page" : undefined}
                   aria-label={item.label}
                   title={isCompactRail ? item.label : undefined}
                   onClick={() => setMobileOpen(false)}
-                  className={`flex min-h-[44px] items-center rounded-lg border-l-2 px-2.5 py-2 text-[13px] font-semibold leading-snug transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] ${
+                  className={`relative flex min-h-[44px] items-center rounded-lg px-2.5 py-2 text-[13px] font-semibold leading-snug transition-colors ${
                     isCompactRail ? "justify-center" : "gap-2.5"
                   } ${
                     isActive
-                      ? "border-[var(--tomato)] bg-[var(--bg-paper-warm)] text-[var(--ink)]"
-                      : "border-transparent text-[var(--ink-muted)] hover:bg-[var(--bg-paper)] hover:text-[var(--ink)]"
+                      ? "bg-[var(--bg-paper-warm)] text-[var(--ink)]"
+                      : "text-[var(--ink-muted)] hover:bg-[var(--bg-paper)] hover:text-[var(--ink)]"
                   }`}
                 >
-                  <NavIcon kind={item.icon} />
+                  {isActive ? (
+                    <span
+                      aria-hidden="true"
+                      style={{ viewTransitionName: "nav-active-pill" }}
+                      className="absolute top-2 bottom-2 left-0 w-[3px] rounded-r bg-[var(--tomato)]"
+                    />
+                  ) : null}
+                  <Icon name={item.icon} />
                   {!isCompactRail ? (
                     <span className="min-w-0 truncate">{item.label}</span>
                   ) : null}
@@ -361,31 +451,40 @@ export function AppShell({ children, activePath = "/app" }: AppShellProps) {
 
           <div className="my-2.5 border-t border-[var(--border-subtle)]" />
 
-          <nav aria-label="Architecture navigation">
-            {(() => {
-              const isArchActive = activePath === "/app/architecture";
+          <nav aria-label="Architecture navigation" className="space-y-1">
+            {referenceNav.map((item) => {
+              const isActive = resolvedNav.id === item.id;
               return (
                 <Link
-                  href="/app/architecture"
-                  aria-current={isArchActive ? "page" : undefined}
-                  aria-label="Architecture"
-                  title={isCompactRail ? "Architecture" : undefined}
+                  key={item.id}
+                  href={item.href}
+                  transitionTypes={["nav-forward"]}
+                  aria-current={isActive ? "page" : undefined}
+                  aria-label={item.label}
+                  title={isCompactRail ? item.label : undefined}
                   onClick={() => setMobileOpen(false)}
-                  className={`flex min-h-[38px] items-center rounded-lg border-l-2 px-2.5 py-1.5 text-xs font-semibold leading-snug transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] ${
+                  className={`relative flex min-h-[40px] items-center rounded-lg px-2.5 py-1.5 text-xs font-semibold leading-snug transition-colors ${
                     isCompactRail ? "justify-center" : "gap-2.5"
                   } ${
-                    isArchActive
-                      ? "border-[var(--tomato)] bg-[var(--bg-paper-warm)] text-[var(--ink)]"
-                      : "border-transparent text-[var(--ink-muted)] hover:bg-[var(--bg-paper)] hover:text-[var(--ink)]"
+                    isActive
+                      ? "bg-[var(--bg-paper-warm)] text-[var(--ink)]"
+                      : "text-[var(--ink-muted)] hover:bg-[var(--bg-paper)] hover:text-[var(--ink)]"
                   }`}
                 >
-                  <NavIcon kind="arch" />
+                  {isActive ? (
+                    <span
+                      aria-hidden="true"
+                      style={{ viewTransitionName: "nav-active-pill" }}
+                      className="absolute top-2 bottom-2 left-0 w-[3px] rounded-r bg-[var(--tomato)]"
+                    />
+                  ) : null}
+                  <Icon name={item.icon} size={17} />
                   {!isCompactRail ? (
-                    <span className="min-w-0 truncate">Architecture</span>
+                    <span className="min-w-0 truncate">{item.label}</span>
                   ) : null}
                 </Link>
               );
-            })()}
+            })}
           </nav>
         </div>
 
@@ -402,9 +501,7 @@ export function AppShell({ children, activePath = "/app" }: AppShellProps) {
           {mode === "snapshot" ? (
             <div
               title="Snapshot demo mode"
-              className={`flex items-center justify-center rounded-md border border-[var(--teal)] bg-[var(--teal-soft)] px-2 py-1.5 font-mono text-[11px] font-semibold text-[var(--ink)] ${
-                isCompactRail ? "text-center" : ""
-              }`}
+              className="flex items-center justify-center rounded-md border border-[var(--teal)] bg-[var(--teal-soft)] px-2 py-1.5 font-mono text-[11px] font-semibold text-[var(--ink)]"
             >
               {isCompactRail ? "SNAP" : "mode: snapshot"}
             </div>
@@ -428,21 +525,9 @@ export function AppShell({ children, activePath = "/app" }: AppShellProps) {
                   aria-label="Log out"
                   title="Log out"
                   onClick={() => void handleLogout()}
-                  className="inline-flex min-h-[40px] w-full items-center justify-center rounded-lg border border-[var(--ink)] bg-[var(--bg-surface)] text-[var(--ink)] hover:bg-[var(--bg-paper-warm)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+                  className="inline-flex min-h-[40px] w-full items-center justify-center rounded-lg border border-[var(--ink)] bg-[var(--bg-surface)] text-[var(--ink)] hover:bg-[var(--bg-paper-warm)]"
                 >
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 20 20"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.75"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className="h-4 w-4"
-                  >
-                    <path d="M8 4H5a1.5 1.5 0 0 0-1.5 1.5v9A1.5 1.5 0 0 0 5 16h3" />
-                    <path d="M12.5 6.5L16 10l-3.5 3.5M16 10H8" />
-                  </svg>
+                  <Icon name="logout" size={16} />
                 </button>
               ) : (
                 <Button
@@ -463,41 +548,52 @@ export function AppShell({ children, activePath = "/app" }: AppShellProps) {
 
   return (
     <div className="min-h-svh flex flex-col bg-[var(--bg-paper)] text-[var(--ink)]">
+      {/* Skip-to-content link */}
+      <a
+        href="#workspace-main"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:border-2 focus:border-[var(--ink)] focus:bg-[var(--sunflower)] focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:text-[var(--accent-ink)]"
+      >
+        Skip to main content
+      </a>
+
       {/* Mobile / Tablet slim sticky top bar (< 1024px) */}
-      <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-[var(--border-sand)] bg-[var(--bg-surface)] px-4 py-2 lg:hidden">
-        <div className="flex min-w-0 items-center gap-2.5">
+      <header
+        style={{ viewTransitionName: "site-header" }}
+        className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 py-2 lg:hidden"
+      >
+        <div className="flex min-w-0 items-center gap-2">
           <button
             type="button"
             data-testid="mobile-menu-button"
             aria-label="Open navigation menu"
             aria-expanded={mobileOpen}
             onClick={() => setMobileOpen(true)}
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] text-[var(--ink)] hover:bg-[var(--bg-paper-warm)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] text-[var(--ink)] hover:bg-[var(--bg-paper-warm)]"
           >
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 20 20"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.75"
-              strokeLinecap="round"
-              className="h-5 w-5"
-            >
-              <path d="M3.5 5.5h13M3.5 10h13M3.5 14.5h13" />
-            </svg>
+            <Icon name="menu" size={20} />
           </button>
           <Link href="/" className="shrink-0" aria-label="Phantom Radar home">
             <Logo variant="compact" />
           </Link>
           <span className="truncate font-display text-sm font-bold text-[var(--ink)]">
-            {ROUTE_TITLES[activePath]}
+            {resolvedNav.shortLabel}
           </span>
         </div>
 
-        <ThemeToggle compact testId="mobile-theme-toggle" />
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            aria-label="Open command palette"
+            onClick={openPalette}
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] text-[var(--ink)] hover:bg-[var(--bg-paper-warm)]"
+          >
+            <Icon name="search" size={18} />
+          </button>
+          <ThemeToggle compact testId="mobile-theme-toggle" />
+        </div>
       </header>
 
-      {/* Mobile drawer overlay */}
+      {/* Mobile drawer overlay (kept for drawer nav + Escape/backdrop close) */}
       {mobileOpen ? (
         <div
           className="fixed inset-0 z-50 lg:hidden"
@@ -522,6 +618,7 @@ export function AppShell({ children, activePath = "/app" }: AppShellProps) {
       <aside
         data-testid="desktop-sidebar"
         data-collapsed={collapsed ? "true" : "false"}
+        style={{ viewTransitionName: "app-sidebar" }}
         className={`hidden lg:fixed lg:top-4 lg:bottom-4 lg:left-4 lg:z-30 lg:flex lg:flex-col lg:overflow-hidden lg:rounded-2xl lg:border lg:border-[var(--border-sand)] lg:bg-[var(--bg-surface)] lg:shadow-sm lg:transition-[width] lg:duration-200 motion-reduce:transition-none ${
           collapsed ? "lg:w-[68px]" : "lg:w-[232px]"
         }`}
@@ -535,9 +632,153 @@ export function AppShell({ children, activePath = "/app" }: AppShellProps) {
           collapsed ? "lg:pl-[96px]" : "lg:pl-[260px]"
         }`}
       >
+        {/* Desktop sticky top bar: breadcrumbs, store switcher, date stepper, palette trigger */}
+        <header className="pr-sticky-shrink sticky top-0 z-20 hidden items-center justify-between gap-3 border-b border-[var(--border-sand)] bg-[var(--bg-paper)] px-6 py-2.5 lg:flex">
+          <nav
+            aria-label="Breadcrumb"
+            className="flex min-w-0 items-center gap-2 font-mono text-xs text-[var(--ink-muted)]"
+          >
+            <Link
+              href="/app"
+              className="hover:text-[var(--ink)] hover:underline"
+            >
+              Workspace
+            </Link>
+            <span aria-hidden="true">/</span>
+            <span className="truncate font-semibold text-[var(--ink)]">
+              {resolvedNav.label}
+            </span>
+          </nav>
+
+          <div className="flex shrink-0 items-center gap-2">
+            {/* Store switcher popover */}
+            {storesList.length > 0 ? (
+              <Popover
+                triggerLabel="Switch store"
+                triggerClassName="inline-flex min-h-[38px] items-center gap-2 rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--bg-paper-warm)]"
+                panelClassName="w-72"
+                trigger={
+                  <>
+                    <Icon name="store" size={15} />
+                    <span className="font-mono">
+                      {shellCtx.selectedStore || storesList[0]?.store_id}
+                    </span>
+                    <Icon name="chevronDown" size={14} />
+                  </>
+                }
+              >
+                <div className="space-y-2 p-1">
+                  <input
+                    type="search"
+                    aria-label="Filter stores"
+                    placeholder="Search store id or name…"
+                    value={storeSearch}
+                    onChange={(e) => setStoreSearch(e.target.value)}
+                    className="w-full rounded-md border border-[var(--border-sand)] bg-[var(--bg-paper)] px-2.5 py-1.5 text-xs text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none"
+                  />
+                  <ul className="max-h-56 overflow-y-auto">
+                    {filteredStores.slice(0, 20).map((s) => (
+                      <li key={s.store_id}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (shellCtx.onSelectStore) {
+                              shellCtx.onSelectStore(s.store_id);
+                            } else {
+                              router.push(
+                                `/app/analytics/${encodeURIComponent(s.store_id)}`,
+                              );
+                            }
+                            const pop = document.activeElement?.closest(
+                              "[popover]",
+                            ) as HTMLElement | null;
+                            pop?.hidePopover?.();
+                          }}
+                          className="flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-xs hover:bg-[var(--bg-paper-warm)]"
+                        >
+                          <span className="min-w-0 truncate font-semibold text-[var(--ink)]">
+                            {s.store_id} — {s.name}
+                          </span>
+                          <span className="shrink-0 font-mono text-[10px] text-[var(--ink-muted)]">
+                            {s.store_format}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </Popover>
+            ) : null}
+
+            {/* Date stepper (prev/next day, arrow keys) */}
+            {hasDateStepper ? (
+              <div
+                role="group"
+                aria-label="Date stepper"
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowLeft") {
+                    e.preventDefault();
+                    stepDate(-1);
+                  } else if (e.key === "ArrowRight") {
+                    e.preventDefault();
+                    stepDate(1);
+                  }
+                }}
+                className="inline-flex items-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)]"
+              >
+                <button
+                  type="button"
+                  aria-label="Previous day"
+                  disabled={dateIdx <= 0}
+                  onClick={() => stepDate(-1)}
+                  className="inline-flex h-[38px] w-8 items-center justify-center rounded-l-lg text-[var(--ink)] hover:bg-[var(--bg-paper-warm)] disabled:opacity-35"
+                >
+                  <Icon name="chevronLeft" size={14} />
+                </button>
+                <span className="px-2 font-mono text-xs font-semibold text-[var(--ink)]">
+                  {shellCtx.selectedDate}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Next day"
+                  disabled={dateIdx < 0 || dateIdx >= shellCtx.dates.length - 1}
+                  onClick={() => stepDate(1)}
+                  className="inline-flex h-[38px] w-8 items-center justify-center rounded-r-lg text-[var(--ink)] hover:bg-[var(--bg-paper-warm)] disabled:opacity-35"
+                >
+                  <Icon name="chevronRight" size={14} />
+                </button>
+              </div>
+            ) : null}
+
+            <button
+              ref={paletteTriggerRef}
+              type="button"
+              data-testid="command-palette-trigger"
+              aria-label="Open command palette (Ctrl+K)"
+              onClick={openPalette}
+              className="inline-flex min-h-[38px] items-center gap-2 rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--ink-muted)] hover:border-[var(--ink)] hover:text-[var(--ink)]"
+            >
+              <Icon name="search" size={14} />
+              <span>Search…</span>
+              <Kbd>Ctrl K</Kbd>
+            </button>
+
+            <button
+              type="button"
+              aria-label="Keyboard shortcuts help"
+              onClick={() => setShortcutsOpen(true)}
+              className="inline-flex h-[38px] w-[38px] items-center justify-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] text-[var(--ink)] hover:bg-[var(--bg-paper-warm)]"
+            >
+              <Kbd>?</Kbd>
+            </button>
+          </div>
+        </header>
+
         <main
+          id="workspace-main"
           data-testid="app-main-workspace"
-          className="min-w-0 w-full max-w-none flex-1 space-y-4 px-4 py-4 sm:px-5 lg:px-6 lg:pt-4 lg:pb-6"
+          tabIndex={-1}
+          className="min-w-0 w-full max-w-none flex-1 space-y-4 px-4 pt-4 pb-24 sm:px-5 lg:px-6 lg:pt-4 lg:pb-6"
         >
           {bannerText ? <Banner tone="warning">{bannerText}</Banner> : null}
           {authFailure ? (
@@ -548,13 +789,130 @@ export function AppShell({ children, activePath = "/app" }: AppShellProps) {
           {!ready ? <Spinner label="Checking your session..." /> : children}
         </main>
 
-        <footer className="border-t border-[var(--border-sand)] bg-[var(--bg-surface)] py-4 text-xs text-[var(--ink-muted)]">
-          <div className="flex w-full max-w-none flex-wrap items-center justify-between gap-2 px-4 sm:px-5 lg:px-6">
+        <footer className="hidden border-t border-[var(--border-sand)] bg-[var(--bg-surface)] py-4 text-xs text-[var(--ink-muted)] lg:block">
+          <div className="flex w-full max-w-none flex-wrap items-center justify-between gap-2 px-6">
             <span>Phantom Radar · Daily Store Verification</span>
             <span className="font-mono">Data cutoff: strictly D&minus;1</span>
           </div>
         </footer>
       </div>
+
+      {/* Mobile bottom tab bar (< 1024px): 4 primary items + More sheet */}
+      <nav
+        aria-label="Mobile bottom navigation"
+        data-testid="mobile-bottom-tabs"
+        className="fixed right-0 bottom-0 left-0 z-30 flex items-stretch justify-around border-t border-[var(--border-sand)] bg-[var(--bg-surface)] px-1 pb-[env(safe-area-inset-bottom)] lg:hidden"
+      >
+        {bottomBarItems.map((item) => {
+          const isActive = resolvedNav.id === item.id;
+          return (
+            <Link
+              key={item.id}
+              href={item.href}
+              aria-current={isActive ? "page" : undefined}
+              className={`flex min-h-[52px] min-w-[44px] flex-1 flex-col items-center justify-center gap-0.5 border-t-2 px-1 py-1.5 text-[10px] font-semibold transition-colors ${
+                isActive
+                  ? "border-[var(--tomato)] text-[var(--ink)]"
+                  : "border-transparent text-[var(--ink-muted)]"
+              }`}
+            >
+              <Icon name={item.icon} size={18} />
+              <span className="truncate">{item.shortLabel}</span>
+            </Link>
+          );
+        })}
+        <button
+          type="button"
+          aria-label="More workspace options"
+          onClick={() => setMoreSheetOpen(true)}
+          className="flex min-h-[52px] min-w-[44px] flex-1 flex-col items-center justify-center gap-0.5 border-t-2 border-transparent px-1 py-1.5 text-[10px] font-semibold text-[var(--ink-muted)]"
+        >
+          <Icon name="more" size={18} />
+          <span>More</span>
+        </button>
+      </nav>
+
+      {/* Mobile "More" native Sheet */}
+      <Sheet
+        open={moreSheetOpen}
+        onClose={() => setMoreSheetOpen(false)}
+        title="More"
+        side="bottom"
+        testId="mobile-more-sheet"
+      >
+        <div className="space-y-3">
+          {referenceNav.map((item) => (
+            <Link
+              key={item.id}
+              href={item.href}
+              onClick={() => setMoreSheetOpen(false)}
+              className="flex min-h-[44px] items-center gap-3 rounded-lg border border-[var(--border-sand)] bg-[var(--bg-paper)] px-3.5 text-sm font-semibold text-[var(--ink)]"
+            >
+              <Icon name={item.icon} size={18} />
+              <span>{item.label}</span>
+            </Link>
+          ))}
+          <button
+            type="button"
+            onClick={() => {
+              setMoreSheetOpen(false);
+              openPalette();
+            }}
+            className="flex min-h-[44px] w-full items-center gap-3 rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3.5 text-sm font-semibold text-[var(--ink)]"
+          >
+            <Icon name="search" size={18} />
+            <span>Search &amp; jump…</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMoreSheetOpen(false);
+              setShortcutsOpen(true);
+            }}
+            className="flex min-h-[44px] w-full items-center gap-3 rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3.5 text-sm font-semibold text-[var(--ink)]"
+          >
+            <Icon name="keyboard" size={18} />
+            <span>Keyboard shortcuts</span>
+          </button>
+          {user ? (
+            <Button
+              type="button"
+              variant="secondary"
+              className="w-full"
+              onClick={() => void handleLogout()}
+            >
+              Log out ({user.username})
+            </Button>
+          ) : null}
+        </div>
+      </Sheet>
+
+      {paletteRequested ? (
+        <CommandPaletteDynamic
+          open={paletteOpen}
+          onClose={() => setPaletteOpen(false)}
+          role={user?.role}
+          stores={storesList}
+          onSelectStore={shellCtx.onSelectStore}
+          onExportCsv={shellCtx.onExportCsv}
+          onOpenShortcuts={() => setShortcutsOpen(true)}
+        />
+      ) : null}
+
+      <ShortcutsDialog
+        open={shortcutsOpen}
+        onClose={() => setShortcutsOpen(false)}
+      />
     </div>
+  );
+}
+
+export function AppShell(props: AppShellProps) {
+  return (
+    <ToastProvider>
+      <ShellProvider>
+        <AppShellInner {...props} />
+      </ShellProvider>
+    </ToastProvider>
   );
 }

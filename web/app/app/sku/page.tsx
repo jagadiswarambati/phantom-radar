@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
-import { AppShell } from "@/components/AppShell";
 import { SkuChart } from "@/components/SkuChart";
 import { Badge, Card, ErrorState, Spinner } from "@/components/ui";
 import {
@@ -72,10 +71,11 @@ function SkuDetailInner() {
     : error;
 
   return (
-    <AppShell activePath="/app/sku">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Link
           href="/app"
+          transitionTypes={["nav-back"]}
           className="inline-flex min-h-[44px] items-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--bg-paper-warm)]"
         >
           &larr; Back to Today&apos;s 20
@@ -205,19 +205,13 @@ function SkuDetailInner() {
           </Card>
         </div>
       ) : null}
-    </AppShell>
+    </div>
   );
 }
 
 export default function SkuDetailPage() {
   return (
-    <Suspense
-      fallback={
-        <AppShell activePath="/app/sku">
-          <Spinner label="Loading SKU detail view..." />
-        </AppShell>
-      }
-    >
+    <Suspense fallback={<Spinner label="Loading SKU detail view..." />}>
       <SkuDetailInner />
     </Suspense>
   );

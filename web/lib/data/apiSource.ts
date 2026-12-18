@@ -281,3 +281,72 @@ export async function logoutSession(): Promise<void> {
     },
   });
 }
+
+export interface AccessRequestResponse {
+  request_id: string;
+  username: string;
+  status: string;
+}
+
+const AccessRequestResponseSchema = z.object({
+  request_id: z.string(),
+  username: z.string(),
+  status: z.string(),
+});
+
+/**
+ * Submit an unauthenticated access request (`POST /v1/auth/access-requests`).
+ * Client NEVER sends role or store ids; admin assigns them upon approval.
+ */
+export async function submitAccessRequest(
+  username: string,
+  note: string,
+): Promise<AccessRequestResponse> {
+  const res = await fetch("/api/v1/auth/access-requests", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Requested-With": "XMLHttpRequest",
+    },
+    body: JSON.stringify({ username, note }),
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as {
+      detail?: string;
+    } | null;
+    throw new DataSourceError(
+      body?.detail ?? `Request failed (HTTP ${res.status})`,
+      res.status,
+    );
+  }
+  const raw: unknown = await res.json();
+  return AccessRequestResponseSchema.parse(raw);
+}
+
+/**
+ * Redeem a one-time password reset token (`POST /v1/auth/password-reset/confirm`).
+ */
+export async function confirmPasswordReset(
+  token: string,
+  newPassword: string,
+): Promise<void> {
+  const res = await fetch("/api/v1/auth/password-reset/confirm", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Requested-With": "XMLHttpRequest",
+    },
+    body: JSON.stringify({ token, new_password: newPassword }),
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as {
+      detail?: string;
+    } | null;
+    throw new DataSourceError(
+      body?.detail ?? `Password reset failed (HTTP ${res.status})`,
+      res.status,
+    );
+  }
+}

@@ -1,9 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
-import { AppShell } from "@/components/AppShell";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useShellContext } from "@/components/shell/ShellContext";
 import { Badge, Card, EmptyState, ErrorState, Spinner } from "@/components/ui";
+import { escapeCsvCell } from "@/lib/csv";
 import {
   createDataSource,
   type DailyListResponse,
@@ -14,6 +16,8 @@ import { formatReasonDisplay } from "@/lib/reasonDisplay";
 export default function AppListPage() {
   const router = useRouter();
   const ds = useMemo(() => createDataSource(), []);
+  const { registerStoreControl, registerDateControl, registerExportCsv } =
+    useShellContext();
   const [stores, setStores] = useState<StoreSummary[]>([]);
   const [selectedStore, setSelectedStore] = useState<string>("");
   const [dates, setDates] = useState<string[]>([]);
@@ -145,10 +149,82 @@ export default function AppListPage() {
     };
   }, [listData]);
 
+  const handleExportCsv = useCallback(() => {
+    if (!listData || listData.items.length === 0) {
+      return;
+    }
+    const header = [
+      "date",
+      "store_id",
+      "rank",
+      "sku_id",
+      "sku_name",
+      "predicted_type",
+      "confidence",
+      "reason",
+    ].join(",");
+    const rows = listData.items.map((item) =>
+      [
+        listData.date,
+        listData.store_id,
+        String(item.rank),
+        item.sku_id,
+        item.sku_name,
+        item.predicted_type,
+        item.confidence.toFixed(4),
+        item.reason,
+      ]
+        .map(escapeCsvCell)
+        .join(","),
+    );
+    const blob = new Blob([[header, ...rows].join("\n")], {
+      type: "text/csv;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `phantom-radar-${listData.store_id}-${listData.date}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }, [listData]);
+
+  useEffect(() => {
+    if (stores.length === 0) {
+      registerStoreControl(null);
+      return;
+    }
+    registerStoreControl({
+      stores,
+      selectedStore,
+      onSelectStore: setSelectedStore,
+    });
+    return () => registerStoreControl(null);
+  }, [registerStoreControl, selectedStore, stores]);
+
+  useEffect(() => {
+    if (dates.length === 0) {
+      registerDateControl(null);
+      return;
+    }
+    registerDateControl({
+      dates,
+      selectedDate,
+      onSelectDate: setSelectedDate,
+    });
+    return () => registerDateControl(null);
+  }, [dates, registerDateControl, selectedDate]);
+
+  useEffect(() => {
+    registerExportCsv(
+      listData && listData.items.length > 0 ? handleExportCsv : null,
+    );
+    return () => registerExportCsv(null);
+  }, [handleExportCsv, listData, registerExportCsv]);
+
   const activeStoreMeta = stores.find((s) => s.store_id === selectedStore);
 
   return (
-    <AppShell activePath="/app">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <h1 className="font-display text-2xl font-extrabold sm:text-3xl">
@@ -253,12 +329,13 @@ export default function AppListPage() {
                       <span className="font-mono text-xs font-bold text-[var(--tomato)]">
                         #{item.rank}
                       </span>{" "}
-                      <a
+                      <Link
                         href={detailHref}
+                        transitionTypes={["nav-forward"]}
                         className="font-semibold text-[var(--ink)] underline decoration-[var(--border-sand)] underline-offset-4"
                       >
                         {item.sku_name}
-                      </a>
+                      </Link>
                       <p className="mt-0.5 font-mono text-xs text-[var(--ink-muted)]">
                         {item.sku_id}
                         {item.category ? ` · ${item.category}` : ""}
@@ -328,17 +405,16 @@ export default function AppListPage() {
                         #{item.rank}
                       </td>
                       <td className="px-4 py-3">
-                        <a
+                        <Link
                           href={detailHref}
+                          transitionTypes={["nav-forward"]}
                           onClick={(e) => {
-                            e.preventDefault();
                             e.stopPropagation();
-                            router.push(detailHref);
                           }}
                           className="font-semibold text-[var(--ink)] underline decoration-[var(--border-sand)] underline-offset-4 hover:decoration-[var(--tomato)]"
                         >
                           {item.sku_name}
-                        </a>
+                        </Link>
                         <div className="font-mono text-xs text-[var(--ink-muted)]">
                           {item.sku_id}
                           {item.category ? ` · ${item.category}` : ""}
@@ -366,6 +442,6 @@ export default function AppListPage() {
           </Card>
         </>
       ) : null}
-    </AppShell>
+    </div>
   );
 }

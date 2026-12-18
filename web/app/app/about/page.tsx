@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { AppShell } from "@/components/AppShell";
 import { Card, EmptyState, ErrorState, Spinner } from "@/components/ui";
 import { createDataSource, type EvidenceResponse } from "@/lib/data";
 
@@ -95,7 +94,7 @@ export default function AboutEvidencePage() {
       : null;
 
   return (
-    <AppShell activePath="/app/about">
+    <div className="space-y-4">
       <div>
         <h1 className="font-display text-2xl font-extrabold sm:text-3xl">
           How Phantom Radar Works &amp; Measured Evidence
@@ -214,6 +213,6 @@ export default function AboutEvidencePage() {
           </li>
         </ul>
       </Card>
-    </AppShell>
+    </div>
   );
 }

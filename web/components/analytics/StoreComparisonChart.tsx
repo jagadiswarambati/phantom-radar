@@ -1,24 +1,32 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { IntentChartGate } from "@/components/interact";
+import { loadOnIntent } from "@/lib/interact";
 import type { StoreComparisonChartProps } from "./StoreComparisonChartInner";
 
-const StoreComparisonDynamic = dynamic(
+const loadStoreComparisonInner = loadOnIntent(
   () => import("./StoreComparisonChartInner"),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="flex h-64 w-full items-center justify-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] text-sm text-[var(--ink-muted)]">
-        Loading store chart...
-      </div>
-    ),
-  },
 );
+const StoreComparisonDynamic = dynamic(loadStoreComparisonInner, {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-64 w-full items-center justify-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] text-sm text-[var(--ink-muted)]">
+      Loading store chart...
+    </div>
+  ),
+});
 
 export function StoreComparisonChart(props: StoreComparisonChartProps) {
   return (
     <div className="space-y-2.5">
-      <StoreComparisonDynamic {...props} />
+      <IntentChartGate
+        height={256}
+        label="Store comparison chart loads on approach…"
+        onPreload={() => void loadStoreComparisonInner()}
+      >
+        <StoreComparisonDynamic {...props} />
+      </IntentChartGate>
       <details className="rounded-lg border border-[var(--border-sand)] bg-[var(--bg-paper-warm)] px-3 py-2 text-xs">
         <summary className="cursor-pointer font-semibold text-[var(--ink)]">
           View data as table ({props.stores.length} stores)

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { Card } from "@/components/ui";
+import { CountUp } from "@/components/interact";
 import { createDataSource, type EvidenceResponse } from "@/lib/data";
 
 export function LandingEvidenceCard() {
@@ -58,7 +59,7 @@ export function LandingEvidenceCard() {
           <div className="rounded-lg border border-[var(--border-sand)] bg-[var(--bg-paper)] p-3">
             <dt className="text-xs text-[var(--ink-muted)]">precision@20</dt>
             <dd className="mt-0.5 font-mono text-2xl font-bold text-[var(--tomato)]">
-              {precision.toFixed(4)}
+              <CountUp value={precision} decimals={4} />
             </dd>
           </div>
           <div className="rounded-lg border border-[var(--border-sand)] bg-[var(--bg-paper)] p-3">
@@ -66,19 +67,31 @@ export function LandingEvidenceCard() {
               Oracle ceiling@20
             </dt>
             <dd className="mt-0.5 font-mono text-2xl font-bold text-[var(--ink)]">
-              {ceiling !== null ? ceiling.toFixed(4) : "N/A"}
+              {ceiling !== null ? (
+                <CountUp value={ceiling} decimals={4} />
+              ) : (
+                "N/A"
+              )}
             </dd>
           </div>
           <div className="rounded-lg border border-[var(--border-sand)] bg-[var(--bg-paper)] p-3">
             <dt className="text-xs text-[var(--ink-muted)]">Row recall</dt>
             <dd className="mt-0.5 font-mono text-2xl font-bold text-[var(--ink)]">
-              {recall !== null ? recall.toFixed(4) : "N/A"}
+              {recall !== null ? (
+                <CountUp value={recall} decimals={4} />
+              ) : (
+                "N/A"
+              )}
             </dd>
           </div>
           <div className="rounded-lg border border-[var(--border-sand)] bg-[var(--bg-paper)] p-3">
             <dt className="text-xs text-[var(--ink-muted)]">Episode recall</dt>
             <dd className="mt-0.5 font-mono text-2xl font-bold text-[var(--ink)]">
-              {episodeRecall !== null ? episodeRecall.toFixed(4) : "N/A"}
+              {episodeRecall !== null ? (
+                <CountUp value={episodeRecall} decimals={4} />
+              ) : (
+                "N/A"
+              )}
             </dd>
           </div>
         </dl>

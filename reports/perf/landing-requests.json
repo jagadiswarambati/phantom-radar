@@ -1,0 +1,32 @@
+{
+  "capturedAt": "2026-12-18T20:21:14.823Z",
+  "tool": "Playwright request listener (production next start, snapshot mode)",
+  "initialScriptCount": 17,
+  "afterPaletteIntentCount": 18,
+  "afterChartIntentCount": 21,
+  "initialScripts": [
+    "http://127.0.0.1:3017/_next/static/chunks/01y3-0ihi3p0e.js",
+    "http://127.0.0.1:3017/_next/static/chunks/2pkufuja4k4ii.js",
+    "http://127.0.0.1:3017/_next/static/chunks/0_hy8dq2j8ky8.js",
+    "http://127.0.0.1:3017/_next/static/chunks/44_w62hkkc8h3.js",
+    "http://127.0.0.1:3017/_next/static/chunks/turbopack-2lihmh2pdnr2x.js",
+    "http://127.0.0.1:3017/_next/static/chunks/3msmyt6r8dhwv.js",
+    "http://127.0.0.1:3017/_next/static/chunks/15l8okt19iw33.js",
+    "http://127.0.0.1:3017/_next/static/chunks/2xajxk2bpcphm.js",
+    "http://127.0.0.1:3017/_next/static/chunks/1u-5c_w5ov_w4.js",
+    "http://127.0.0.1:3017/_next/static/chunks/13ja-xa4c5b5t.js",
+    "http://127.0.0.1:3017/_next/static/chunks/2pjy64bmdrkf5.js",
+    "http://127.0.0.1:3017/_next/static/chunks/3258h5rx8jl__.js",
+    "http://127.0.0.1:3017/_next/static/chunks/12ybb7zj1ikcg.js",
+    "http://127.0.0.1:3017/_next/static/chunks/1m8r5u8nywse3.js",
+    "http://127.0.0.1:3017/_next/static/chunks/1nnuw7wthg59w.js",
+    "http://127.0.0.1:3017/_next/static/chunks/0qulghl2m7yv9.js",
+    "http://127.0.0.1:3017/_next/static/chunks/1_muz-r-_94e3.js"
+  ],
+  "additionalScriptsAfterIntent": [
+    "http://127.0.0.1:3017/_next/static/chunks/1s4psztt7vv30.js",
+    "http://127.0.0.1:3017/_next/static/chunks/2voi8u_7_9c3g.js",
+    "http://127.0.0.1:3017/_next/static/chunks/1v3enxw0p9og4.js",
+    "http://127.0.0.1:3017/_next/static/chunks/30xth8utqmaa1.js"
+  ]
+}

@@ -104,6 +104,10 @@ test("analytics flow and cookie theme persistence in snapshot mode", async ({
     page.getByRole("heading", { name: /Store-by-Store Analytics/i }),
   ).toBeVisible();
   await expect(page.getByTestId("analytics-store-chart")).toBeVisible();
+  // Scroll drill-down section into view so intent-gated ECharts mounts cleanly.
+  await page
+    .getByRole("heading", { name: /Store drill-down:/i })
+    .scrollIntoViewIfNeeded();
   await expect(page.getByTestId("analytics-drilldown-chart")).toBeVisible();
 
   const storeChartBox = await page
@@ -192,15 +196,17 @@ for (const theme of ["light", "dark"] as const) {
         ).toBeLessThanOrEqual(overflow.clientWidth);
 
         if (route.key === "analytics") {
-          const chartBox = await page
-            .getByTestId("analytics-store-chart")
-            .boundingBox();
+          const storeChartHeading = page.getByTestId("analytics-store-chart");
+          await storeChartHeading.scrollIntoViewIfNeeded();
+          const chartBox = await storeChartHeading.boundingBox();
           expect(chartBox).not.toBeNull();
           expect(chartBox!.width).toBeGreaterThan(100);
           expect(chartBox!.height).toBeGreaterThan(100);
         }
         if (route.key === "sku") {
-          const skuBox = await page.getByTestId("sku-chart").boundingBox();
+          const skuHeading = page.getByTestId("sku-chart");
+          await skuHeading.scrollIntoViewIfNeeded();
+          const skuBox = await skuHeading.boundingBox();
           expect(skuBox).not.toBeNull();
           expect(skuBox!.width).toBeGreaterThan(100);
           expect(skuBox!.height).toBeGreaterThan(100);
