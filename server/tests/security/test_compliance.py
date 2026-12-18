@@ -28,6 +28,7 @@ from pydantic import ValidationError
 PUBLIC_ALLOWED_ROUTES: frozenset[tuple[str, str]] = frozenset(
     {
         ("GET", "/healthz"),
+        ("GET", "/readyz"),
         ("POST", "/v1/auth/login"),
         ("POST", "/v1/auth/logout"),
         ("POST", "/v1/auth/signup"),
@@ -150,13 +151,21 @@ def _make_app_and_users(
 
 
 def _render_route_path(path: str) -> str:
-    rendered = path.replace("{store_id}", "S002").replace("{request_id}", "req_nonexistent")
+    rendered = (
+        path.replace("{store_id}", "S002")
+        .replace("{request_id}", "req_nonexistent")
+        .replace("{candidate_id}", "cand_nonexistent")
+        .replace("{verdict_id}", "verd_nonexistent")
+        .replace("{run_id}", "ing_nonexistent")
+    )
     if rendered == "/v1/dates":
         return "/v1/dates?store_id=S002"
     if rendered == "/v1/lists":
         return "/v1/lists?store_id=S002&date=2026-08-01"
     if rendered == "/v1/series":
         return "/v1/series?store_id=S002&sku_id=SKU0001&end_date=2026-08-01"
+    if rendered == "/v1/insights/blind-spots":
+        return "/v1/insights/blind-spots?store_id=S002"
     return rendered
 
 
@@ -182,14 +191,16 @@ def test_every_route_server_authorized_no_ui_dependency(tmp_path: Path) -> None:
 
             # Store-manager (only scoped to S001) calling S002 or admin routes must get 403.
             r_mgr = mgr.request(method, target, json={}, headers=headers)
-            is_admin_route = (
+            is_restricted_role_route = (
                 route.path.startswith("/v1/auth/invites")
+                or route.path.startswith("/v1/admin")
+                or route.path == "/v1/insights/systemic-queue"
                 or "access-requests" in route.path
                 or "password-reset/issue" in route.path
             )
-            if is_admin_route:
-                assert r_mgr.status_code == 403, f"{key} allowed non-admin role"
-            if "{store_id}" in route.path:
+            if is_restricted_role_route:
+                assert r_mgr.status_code == 403, f"{key} allowed non-admin/non-HQ role"
+            if "{store_id}" in route.path or route.path == "/v1/insights/blind-spots":
                 assert r_mgr.status_code == 403, f"{key} allowed out-of-scope store S002"
 
 

@@ -28,6 +28,9 @@ ALL_ROLES: frozenset[Role] = frozenset(
     }
 )
 ADMIN_ONLY: frozenset[Role] = frozenset({Role.ADMIN})
+CHAIN_PLANNER_ROLES: frozenset[Role] = frozenset(
+    {Role.REGIONAL_ANALYST, Role.HQ_PLANNER, Role.ADMIN}
+)
 
 
 @dataclass(frozen=True)
@@ -46,6 +49,12 @@ ROUTE_POLICIES: dict[tuple[str, str], RoutePolicy] = {
     ("GET", "/healthz"): RoutePolicy(
         method="GET",
         path_pattern="/healthz",
+        allowed_roles=None,
+        public=True,
+    ),
+    ("GET", "/readyz"): RoutePolicy(
+        method="GET",
+        path_pattern="/readyz",
         allowed_roles=None,
         public=True,
     ),
@@ -158,6 +167,134 @@ ROUTE_POLICIES: dict[tuple[str, str], RoutePolicy] = {
         method="GET",
         path_pattern="/v1/analytics/chain",
         allowed_roles=ALL_ROLES,
+    ),
+    ("GET", "/v1/stores/{store_id}/candidates/{candidate_id}"): RoutePolicy(
+        method="GET",
+        path_pattern="/v1/stores/{store_id}/candidates/{candidate_id}",
+        allowed_roles=ALL_ROLES,
+        store_id_param="store_id",
+    ),
+    ("GET", "/v1/stores/{store_id}/daily-list/export.csv"): RoutePolicy(
+        method="GET",
+        path_pattern="/v1/stores/{store_id}/daily-list/export.csv",
+        allowed_roles=ALL_ROLES,
+        store_id_param="store_id",
+    ),
+    ("GET", "/v1/stores/{store_id}/verdicts"): RoutePolicy(
+        method="GET",
+        path_pattern="/v1/stores/{store_id}/verdicts",
+        allowed_roles=ALL_ROLES,
+        store_id_param="store_id",
+    ),
+    ("POST", "/v1/stores/{store_id}/verdicts"): RoutePolicy(
+        method="POST",
+        path_pattern="/v1/stores/{store_id}/verdicts",
+        allowed_roles=ALL_ROLES,
+        requires_csrf=True,
+        store_id_param="store_id",
+    ),
+    ("POST", "/v1/stores/{store_id}/verdicts/{verdict_id}/undo"): RoutePolicy(
+        method="POST",
+        path_pattern="/v1/stores/{store_id}/verdicts/{verdict_id}/undo",
+        allowed_roles=ALL_ROLES,
+        requires_csrf=True,
+        store_id_param="store_id",
+    ),
+    ("GET", "/v1/impact"): RoutePolicy(
+        method="GET",
+        path_pattern="/v1/impact",
+        allowed_roles=ALL_ROLES,
+    ),
+    ("POST", "/v1/impact/recalculate"): RoutePolicy(
+        method="POST",
+        path_pattern="/v1/impact/recalculate",
+        allowed_roles=ALL_ROLES,
+        requires_csrf=True,
+    ),
+    ("GET", "/v1/model-lab/summary"): RoutePolicy(
+        method="GET",
+        path_pattern="/v1/model-lab/summary",
+        allowed_roles=ALL_ROLES,
+    ),
+    ("GET", "/v1/insights/systemic-queue"): RoutePolicy(
+        method="GET",
+        path_pattern="/v1/insights/systemic-queue",
+        allowed_roles=CHAIN_PLANNER_ROLES,
+    ),
+    ("GET", "/v1/insights/blind-spots"): RoutePolicy(
+        method="GET",
+        path_pattern="/v1/insights/blind-spots",
+        allowed_roles=ALL_ROLES,
+    ),
+    ("GET", "/v1/insights/stores/{store_id}/health"): RoutePolicy(
+        method="GET",
+        path_pattern="/v1/insights/stores/{store_id}/health",
+        allowed_roles=ALL_ROLES,
+        store_id_param="store_id",
+    ),
+    ("GET", "/v1/insights/stores/{store_id}/fix-cards"): RoutePolicy(
+        method="GET",
+        path_pattern="/v1/insights/stores/{store_id}/fix-cards",
+        allowed_roles=ALL_ROLES,
+        store_id_param="store_id",
+    ),
+    ("GET", "/v1/admin/users"): RoutePolicy(
+        method="GET",
+        path_pattern="/v1/admin/users",
+        allowed_roles=ADMIN_ONLY,
+    ),
+    ("GET", "/v1/admin/invites"): RoutePolicy(
+        method="GET",
+        path_pattern="/v1/admin/invites",
+        allowed_roles=ADMIN_ONLY,
+    ),
+    ("GET", "/v1/admin/access-requests"): RoutePolicy(
+        method="GET",
+        path_pattern="/v1/admin/access-requests",
+        allowed_roles=ADMIN_ONLY,
+    ),
+    ("POST", "/v1/admin/uploads"): RoutePolicy(
+        method="POST",
+        path_pattern="/v1/admin/uploads",
+        allowed_roles=ADMIN_ONLY,
+        requires_csrf=True,
+    ),
+    ("GET", "/v1/admin/ingest-runs"): RoutePolicy(
+        method="GET",
+        path_pattern="/v1/admin/ingest-runs",
+        allowed_roles=ADMIN_ONLY,
+    ),
+    ("GET", "/v1/admin/ingest-runs/{run_id}/quarantine"): RoutePolicy(
+        method="GET",
+        path_pattern="/v1/admin/ingest-runs/{run_id}/quarantine",
+        allowed_roles=ADMIN_ONLY,
+    ),
+    ("GET", "/v1/admin/config-versions"): RoutePolicy(
+        method="GET",
+        path_pattern="/v1/admin/config-versions",
+        allowed_roles=ADMIN_ONLY,
+    ),
+    ("POST", "/v1/admin/config-versions"): RoutePolicy(
+        method="POST",
+        path_pattern="/v1/admin/config-versions",
+        allowed_roles=ADMIN_ONLY,
+        requires_csrf=True,
+    ),
+    ("GET", "/v1/admin/audit"): RoutePolicy(
+        method="GET",
+        path_pattern="/v1/admin/audit",
+        allowed_roles=ADMIN_ONLY,
+    ),
+    ("GET", "/v1/admin/data-health"): RoutePolicy(
+        method="GET",
+        path_pattern="/v1/admin/data-health",
+        allowed_roles=ADMIN_ONLY,
+    ),
+    ("POST", "/v1/admin/run-detect-now"): RoutePolicy(
+        method="POST",
+        path_pattern="/v1/admin/run-detect-now",
+        allowed_roles=ADMIN_ONLY,
+        requires_csrf=True,
     ),
 }
 
@@ -297,6 +434,10 @@ class DenyByDefaultPolicyMiddleware(BaseHTTPMiddleware):
             if policy is None:
                 return JSONResponse(
                     status_code=status.HTTP_403_FORBIDDEN,
-                    content={"detail": "Endpoint denied by default security policy."},
+                    content={
+                        "detail": "Endpoint denied by default security policy.",
+                        "code": "http_403",
+                        "errors": None,
+                    },
                 )
         return await call_next(request)

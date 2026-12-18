@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Protocol
+from typing import Any, Protocol
 
 from app.domain.models import (
     AccessRequest,
@@ -36,6 +38,29 @@ class ScopeError(PermissionError):
     """Raised when an operation targets a store outside the caller's Scope."""
 
 
+class IdempotencyConflictError(ValueError):
+    """Raised when an idempotency key is reused with mismatched request parameters."""
+
+
+class EntityMissingError(LookupError):
+    """Raised when a referenced store, SKU, or verdict does not exist."""
+
+
+@dataclass(frozen=True)
+class AtomicVerdictOutcome:
+    """Result persisted atomically by `record_verdict_atomic`."""
+
+    verdict: Verdict
+    stock_adjustment: StockAdjustment | None
+    reorder_suggestion: ReorderSuggestion | None
+    filter_state: FilterState | None
+    audit_entries: tuple[AuditEntry, ...]
+    idempotent_replay: bool
+
+
+AuditHashCallback = Callable[..., str]
+
+
 class StoreScopedRepository(Protocol):
     """Store-scoped data access interface. Every method requires a `Scope`."""
 
@@ -66,7 +91,31 @@ class StoreScopedRepository(Protocol):
         *,
         store_id: str | None = None,
         sku_id: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
     ) -> list[Verdict]: ...
+
+    def get_candidate_for_store(
+        self,
+        scope: Scope,
+        *,
+        store_id: str,
+        candidate_id: str,
+    ) -> Candidate | None: ...
+
+    def record_verdict_atomic(
+        self,
+        scope: Scope,
+        *,
+        verdict: Verdict,
+        build_phantom_closure: Callable[
+            [FilterState | None],
+            tuple[StockAdjustment, ReorderSuggestion, FilterState, dict[str, Any]],
+        ]
+        | None,
+        compute_audit_hash_fn: AuditHashCallback,
+        genesis_prev_hash: str,
+    ) -> AtomicVerdictOutcome: ...
 
     def get_verdict(self, scope: Scope, verdict_id: str) -> Verdict | None: ...
 
@@ -77,6 +126,8 @@ class StoreScopedRepository(Protocol):
         scope: Scope,
         *,
         store_id: str | None = None,
+        limit: int = 200,
+        offset: int = 0,
     ) -> list[StockAdjustment]: ...
 
     def save_stock_adjustment(
@@ -96,6 +147,9 @@ class StoreScopedRepository(Protocol):
         scope: Scope,
         *,
         store_id: str | None = None,
+        blind_spots_only: bool = False,
+        limit: int = 200,
+        offset: int = 0,
     ) -> list[DetectabilityRecord]: ...
 
     def list_reorder_suggestions(
@@ -103,6 +157,8 @@ class StoreScopedRepository(Protocol):
         scope: Scope,
         *,
         store_id: str | None = None,
+        limit: int = 200,
+        offset: int = 0,
     ) -> list[ReorderSuggestion]: ...
 
     def save_reorder_suggestion(
@@ -164,13 +220,27 @@ class AuditRepository(Protocol):
 
     def append_entry(self, entry: AuditEntry) -> AuditEntry: ...
 
-    def list_entries(self, *, limit: int = 100) -> list[AuditEntry]: ...
+    def list_entries(self, *, limit: int = 100, offset: int = 0) -> list[AuditEntry]: ...
 
     def get_latest_entry(self) -> AuditEntry | None: ...
 
 
 class AuthRepository(Protocol):
     """Authentication, session, invite, reset-token, and access-request repository."""
+
+    def list_users(
+        self, *, limit: int = 50, offset: int = 0
+    ) -> list[tuple[User, tuple[str, ...]]]: ...
+
+    def list_invites(self, *, limit: int = 50, offset: int = 0) -> list[Invite]: ...
+
+    def list_access_requests(
+        self,
+        *,
+        status: AccessRequestStatus | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[AccessRequest]: ...
 
     def get_user_by_id(self, user_id: str) -> User | None: ...
 
@@ -223,13 +293,31 @@ class AuthRepository(Protocol):
 class SystemMetadataRepository(Protocol):
     """Non-store-scoped catalog, systemic aggregate, config, and ingest metadata."""
 
+    def ping(self) -> bool: ...
+
+    def count_table_rows(self) -> dict[str, int]: ...
+
+    def list_skus_by_ids(self, sku_ids: Sequence[str]) -> dict[str, Sku]: ...
+
     def list_skus(self) -> list[Sku]: ...
 
-    def list_systemic_issues(self, *, issue_date: date | None = None) -> list[SystemicIssue]: ...
+    def list_systemic_issues(
+        self,
+        *,
+        issue_date: date | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[SystemicIssue]: ...
 
     def get_latest_config(self) -> ConfigVersion | None: ...
 
-    def list_ingest_runs(self, *, limit: int = 50) -> list[IngestRun]: ...
+    def list_config_versions(self, *, limit: int = 50, offset: int = 0) -> list[ConfigVersion]: ...
+
+    def list_ingest_runs(self, *, limit: int = 50, offset: int = 0) -> list[IngestRun]: ...
+
+    def list_quarantine_rows(
+        self, run_id: str, *, limit: int = 200, offset: int = 0
+    ) -> list[QuarantineRow]: ...
 
     def get_completed_ingest_by_sha256(self, file_sha256: str) -> IngestRun | None: ...
 
@@ -246,8 +334,6 @@ class SystemMetadataRepository(Protocol):
     ) -> None: ...
 
     def save_config_version(self, config: ConfigVersion) -> ConfigVersion: ...
-
-    def list_quarantine_rows(self, run_id: str) -> list[QuarantineRow]: ...
 
     def list_all_store_ids(self) -> tuple[str, ...]: ...
 

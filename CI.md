@@ -32,7 +32,7 @@ Makefile targets that must exist after Prompt 1 (each exits non-zero on failure)
 | Target | Meaning |
 |---|---|
 | `setup`, `setup-server`, `setup-web` | `uv sync --locked` in `server/`; `pnpm install --frozen-lockfile` in `web/` |
-| `lint-server` | `ruff check`, `ruff format --check`, `lint-imports`, and `python ../scripts/check_ci.py` |
+| `lint-server` | `ruff check`, `ruff format --check`, `lint-imports`, `python ../scripts/check_ci.py`, and `python ../scripts/export_openapi.py --check` |
 | `lint-web` | ESLint, Prettier check (and `pnpm contrast` from Prompt 15) |
 | `typecheck-server`, `typecheck-web` | `mypy --strict`; `tsc --noEmit` |
 | `test-server`, `test-web` | `pytest`; `vitest run` |

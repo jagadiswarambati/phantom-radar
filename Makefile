@@ -22,7 +22,7 @@ dev:
 lint: lint-server lint-web
 
 lint-server:
-	cd server && uv run ruff check . ../scripts && uv run ruff format --check . ../scripts && uv run lint-imports && uv run python ../scripts/check_ci.py
+	cd server && uv run ruff check . ../scripts && uv run ruff format --check . ../scripts && uv run lint-imports && uv run python ../scripts/check_ci.py && uv run python ../scripts/export_openapi.py --check
 
 lint-web:
 	cd web && pnpm lint && pnpm exec prettier --check .

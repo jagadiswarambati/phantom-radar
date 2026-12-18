@@ -1,0 +1,5778 @@
+{
+  "components": {
+    "schemas": {
+      "AccessRequestApproveSchema": {
+        "additionalProperties": false,
+        "description": "Admin approval assigning explicit role and store scope.",
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "store_ids": {
+            "items": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Store Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "title": "AccessRequestApproveSchema",
+        "type": "object"
+      },
+      "AccessRequestApprovedResponseSchema": {
+        "additionalProperties": false,
+        "description": "Admin approval output containing one-time password setup token for the new user.",
+        "properties": {
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "reset_token": {
+            "title": "Reset Token",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "store_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Store Ids",
+            "type": "array"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "user_id",
+          "username",
+          "role",
+          "store_ids",
+          "status",
+          "reset_token"
+        ],
+        "title": "AccessRequestApprovedResponseSchema",
+        "type": "object"
+      },
+      "AccessRequestCreateSchema": {
+        "additionalProperties": false,
+        "description": "Unauthenticated request for access (cannot specify role or stores).",
+        "properties": {
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          },
+          "username": {
+            "maxLength": 128,
+            "minLength": 2,
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "username"
+        ],
+        "title": "AccessRequestCreateSchema",
+        "type": "object"
+      },
+      "AccessRequestResponseSchema": {
+        "additionalProperties": false,
+        "description": "Status summary of an access request.",
+        "properties": {
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "username",
+          "status"
+        ],
+        "title": "AccessRequestResponseSchema",
+        "type": "object"
+      },
+      "AccessRequestStatus": {
+        "description": "Lifecycle states for an uninvited access request.",
+        "enum": [
+          "pending",
+          "approved",
+          "denied"
+        ],
+        "title": "AccessRequestStatus",
+        "type": "string"
+      },
+      "AdminAccessRequestItemSchema": {
+        "additionalProperties": false,
+        "description": "Allow-listed access request item.",
+        "properties": {
+          "assigned_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned Role"
+          },
+          "assigned_store_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Assigned Store Ids",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "reviewed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed At"
+          },
+          "reviewed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed By"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "username",
+          "note",
+          "status",
+          "assigned_role",
+          "assigned_store_ids",
+          "reviewed_by",
+          "reviewed_at",
+          "created_at"
+        ],
+        "title": "AdminAccessRequestItemSchema",
+        "type": "object"
+      },
+      "AdminAccessRequestListResponseSchema": {
+        "additionalProperties": false,
+        "description": "Paginated access requests list.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminAccessRequestItemSchema"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "limit",
+          "offset",
+          "items"
+        ],
+        "title": "AdminAccessRequestListResponseSchema",
+        "type": "object"
+      },
+      "AdminAuditItemSchema": {
+        "additionalProperties": false,
+        "description": "Allow-listed hash-chained audit entry.",
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "actor_user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor User Id"
+          },
+          "audit_id": {
+            "title": "Audit Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "details": {
+            "additionalProperties": true,
+            "title": "Details",
+            "type": "object"
+          },
+          "entry_hash": {
+            "title": "Entry Hash",
+            "type": "string"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "target_id": {
+            "title": "Target Id",
+            "type": "string"
+          },
+          "target_type": {
+            "title": "Target Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "audit_id",
+          "seq",
+          "actor_user_id",
+          "action",
+          "target_type",
+          "target_id",
+          "details",
+          "entry_hash",
+          "created_at"
+        ],
+        "title": "AdminAuditItemSchema",
+        "type": "object"
+      },
+      "AdminAuditListResponseSchema": {
+        "additionalProperties": false,
+        "description": "Paginated audit log entries paired with tamper-evidence verification result.",
+        "properties": {
+          "chain_valid": {
+            "title": "Chain Valid",
+            "type": "boolean"
+          },
+          "entries_checked": {
+            "title": "Entries Checked",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminAuditItemSchema"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "limit",
+          "offset",
+          "chain_valid",
+          "entries_checked",
+          "items"
+        ],
+        "title": "AdminAuditListResponseSchema",
+        "type": "object"
+      },
+      "AdminConfigCreateRequestSchema": {
+        "additionalProperties": false,
+        "description": "Strict payload creating an immutable versioned config snapshot.",
+        "properties": {
+          "payload": {
+            "additionalProperties": true,
+            "minProperties": 1,
+            "title": "Payload",
+            "type": "object"
+          }
+        },
+        "required": [
+          "payload"
+        ],
+        "title": "AdminConfigCreateRequestSchema",
+        "type": "object"
+      },
+      "AdminConfigItemSchema": {
+        "additionalProperties": false,
+        "description": "Allow-listed config version snapshot.",
+        "properties": {
+          "config_id": {
+            "title": "Config Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "payload": {
+            "additionalProperties": true,
+            "title": "Payload",
+            "type": "object"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "config_id",
+          "version",
+          "payload",
+          "created_by",
+          "created_at"
+        ],
+        "title": "AdminConfigItemSchema",
+        "type": "object"
+      },
+      "AdminConfigListResponseSchema": {
+        "additionalProperties": false,
+        "description": "Paginated config versions.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminConfigItemSchema"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "limit",
+          "offset",
+          "items"
+        ],
+        "title": "AdminConfigListResponseSchema",
+        "type": "object"
+      },
+      "AdminDataHealthResponseSchema": {
+        "additionalProperties": false,
+        "description": "Database table counts, ingest state, audit integrity, and artifact availability.",
+        "properties": {
+          "artifacts_present": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "title": "Artifacts Present",
+            "type": "object"
+          },
+          "audit_chain_valid": {
+            "title": "Audit Chain Valid",
+            "type": "boolean"
+          },
+          "latest_ingest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminIngestRunItemSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "table_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Table Counts",
+            "type": "object"
+          }
+        },
+        "required": [
+          "table_counts",
+          "latest_ingest",
+          "audit_chain_valid",
+          "artifacts_present"
+        ],
+        "title": "AdminDataHealthResponseSchema",
+        "type": "object"
+      },
+      "AdminIngestRunItemSchema": {
+        "additionalProperties": false,
+        "description": "Explicit allow-listed ingest run metadata.",
+        "properties": {
+          "adapter_name": {
+            "title": "Adapter Name",
+            "type": "string"
+          },
+          "file_sha256": {
+            "title": "File Sha256",
+            "type": "string"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "rows_in": {
+            "title": "Rows In",
+            "type": "integer"
+          },
+          "rows_out": {
+            "title": "Rows Out",
+            "type": "integer"
+          },
+          "rows_quarantined": {
+            "title": "Rows Quarantined",
+            "type": "integer"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "adapter_name",
+          "file_sha256",
+          "rows_in",
+          "rows_out",
+          "rows_quarantined",
+          "status",
+          "started_at",
+          "finished_at"
+        ],
+        "title": "AdminIngestRunItemSchema",
+        "type": "object"
+      },
+      "AdminIngestRunListResponseSchema": {
+        "additionalProperties": false,
+        "description": "Paginated ingest runs.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminIngestRunItemSchema"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "limit",
+          "offset",
+          "items"
+        ],
+        "title": "AdminIngestRunListResponseSchema",
+        "type": "object"
+      },
+      "AdminInviteItemSchema": {
+        "additionalProperties": false,
+        "description": "Explicit allow-list for invite listing (code hashes never exposed).",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "invite_id": {
+            "title": "Invite Id",
+            "type": "string"
+          },
+          "is_used": {
+            "title": "Is Used",
+            "type": "boolean"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "store_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Store Ids",
+            "type": "array"
+          },
+          "used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Used At"
+          }
+        },
+        "required": [
+          "invite_id",
+          "role",
+          "store_ids",
+          "expires_at",
+          "is_used",
+          "used_at",
+          "created_by",
+          "created_at"
+        ],
+        "title": "AdminInviteItemSchema",
+        "type": "object"
+      },
+      "AdminInviteListResponseSchema": {
+        "additionalProperties": false,
+        "description": "Paginated invite history list.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminInviteItemSchema"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "limit",
+          "offset",
+          "items"
+        ],
+        "title": "AdminInviteListResponseSchema",
+        "type": "object"
+      },
+      "AdminQuarantineListResponseSchema": {
+        "additionalProperties": false,
+        "description": "Paginated quarantine rows for a specific ingest run.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminQuarantineRowSchema"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "limit",
+          "offset",
+          "items"
+        ],
+        "title": "AdminQuarantineListResponseSchema",
+        "type": "object"
+      },
+      "AdminQuarantineRowSchema": {
+        "additionalProperties": false,
+        "description": "Allow-listed quarantined row detail.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "quarantine_id": {
+            "title": "Quarantine Id",
+            "type": "string"
+          },
+          "raw_payload": {
+            "additionalProperties": true,
+            "title": "Raw Payload",
+            "type": "object"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "row_number": {
+            "title": "Row Number",
+            "type": "integer"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "quarantine_id",
+          "run_id",
+          "row_number",
+          "reason",
+          "raw_payload",
+          "created_at"
+        ],
+        "title": "AdminQuarantineRowSchema",
+        "type": "object"
+      },
+      "AdminRunDetectRequestSchema": {
+        "additionalProperties": false,
+        "description": "Strict trigger payload for running detection pipeline on demand.",
+        "properties": {
+          "use_sample": {
+            "default": true,
+            "title": "Use Sample",
+            "type": "boolean"
+          }
+        },
+        "title": "AdminRunDetectRequestSchema",
+        "type": "object"
+      },
+      "AdminRunDetectResponseSchema": {
+        "additionalProperties": false,
+        "description": "Result summary from an on-demand detection batch.",
+        "properties": {
+          "candidates_written": {
+            "title": "Candidates Written",
+            "type": "integer"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "candidates_written"
+        ],
+        "title": "AdminRunDetectResponseSchema",
+        "type": "object"
+      },
+      "AdminUploadRequestSchema": {
+        "additionalProperties": false,
+        "description": "Strict bounded raw CSV upload payload (UTF-8 text) for admin ingest.",
+        "properties": {
+          "content_text": {
+            "maxLength": 2000000,
+            "minLength": 1,
+            "title": "Content Text",
+            "type": "string"
+          },
+          "filename": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_.-]+$",
+            "title": "Filename",
+            "type": "string"
+          },
+          "override_gates": {
+            "default": false,
+            "title": "Override Gates",
+            "type": "boolean"
+          },
+          "override_reason": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override Reason"
+          }
+        },
+        "required": [
+          "filename",
+          "content_text"
+        ],
+        "title": "AdminUploadRequestSchema",
+        "type": "object"
+      },
+      "AdminUploadResponseSchema": {
+        "additionalProperties": false,
+        "description": "Ingest outcome summary after safe upload processing.",
+        "properties": {
+          "duplicate_count": {
+            "title": "Duplicate Count",
+            "type": "integer"
+          },
+          "file_sha256": {
+            "title": "File Sha256",
+            "type": "string"
+          },
+          "formula_injection_count": {
+            "title": "Formula Injection Count",
+            "type": "integer"
+          },
+          "impossible_value_count": {
+            "title": "Impossible Value Count",
+            "type": "integer"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "missing_day_rate": {
+            "title": "Missing Day Rate",
+            "type": "number"
+          },
+          "quarantine_rate": {
+            "title": "Quarantine Rate",
+            "type": "number"
+          },
+          "rows_in": {
+            "title": "Rows In",
+            "type": "integer"
+          },
+          "rows_out": {
+            "title": "Rows Out",
+            "type": "integer"
+          },
+          "rows_quarantined": {
+            "title": "Rows Quarantined",
+            "type": "integer"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "status",
+          "file_sha256",
+          "rows_in",
+          "rows_out",
+          "rows_quarantined",
+          "quarantine_rate",
+          "missing_day_rate",
+          "duplicate_count",
+          "impossible_value_count",
+          "formula_injection_count",
+          "message"
+        ],
+        "title": "AdminUploadResponseSchema",
+        "type": "object"
+      },
+      "AdminUserItemSchema": {
+        "additionalProperties": false,
+        "description": "Explicit allow-list for user listing (password hashes never exposed).",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "store_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Store Ids",
+            "type": "array"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "username",
+          "role",
+          "is_active",
+          "store_ids",
+          "created_at"
+        ],
+        "title": "AdminUserItemSchema",
+        "type": "object"
+      },
+      "AdminUserListResponseSchema": {
+        "additionalProperties": false,
+        "description": "Paginated admin user summary list.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminUserItemSchema"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "limit",
+          "offset",
+          "items"
+        ],
+        "title": "AdminUserListResponseSchema",
+        "type": "object"
+      },
+      "AnalyticsOverviewResponseSchema": {
+        "additionalProperties": false,
+        "description": "Chain or manager-scoped analytics overview response.",
+        "properties": {
+          "available_max_date": {
+            "format": "date",
+            "title": "Available Max Date",
+            "type": "string"
+          },
+          "available_min_date": {
+            "format": "date",
+            "title": "Available Min Date",
+            "type": "string"
+          },
+          "avg_list_stability": {
+            "title": "Avg List Stability",
+            "type": "number"
+          },
+          "blank_total": {
+            "title": "Blank Total",
+            "type": "integer"
+          },
+          "date_from": {
+            "format": "date",
+            "title": "Date From",
+            "type": "string"
+          },
+          "date_to": {
+            "format": "date",
+            "title": "Date To",
+            "type": "string"
+          },
+          "delisted_total": {
+            "title": "Delisted Total",
+            "type": "integer"
+          },
+          "misplaced_share": {
+            "title": "Misplaced Share",
+            "type": "number"
+          },
+          "misplaced_total": {
+            "title": "Misplaced Total",
+            "type": "integer"
+          },
+          "phantom_share": {
+            "title": "Phantom Share",
+            "type": "number"
+          },
+          "phantom_total": {
+            "title": "Phantom Total",
+            "type": "integer"
+          },
+          "stores": {
+            "items": {
+              "$ref": "#/components/schemas/StoreOverviewRowSchema"
+            },
+            "title": "Stores",
+            "type": "array"
+          },
+          "stores_with_flags": {
+            "title": "Stores With Flags",
+            "type": "integer"
+          },
+          "total_flags": {
+            "title": "Total Flags",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "date_from",
+          "date_to",
+          "available_min_date",
+          "available_max_date",
+          "stores_with_flags",
+          "total_flags",
+          "phantom_total",
+          "misplaced_total",
+          "delisted_total",
+          "blank_total",
+          "phantom_share",
+          "misplaced_share",
+          "avg_list_stability",
+          "stores"
+        ],
+        "title": "AnalyticsOverviewResponseSchema",
+        "type": "object"
+      },
+      "BlindSpotItemSchema": {
+        "additionalProperties": false,
+        "description": "Explicit allow-listed detectability & cycle-count recommendation item.",
+        "properties": {
+          "cycle_count_cadence_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cycle Count Cadence Days"
+          },
+          "days_to_detect": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days To Detect"
+          },
+          "expected_daily_demand": {
+            "title": "Expected Daily Demand",
+            "type": "number"
+          },
+          "is_blind_spot": {
+            "title": "Is Blind Spot",
+            "type": "boolean"
+          },
+          "record_id": {
+            "title": "Record Id",
+            "type": "string"
+          },
+          "sku_id": {
+            "title": "Sku Id",
+            "type": "string"
+          },
+          "store_id": {
+            "title": "Store Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "record_id",
+          "store_id",
+          "sku_id",
+          "expected_daily_demand",
+          "days_to_detect",
+          "is_blind_spot",
+          "cycle_count_cadence_days"
+        ],
+        "title": "BlindSpotItemSchema",
+        "type": "object"
+      },
+      "BlindSpotMapResponseSchema": {
+        "additionalProperties": false,
+        "description": "Paginated blind-spot map filtered strictly by caller scope.",
+        "properties": {
+          "blind_spot_count": {
+            "title": "Blind Spot Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BlindSpotItemSchema"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total_returned": {
+            "title": "Total Returned",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "limit",
+          "offset",
+          "blind_spot_count",
+          "total_returned",
+          "items"
+        ],
+        "title": "BlindSpotMapResponseSchema",
+        "type": "object"
+      },
+      "CandidateDetailResponseSchema": {
+        "additionalProperties": false,
+        "description": "Explicit allow-listed candidate detail with measured evidence and hypotheses.",
+        "properties": {
+          "candidate_id": {
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "cause_hypotheses": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Cause Hypotheses",
+            "type": "array"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "evidence": {
+            "additionalProperties": true,
+            "title": "Evidence",
+            "type": "object"
+          },
+          "is_hypothesis": {
+            "title": "Is Hypothesis",
+            "type": "boolean"
+          },
+          "onset_earliest": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Onset Earliest"
+          },
+          "onset_most_likely": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Onset Most Likely"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "scope_flag": {
+            "title": "Scope Flag",
+            "type": "string"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "sku_id": {
+            "title": "Sku Id",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "store_id": {
+            "title": "Store Id",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "candidate_id",
+          "date",
+          "store_id",
+          "sku_id",
+          "score",
+          "type",
+          "is_hypothesis",
+          "scope_flag",
+          "reason",
+          "evidence",
+          "onset_earliest",
+          "onset_most_likely",
+          "cause_hypotheses",
+          "source"
+        ],
+        "title": "CandidateDetailResponseSchema",
+        "type": "object"
+      },
+      "CategoryFlagSchema": {
+        "additionalProperties": false,
+        "description": "Flagged counts by SKU category.",
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "delisted": {
+            "title": "Delisted",
+            "type": "integer"
+          },
+          "flagged_total": {
+            "title": "Flagged Total",
+            "type": "integer"
+          },
+          "misplaced": {
+            "title": "Misplaced",
+            "type": "integer"
+          },
+          "phantom": {
+            "title": "Phantom",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "category",
+          "flagged_total",
+          "phantom",
+          "misplaced",
+          "delisted"
+        ],
+        "title": "CategoryFlagSchema",
+        "type": "object"
+      },
+      "ChainAnalyticsResponseSchema": {
+        "additionalProperties": false,
+        "description": "Chain-level suspects and rollups on one date.",
+        "properties": {
+          "available_max_date": {
+            "format": "date",
+            "title": "Available Max Date",
+            "type": "string"
+          },
+          "available_min_date": {
+            "format": "date",
+            "title": "Available Min Date",
+            "type": "string"
+          },
+          "by_format": {
+            "items": {
+              "$ref": "#/components/schemas/GroupTotalsSchema"
+            },
+            "title": "By Format",
+            "type": "array"
+          },
+          "by_region": {
+            "items": {
+              "$ref": "#/components/schemas/GroupTotalsSchema"
+            },
+            "title": "By Region",
+            "type": "array"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "multi_store_skus": {
+            "items": {
+              "$ref": "#/components/schemas/ChainMultiStoreSkuSchema"
+            },
+            "title": "Multi Store Skus",
+            "type": "array"
+          }
+        },
+        "required": [
+          "date",
+          "available_min_date",
+          "available_max_date",
+          "multi_store_skus",
+          "by_format",
+          "by_region"
+        ],
+        "title": "ChainAnalyticsResponseSchema",
+        "type": "object"
+      },
+      "ChainMultiStoreSkuSchema": {
+        "additionalProperties": false,
+        "description": "Multi-store SKU candidate suspect on a single date.",
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "hypothesis_label": {
+            "title": "Hypothesis Label",
+            "type": "string"
+          },
+          "mean_confidence": {
+            "title": "Mean Confidence",
+            "type": "number"
+          },
+          "sku_id": {
+            "title": "Sku Id",
+            "type": "string"
+          },
+          "sku_name": {
+            "title": "Sku Name",
+            "type": "string"
+          },
+          "store_count": {
+            "title": "Store Count",
+            "type": "integer"
+          },
+          "store_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Store Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sku_id",
+          "sku_name",
+          "category",
+          "store_count",
+          "store_ids",
+          "mean_confidence",
+          "hypothesis_label"
+        ],
+        "title": "ChainMultiStoreSkuSchema",
+        "type": "object"
+      },
+      "DailyCandidateItemSchema": {
+        "additionalProperties": false,
+        "description": "Explicit allow-list response schema for one ranked candidate row.",
+        "properties": {
+          "confidence": {
+            "title": "Confidence",
+            "type": "number"
+          },
+          "evidence": {
+            "additionalProperties": true,
+            "title": "Evidence",
+            "type": "object"
+          },
+          "is_hypothesis": {
+            "title": "Is Hypothesis",
+            "type": "boolean"
+          },
+          "rank": {
+            "title": "Rank",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "sku_id": {
+            "title": "Sku Id",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rank",
+          "sku_id",
+          "confidence",
+          "type",
+          "is_hypothesis",
+          "reason",
+          "evidence",
+          "source"
+        ],
+        "title": "DailyCandidateItemSchema",
+        "type": "object"
+      },
+      "DailyListResponseSchema": {
+        "additionalProperties": false,
+        "description": "Ranked daily list response (at most 20 rows).",
+        "properties": {
+          "available_dates": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Available Dates",
+            "type": "array"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DailyCandidateItemSchema"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "objective": {
+            "title": "Objective",
+            "type": "string"
+          },
+          "store_id": {
+            "title": "Store Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "store_id",
+          "date",
+          "objective",
+          "available_dates",
+          "items"
+        ],
+        "title": "DailyListResponseSchema",
+        "type": "object"
+      },
+      "DatesResponseSchema": {
+        "additionalProperties": false,
+        "description": "Available prediction dates for a store.",
+        "properties": {
+          "dates": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Dates",
+            "type": "array"
+          },
+          "store_id": {
+            "title": "Store Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "store_id",
+          "dates"
+        ],
+        "title": "DatesResponseSchema",
+        "type": "object"
+      },
+      "EvidenceResponseSchema": {
+        "additionalProperties": false,
+        "description": "Dev-split evaluation metrics summary (synthetic pack).",
+        "properties": {
+          "file_date": {
+            "format": "date-time",
+            "title": "File Date",
+            "type": "string"
+          },
+          "report": {
+            "additionalProperties": true,
+            "title": "Report",
+            "type": "object"
+          }
+        },
+        "required": [
+          "file_date",
+          "report"
+        ],
+        "title": "EvidenceResponseSchema",
+        "type": "object"
+      },
+      "FixCardItemSchema": {
+        "additionalProperties": false,
+        "description": "Allow-listed fix card linking confirmed verdict, stock adjustment, and reorder plan.",
+        "properties": {
+          "is_reverted": {
+            "title": "Is Reverted",
+            "type": "boolean"
+          },
+          "lead_time_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lead Time Days"
+          },
+          "new_on_hand": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New On Hand"
+          },
+          "previous_on_hand": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous On Hand"
+          },
+          "sku_id": {
+            "title": "Sku Id",
+            "type": "string"
+          },
+          "store_id": {
+            "title": "Store Id",
+            "type": "string"
+          },
+          "suggested_reorder_qty": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Reorder Qty"
+          },
+          "verdict_date": {
+            "format": "date",
+            "title": "Verdict Date",
+            "type": "string"
+          },
+          "verdict_id": {
+            "title": "Verdict Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "verdict_id",
+          "verdict_date",
+          "store_id",
+          "sku_id",
+          "is_reverted",
+          "previous_on_hand",
+          "new_on_hand",
+          "suggested_reorder_qty",
+          "lead_time_days"
+        ],
+        "title": "FixCardItemSchema",
+        "type": "object"
+      },
+      "FixCardsResponseSchema": {
+        "additionalProperties": false,
+        "description": "Store-scoped fix cards and gated post-fix recovery summary.",
+        "properties": {
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/FixCardItemSchema"
+            },
+            "title": "Cards",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "recovery": {
+            "additionalProperties": true,
+            "title": "Recovery",
+            "type": "object"
+          },
+          "store_id": {
+            "title": "Store Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "store_id",
+          "limit",
+          "offset",
+          "cards",
+          "recovery"
+        ],
+        "title": "FixCardsResponseSchema",
+        "type": "object"
+      },
+      "GroupTotalsSchema": {
+        "additionalProperties": false,
+        "description": "Totals aggregated by store format or region.",
+        "properties": {
+          "delisted": {
+            "title": "Delisted",
+            "type": "integer"
+          },
+          "flagged_total": {
+            "title": "Flagged Total",
+            "type": "integer"
+          },
+          "group_name": {
+            "title": "Group Name",
+            "type": "string"
+          },
+          "misplaced": {
+            "title": "Misplaced",
+            "type": "integer"
+          },
+          "phantom": {
+            "title": "Phantom",
+            "type": "integer"
+          },
+          "store_count": {
+            "title": "Store Count",
+            "type": "integer"
+          },
+          "units_sold_total": {
+            "title": "Units Sold Total",
+            "type": "number"
+          }
+        },
+        "required": [
+          "group_name",
+          "store_count",
+          "flagged_total",
+          "phantom",
+          "misplaced",
+          "delisted",
+          "units_sold_total"
+        ],
+        "title": "GroupTotalsSchema",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "ImpactRecalculateRequestSchema": {
+        "additionalProperties": false,
+        "description": "Strict assumption override payload (`extra='forbid'`).",
+        "properties": {
+          "checks_per_store_per_year": {
+            "anyOf": [
+              {
+                "maximum": 50000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checks Per Store Per Year"
+          },
+          "minutes_per_check": {
+            "anyOf": [
+              {
+                "maximum": 60.0,
+                "minimum": 0.1,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minutes Per Check"
+          },
+          "recovery_rate": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recovery Rate"
+          },
+          "scope_mode": {
+            "default": "chain",
+            "enum": [
+              "chain",
+              "dev"
+            ],
+            "title": "Scope Mode",
+            "type": "string"
+          },
+          "store_similarity_scale": {
+            "anyOf": [
+              {
+                "maximum": 3.0,
+                "minimum": 0.1,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Similarity Scale"
+          },
+          "substitution_rate": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substitution Rate"
+          },
+          "wage_per_hour_inr": {
+            "anyOf": [
+              {
+                "maximum": 5000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wage Per Hour Inr"
+          }
+        },
+        "title": "ImpactRecalculateRequestSchema",
+        "type": "object"
+      },
+      "ImpactRecalculateResponseSchema": {
+        "additionalProperties": false,
+        "description": "Explicitly allow-listed result of recalculating impact with assumption overrides.",
+        "properties": {
+          "assumptions": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Assumptions",
+            "type": "object"
+          },
+          "scope_mode": {
+            "title": "Scope Mode",
+            "type": "string"
+          },
+          "summary": {
+            "additionalProperties": true,
+            "title": "Summary",
+            "type": "object"
+          }
+        },
+        "required": [
+          "scope_mode",
+          "summary",
+          "assumptions"
+        ],
+        "title": "ImpactRecalculateResponseSchema",
+        "type": "object"
+      },
+      "ImpactReportResponseSchema": {
+        "additionalProperties": false,
+        "description": "Allow-listed baseline impact report payload.",
+        "properties": {
+          "benchmark_comparison": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Benchmark Comparison",
+            "type": "array"
+          },
+          "chain_monte_carlo": {
+            "additionalProperties": true,
+            "title": "Chain Monte Carlo",
+            "type": "object"
+          },
+          "chain_scaled_summary": {
+            "additionalProperties": true,
+            "title": "Chain Scaled Summary",
+            "type": "object"
+          },
+          "dataset_name": {
+            "title": "Dataset Name",
+            "type": "string"
+          },
+          "dataset_sha256": {
+            "title": "Dataset Sha256",
+            "type": "string"
+          },
+          "dev_monte_carlo": {
+            "additionalProperties": true,
+            "title": "Dev Monte Carlo",
+            "type": "object"
+          },
+          "dev_stores_summary": {
+            "additionalProperties": true,
+            "title": "Dev Stores Summary",
+            "type": "object"
+          },
+          "formula": {
+            "additionalProperties": true,
+            "title": "Formula",
+            "type": "object"
+          },
+          "methodology_notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Methodology Notes",
+            "type": "array"
+          },
+          "sensitivity_table": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Sensitivity Table",
+            "type": "array"
+          },
+          "tagged_inputs": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Tagged Inputs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "dataset_name",
+          "dataset_sha256",
+          "formula",
+          "tagged_inputs",
+          "dev_stores_summary",
+          "chain_scaled_summary",
+          "dev_monte_carlo",
+          "chain_monte_carlo",
+          "sensitivity_table",
+          "benchmark_comparison",
+          "methodology_notes"
+        ],
+        "title": "ImpactReportResponseSchema",
+        "type": "object"
+      },
+      "InviteCreateRequestSchema": {
+        "additionalProperties": false,
+        "description": "Admin-only invite creation payload.",
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "store_ids": {
+            "items": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Store Ids",
+            "type": "array"
+          },
+          "ttl_hours": {
+            "default": 48,
+            "maximum": 720.0,
+            "minimum": 1.0,
+            "title": "Ttl Hours",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "title": "InviteCreateRequestSchema",
+        "type": "object"
+      },
+      "InviteCreateResponseSchema": {
+        "additionalProperties": false,
+        "description": "Response containing newly generated single-use invite code (never retrievable again).",
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "invite_code": {
+            "title": "Invite Code",
+            "type": "string"
+          },
+          "invite_id": {
+            "title": "Invite Id",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "store_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Store Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "invite_id",
+          "invite_code",
+          "role",
+          "store_ids",
+          "expires_at"
+        ],
+        "title": "InviteCreateResponseSchema",
+        "type": "object"
+      },
+      "LoginRequestSchema": {
+        "additionalProperties": false,
+        "description": "Credentials submitted for session authentication.",
+        "properties": {
+          "password": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          },
+          "username": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "password"
+        ],
+        "title": "LoginRequestSchema",
+        "type": "object"
+      },
+      "ModelLabSummaryResponseSchema": {
+        "additionalProperties": false,
+        "description": "Explicitly allow-listed benchmark, CV, backtest, and as-of audit summary.",
+        "properties": {
+          "asof_check": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asof Check"
+          },
+          "dev_score": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dev Score"
+          },
+          "latest_backtest": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Backtest"
+          },
+          "learned_validation": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Learned Validation"
+          }
+        },
+        "required": [
+          "dev_score",
+          "learned_validation",
+          "latest_backtest",
+          "asof_check"
+        ],
+        "title": "ModelLabSummaryResponseSchema",
+        "type": "object"
+      },
+      "PasswordResetConfirmSchema": {
+        "additionalProperties": false,
+        "description": "One-time token + new strong password submission.",
+        "properties": {
+          "new_password": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "New Password",
+            "type": "string"
+          },
+          "token": {
+            "maxLength": 256,
+            "minLength": 8,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "new_password"
+        ],
+        "title": "PasswordResetConfirmSchema",
+        "type": "object"
+      },
+      "PasswordResetIssueResponseSchema": {
+        "additionalProperties": false,
+        "description": "One-time reset token returned to admin on creation.",
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "reset_id": {
+            "title": "Reset Id",
+            "type": "string"
+          },
+          "reset_token": {
+            "title": "Reset Token",
+            "type": "string"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reset_id",
+          "user_id",
+          "reset_token",
+          "expires_at"
+        ],
+        "title": "PasswordResetIssueResponseSchema",
+        "type": "object"
+      },
+      "PasswordResetIssueSchema": {
+        "additionalProperties": false,
+        "description": "Admin request to issue a single-use password reset token.",
+        "properties": {
+          "ttl_hours": {
+            "default": 2,
+            "maximum": 48.0,
+            "minimum": 1.0,
+            "title": "Ttl Hours",
+            "type": "integer"
+          },
+          "username": {
+            "maxLength": 128,
+            "minLength": 2,
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "username"
+        ],
+        "title": "PasswordResetIssueSchema",
+        "type": "object"
+      },
+      "PersistentSkuSchema": {
+        "additionalProperties": false,
+        "description": "SKU flagged across multiple days in the window.",
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "days_listed": {
+            "title": "Days Listed",
+            "type": "integer"
+          },
+          "latest_type": {
+            "title": "Latest Type",
+            "type": "string"
+          },
+          "mean_confidence": {
+            "title": "Mean Confidence",
+            "type": "number"
+          },
+          "sku_id": {
+            "title": "Sku Id",
+            "type": "string"
+          },
+          "sku_name": {
+            "title": "Sku Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sku_id",
+          "sku_name",
+          "category",
+          "days_listed",
+          "mean_confidence",
+          "latest_type"
+        ],
+        "title": "PersistentSkuSchema",
+        "type": "object"
+      },
+      "ReadListItemSchema": {
+        "additionalProperties": false,
+        "description": "One ranked candidate row enriched with master attributes and dev-only truth label.",
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "confidence": {
+            "title": "Confidence",
+            "type": "number"
+          },
+          "known_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Known Label"
+          },
+          "predicted_type": {
+            "title": "Predicted Type",
+            "type": "string"
+          },
+          "rank": {
+            "title": "Rank",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "sku_id": {
+            "title": "Sku Id",
+            "type": "string"
+          },
+          "sku_name": {
+            "title": "Sku Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rank",
+          "sku_id",
+          "sku_name",
+          "category",
+          "predicted_type",
+          "confidence",
+          "reason",
+          "known_label"
+        ],
+        "title": "ReadListItemSchema",
+        "type": "object"
+      },
+      "ReadListResponseSchema": {
+        "additionalProperties": false,
+        "description": "Ranked 20-item daily list for a store and date.",
+        "properties": {
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReadListItemSchema"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "label_split": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label Split"
+          },
+          "store_id": {
+            "title": "Store Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "store_id",
+          "date",
+          "label_split",
+          "items"
+        ],
+        "title": "ReadListResponseSchema",
+        "type": "object"
+      },
+      "ReorderSuggestionSummarySchema": {
+        "additionalProperties": false,
+        "description": "Explicit allow-listed replenishment suggestion record.",
+        "properties": {
+          "expected_daily_demand": {
+            "title": "Expected Daily Demand",
+            "type": "number"
+          },
+          "lead_time_days": {
+            "title": "Lead Time Days",
+            "type": "integer"
+          },
+          "sku_id": {
+            "title": "Sku Id",
+            "type": "string"
+          },
+          "store_id": {
+            "title": "Store Id",
+            "type": "string"
+          },
+          "suggested_qty": {
+            "title": "Suggested Qty",
+            "type": "number"
+          },
+          "suggestion_date": {
+            "format": "date",
+            "title": "Suggestion Date",
+            "type": "string"
+          },
+          "suggestion_id": {
+            "title": "Suggestion Id",
+            "type": "string"
+          },
+          "verdict_id": {
+            "title": "Verdict Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "suggestion_id",
+          "verdict_id",
+          "suggestion_date",
+          "store_id",
+          "sku_id",
+          "expected_daily_demand",
+          "lead_time_days",
+          "suggested_qty"
+        ],
+        "title": "ReorderSuggestionSummarySchema",
+        "type": "object"
+      },
+      "Role": {
+        "description": "Application user roles with strictly defined access boundaries.",
+        "enum": [
+          "store_manager",
+          "regional_analyst",
+          "hq_planner",
+          "admin"
+        ],
+        "title": "Role",
+        "type": "string"
+      },
+      "SeriesPointSchema": {
+        "additionalProperties": false,
+        "description": "One daily observation row.",
+        "properties": {
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "on_hand_eod": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On Hand Eod"
+          },
+          "on_promo": {
+            "title": "On Promo",
+            "type": "boolean"
+          },
+          "units_sold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Units Sold"
+          }
+        },
+        "required": [
+          "date",
+          "units_sold",
+          "on_hand_eod",
+          "on_promo"
+        ],
+        "title": "SeriesPointSchema",
+        "type": "object"
+      },
+      "SignupRequestSchema": {
+        "additionalProperties": false,
+        "description": "Self-registration payload requiring an admin invite code (role/stores forbidden).",
+        "properties": {
+          "invite_code": {
+            "maxLength": 256,
+            "minLength": 8,
+            "title": "Invite Code",
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          },
+          "username": {
+            "maxLength": 128,
+            "minLength": 2,
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "password",
+          "invite_code"
+        ],
+        "title": "SignupRequestSchema",
+        "type": "object"
+      },
+      "SkuSeriesResponseSchema": {
+        "additionalProperties": false,
+        "description": "Causal SKU-store history series plus baseline daily rate.",
+        "properties": {
+          "end_date": {
+            "format": "date",
+            "title": "End Date",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/SeriesPointSchema"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "silent_run_days": {
+            "title": "Silent Run Days",
+            "type": "integer"
+          },
+          "sku_id": {
+            "title": "Sku Id",
+            "type": "string"
+          },
+          "store_id": {
+            "title": "Store Id",
+            "type": "string"
+          },
+          "usual_rate_28d": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usual Rate 28D"
+          }
+        },
+        "required": [
+          "store_id",
+          "sku_id",
+          "end_date",
+          "usual_rate_28d",
+          "silent_run_days",
+          "rows"
+        ],
+        "title": "SkuSeriesResponseSchema",
+        "type": "object"
+      },
+      "StockAdjustmentSummarySchema": {
+        "additionalProperties": false,
+        "description": "Explicit allow-listed stock adjustment record.",
+        "properties": {
+          "adjustment_date": {
+            "format": "date",
+            "title": "Adjustment Date",
+            "type": "string"
+          },
+          "adjustment_id": {
+            "title": "Adjustment Id",
+            "type": "string"
+          },
+          "is_reverted": {
+            "title": "Is Reverted",
+            "type": "boolean"
+          },
+          "new_on_hand": {
+            "title": "New On Hand",
+            "type": "number"
+          },
+          "previous_on_hand": {
+            "title": "Previous On Hand",
+            "type": "number"
+          },
+          "sku_id": {
+            "title": "Sku Id",
+            "type": "string"
+          },
+          "store_id": {
+            "title": "Store Id",
+            "type": "string"
+          },
+          "verdict_id": {
+            "title": "Verdict Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "adjustment_id",
+          "verdict_id",
+          "adjustment_date",
+          "store_id",
+          "sku_id",
+          "previous_on_hand",
+          "new_on_hand",
+          "is_reverted"
+        ],
+        "title": "StockAdjustmentSummarySchema",
+        "type": "object"
+      },
+      "StoreAnalyticsResponseSchema": {
+        "additionalProperties": false,
+        "description": "Detailed store analytics response.",
+        "properties": {
+          "available_max_date": {
+            "format": "date",
+            "title": "Available Max Date",
+            "type": "string"
+          },
+          "available_min_date": {
+            "format": "date",
+            "title": "Available Min Date",
+            "type": "string"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "daily": {
+            "items": {
+              "$ref": "#/components/schemas/StoreDailyPointSchema"
+            },
+            "title": "Daily",
+            "type": "array"
+          },
+          "date_from": {
+            "format": "date",
+            "title": "Date From",
+            "type": "string"
+          },
+          "date_to": {
+            "format": "date",
+            "title": "Date To",
+            "type": "string"
+          },
+          "dev_hit_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dev Hit Rate"
+          },
+          "label_split": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label Split"
+          },
+          "list_stability": {
+            "title": "List Stability",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "persistent_skus": {
+            "items": {
+              "$ref": "#/components/schemas/PersistentSkuSchema"
+            },
+            "title": "Persistent Skus",
+            "type": "array"
+          },
+          "region": {
+            "title": "Region",
+            "type": "string"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "store_format": {
+            "title": "Store Format",
+            "type": "string"
+          },
+          "store_id": {
+            "title": "Store Id",
+            "type": "string"
+          },
+          "top_categories": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryFlagSchema"
+            },
+            "title": "Top Categories",
+            "type": "array"
+          }
+        },
+        "required": [
+          "store_id",
+          "name",
+          "store_format",
+          "region",
+          "city",
+          "state",
+          "label_split",
+          "date_from",
+          "date_to",
+          "available_min_date",
+          "available_max_date",
+          "list_stability",
+          "dev_hit_rate",
+          "daily",
+          "top_categories",
+          "persistent_skus"
+        ],
+        "title": "StoreAnalyticsResponseSchema",
+        "type": "object"
+      },
+      "StoreDailyPointSchema": {
+        "additionalProperties": false,
+        "description": "One day of sales and flag counts for a store.",
+        "properties": {
+          "blank": {
+            "title": "Blank",
+            "type": "integer"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "delisted": {
+            "title": "Delisted",
+            "type": "integer"
+          },
+          "flagged_total": {
+            "title": "Flagged Total",
+            "type": "integer"
+          },
+          "list_stability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "List Stability"
+          },
+          "misplaced": {
+            "title": "Misplaced",
+            "type": "integer"
+          },
+          "phantom": {
+            "title": "Phantom",
+            "type": "integer"
+          },
+          "units_sold_total": {
+            "title": "Units Sold Total",
+            "type": "number"
+          }
+        },
+        "required": [
+          "date",
+          "units_sold_total",
+          "flagged_total",
+          "phantom",
+          "misplaced",
+          "delisted",
+          "blank",
+          "list_stability"
+        ],
+        "title": "StoreDailyPointSchema",
+        "type": "object"
+      },
+      "StoreHealthResponseSchema": {
+        "additionalProperties": false,
+        "description": "Weekly store health metrics plus explicit estimate digest.",
+        "properties": {
+          "digest_lines": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Digest Lines",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "store_id": {
+            "title": "Store Id",
+            "type": "string"
+          },
+          "weeks": {
+            "items": {
+              "$ref": "#/components/schemas/StoreHealthWeekSchema"
+            },
+            "title": "Weeks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "store_id",
+          "limit",
+          "offset",
+          "digest_lines",
+          "weeks"
+        ],
+        "title": "StoreHealthResponseSchema",
+        "type": "object"
+      },
+      "StoreHealthWeekSchema": {
+        "additionalProperties": false,
+        "description": "Weekly store health estimate with Wilson confidence bounds.",
+        "properties": {
+          "blind_spot_count": {
+            "title": "Blind Spot Count",
+            "type": "integer"
+          },
+          "cause_mix": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Cause Mix",
+            "type": "object"
+          },
+          "health_id": {
+            "title": "Health Id",
+            "type": "string"
+          },
+          "phantom_rate_ci_high": {
+            "title": "Phantom Rate Ci High",
+            "type": "number"
+          },
+          "phantom_rate_ci_low": {
+            "title": "Phantom Rate Ci Low",
+            "type": "number"
+          },
+          "phantom_rate_estimate": {
+            "title": "Phantom Rate Estimate",
+            "type": "number"
+          },
+          "store_id": {
+            "title": "Store Id",
+            "type": "string"
+          },
+          "trend_delta": {
+            "title": "Trend Delta",
+            "type": "number"
+          },
+          "week_start": {
+            "format": "date",
+            "title": "Week Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "health_id",
+          "week_start",
+          "store_id",
+          "phantom_rate_estimate",
+          "phantom_rate_ci_low",
+          "phantom_rate_ci_high",
+          "trend_delta",
+          "cause_mix",
+          "blind_spot_count"
+        ],
+        "title": "StoreHealthWeekSchema",
+        "type": "object"
+      },
+      "StoreOverviewRowSchema": {
+        "additionalProperties": false,
+        "description": "Per-store analytics overview row.",
+        "properties": {
+          "blank": {
+            "title": "Blank",
+            "type": "integer"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "delisted": {
+            "title": "Delisted",
+            "type": "integer"
+          },
+          "dev_hit_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dev Hit Rate"
+          },
+          "flagged_total": {
+            "title": "Flagged Total",
+            "type": "integer"
+          },
+          "flags_per_1000_units": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flags Per 1000 Units"
+          },
+          "label_split": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label Split"
+          },
+          "mean_confidence": {
+            "title": "Mean Confidence",
+            "type": "number"
+          },
+          "misplaced": {
+            "title": "Misplaced",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "phantom": {
+            "title": "Phantom",
+            "type": "integer"
+          },
+          "region": {
+            "title": "Region",
+            "type": "string"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "store_format": {
+            "title": "Store Format",
+            "type": "string"
+          },
+          "store_id": {
+            "title": "Store Id",
+            "type": "string"
+          },
+          "units_sold_total": {
+            "title": "Units Sold Total",
+            "type": "number"
+          }
+        },
+        "required": [
+          "store_id",
+          "name",
+          "store_format",
+          "region",
+          "city",
+          "state",
+          "label_split",
+          "flagged_total",
+          "phantom",
+          "misplaced",
+          "delisted",
+          "blank",
+          "mean_confidence",
+          "units_sold_total",
+          "flags_per_1000_units",
+          "dev_hit_rate"
+        ],
+        "title": "StoreOverviewRowSchema",
+        "type": "object"
+      },
+      "StoreSummarySchema": {
+        "additionalProperties": false,
+        "description": "Explicit allow-list response schema for a store.",
+        "properties": {
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "label_split": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label Split"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "region": {
+            "title": "Region",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "store_format": {
+            "title": "Store Format",
+            "type": "string"
+          },
+          "store_id": {
+            "title": "Store Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "store_id",
+          "name",
+          "store_format",
+          "region",
+          "source"
+        ],
+        "title": "StoreSummarySchema",
+        "type": "object"
+      },
+      "StoresResponseSchema": {
+        "additionalProperties": false,
+        "description": "List of stores accessible within caller scope.",
+        "properties": {
+          "stores": {
+            "items": {
+              "$ref": "#/components/schemas/StoreSummarySchema"
+            },
+            "title": "Stores",
+            "type": "array"
+          }
+        },
+        "required": [
+          "stores"
+        ],
+        "title": "StoresResponseSchema",
+        "type": "object"
+      },
+      "SystemicIssueItemSchema": {
+        "additionalProperties": false,
+        "description": "Explicit allow-listed HQ systemic issue item.",
+        "properties": {
+          "affected_store_count": {
+            "title": "Affected Store Count",
+            "type": "integer"
+          },
+          "affected_store_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Affected Store Ids",
+            "type": "array"
+          },
+          "estimated_lost_units": {
+            "title": "Estimated Lost Units",
+            "type": "number"
+          },
+          "issue_date": {
+            "format": "date",
+            "title": "Issue Date",
+            "type": "string"
+          },
+          "issue_id": {
+            "title": "Issue Id",
+            "type": "string"
+          },
+          "onset_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Onset Date"
+          },
+          "sku_id": {
+            "title": "Sku Id",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "issue_id",
+          "issue_date",
+          "sku_id",
+          "affected_store_ids",
+          "affected_store_count",
+          "onset_date",
+          "estimated_lost_units",
+          "summary"
+        ],
+        "title": "SystemicIssueItemSchema",
+        "type": "object"
+      },
+      "SystemicQueueResponseSchema": {
+        "additionalProperties": false,
+        "description": "Paginated HQ systemic queue.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SystemicIssueItemSchema"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "limit",
+          "offset",
+          "items"
+        ],
+        "title": "SystemicQueueResponseSchema",
+        "type": "object"
+      },
+      "UserProfileSchema": {
+        "additionalProperties": false,
+        "description": "Authenticated user profile derived strictly from the server database.",
+        "properties": {
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "store_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Store Ids",
+            "type": "array"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "username",
+          "role",
+          "store_ids"
+        ],
+        "title": "UserProfileSchema",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      },
+      "VerdictCreateRequestSchema": {
+        "additionalProperties": false,
+        "description": "Strict payload for recording a physical shelf verification verdict.",
+        "properties": {
+          "expected_daily_demand": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Daily Demand"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 4,
+            "pattern": "^[A-Za-z0-9_.:-]+$",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "lead_time_days": {
+            "anyOf": [
+              {
+                "maximum": 90.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lead Time Days"
+          },
+          "new_on_hand": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New On Hand"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "previous_on_hand": {
+            "default": 0.0,
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Previous On Hand",
+            "type": "number"
+          },
+          "reason_code": {
+            "$ref": "#/components/schemas/VerdictReasonCode"
+          },
+          "sku_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Sku Id",
+            "type": "string"
+          },
+          "verdict_date": {
+            "format": "date",
+            "title": "Verdict Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sku_id",
+          "verdict_date",
+          "reason_code",
+          "idempotency_key"
+        ],
+        "title": "VerdictCreateRequestSchema",
+        "type": "object"
+      },
+      "VerdictCreateResponseSchema": {
+        "additionalProperties": false,
+        "description": "Result of recording a verdict + atomic phantom closure artifacts.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "idempotent_replay": {
+            "title": "Idempotent Replay",
+            "type": "boolean"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "reason_code": {
+            "title": "Reason Code",
+            "type": "string"
+          },
+          "reorder_suggestion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReorderSuggestionSummarySchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sku_id": {
+            "title": "Sku Id",
+            "type": "string"
+          },
+          "state_reset_queued": {
+            "title": "State Reset Queued",
+            "type": "boolean"
+          },
+          "stock_adjustment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StockAdjustmentSummarySchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "store_id": {
+            "title": "Store Id",
+            "type": "string"
+          },
+          "verdict_date": {
+            "format": "date",
+            "title": "Verdict Date",
+            "type": "string"
+          },
+          "verdict_id": {
+            "title": "Verdict Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "verdict_id",
+          "verdict_date",
+          "store_id",
+          "sku_id",
+          "reason_code",
+          "idempotency_key",
+          "notes",
+          "idempotent_replay",
+          "state_reset_queued",
+          "stock_adjustment",
+          "reorder_suggestion",
+          "created_at"
+        ],
+        "title": "VerdictCreateResponseSchema",
+        "type": "object"
+      },
+      "VerdictItemSchema": {
+        "additionalProperties": false,
+        "description": "Allow-listed verdict item.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "reason_code": {
+            "title": "Reason Code",
+            "type": "string"
+          },
+          "sku_id": {
+            "title": "Sku Id",
+            "type": "string"
+          },
+          "store_id": {
+            "title": "Store Id",
+            "type": "string"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          },
+          "verdict_date": {
+            "format": "date",
+            "title": "Verdict Date",
+            "type": "string"
+          },
+          "verdict_id": {
+            "title": "Verdict Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "verdict_id",
+          "verdict_date",
+          "store_id",
+          "sku_id",
+          "user_id",
+          "reason_code",
+          "idempotency_key",
+          "notes",
+          "created_at"
+        ],
+        "title": "VerdictItemSchema",
+        "type": "object"
+      },
+      "VerdictListResponseSchema": {
+        "additionalProperties": false,
+        "description": "Paginated verdicts for one store.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/VerdictItemSchema"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "store_id": {
+            "title": "Store Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "store_id",
+          "limit",
+          "offset",
+          "items"
+        ],
+        "title": "VerdictListResponseSchema",
+        "type": "object"
+      },
+      "VerdictReasonCode": {
+        "description": "Enumerated manager verification outcomes (`README.md` \u00a74.4).",
+        "enum": [
+          "found_phantom",
+          "shelf_fine",
+          "misplaced",
+          "delisted",
+          "skipped"
+        ],
+        "title": "VerdictReasonCode",
+        "type": "string"
+      },
+      "VerdictUndoResponseSchema": {
+        "additionalProperties": false,
+        "description": "Outcome of reversing a confirmed phantom closure within the undo window.",
+        "properties": {
+          "filter_state_restored": {
+            "title": "Filter State Restored",
+            "type": "boolean"
+          },
+          "reverted_adjustment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StockAdjustmentSummarySchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "verdict_id": {
+            "title": "Verdict Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "verdict_id",
+          "reverted_adjustment",
+          "filter_state_restored"
+        ],
+        "title": "VerdictUndoResponseSchema",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "Phantom Radar API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/healthz": {
+      "get": {
+        "description": "Liveness probe endpoint returning no payload data.",
+        "operationId": "healthz_healthz_get",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Healthz"
+      }
+    },
+    "/readyz": {
+      "get": {
+        "description": "Readiness probe verifying database connectivity and returning no payload data.",
+        "operationId": "readyz_readyz_get",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Readyz"
+      }
+    },
+    "/v1/admin/access-requests": {
+      "get": {
+        "description": "List pending or resolved access requests.",
+        "operationId": "list_access_requests_v1_admin_access_requests_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AccessRequestStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAccessRequestListResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Access Requests",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/audit": {
+      "get": {
+        "description": "List paginated tamper-evident audit entries plus chain verification status.",
+        "operationId": "list_audit_entries_v1_admin_audit_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAuditListResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Audit Entries",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/config-versions": {
+      "get": {
+        "description": "List saved config snapshots newest first.",
+        "operationId": "list_config_versions_v1_admin_config_versions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminConfigListResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Config Versions",
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "description": "Create a new versioned engine configuration snapshot and audit entry.",
+        "operationId": "create_config_version_v1_admin_config_versions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminConfigCreateRequestSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminConfigItemSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Config Version",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/data-health": {
+      "get": {
+        "description": "Return DB table counts, latest ingest status, audit chain status, and report availability.",
+        "operationId": "get_data_health_v1_admin_data_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDataHealthResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Data Health",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/ingest-runs": {
+      "get": {
+        "description": "Return paginated ingest runs.",
+        "operationId": "list_ingest_runs_v1_admin_ingest_runs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminIngestRunListResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Ingest Runs",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/ingest-runs/{run_id}/quarantine": {
+      "get": {
+        "description": "Return quarantined invalid rows for a specific ingest run.",
+        "operationId": "list_quarantine_rows_v1_admin_ingest_runs__run_id__quarantine_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 4,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminQuarantineListResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Quarantine Rows",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/invites": {
+      "get": {
+        "description": "List invites (never exposing code hashes).",
+        "operationId": "list_invites_v1_admin_invites_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminInviteListResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Invites",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/run-detect-now": {
+      "post": {
+        "description": "Execute on-demand detection batch on synthetic sample or ingested Parquet files.",
+        "operationId": "run_detect_now_v1_admin_run_detect_now_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminRunDetectRequestSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRunDetectResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Detect Now",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/uploads": {
+      "post": {
+        "description": "Safely validate, quarantine bad rows, archive by SHA-256, and ingest raw data.",
+        "operationId": "upload_raw_dataset_v1_admin_uploads_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUploadRequestSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUploadResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Raw Dataset",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/users": {
+      "get": {
+        "description": "List users within admin view (never exposing password hashes).",
+        "operationId": "list_users_v1_admin_users_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserListResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Users",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/analytics/chain": {
+      "get": {
+        "description": "Return SKUs flagged across multiple stores on `date` plus format/region breakdowns.",
+        "operationId": "get_analytics_chain_v1_analytics_chain_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChainAnalyticsResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Analytics Chain",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/v1/analytics/overview": {
+      "get": {
+        "description": "Return store-by-store summary & headline metrics over `[date_from, date_to]`.",
+        "operationId": "get_analytics_overview_v1_analytics_overview_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsOverviewResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Analytics Overview",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/v1/analytics/store": {
+      "get": {
+        "description": "Return detailed daily series, top categories, persistent SKUs, and list stability.",
+        "operationId": "get_analytics_store_v1_analytics_store_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "store_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9_-]+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Store Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreAnalyticsResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Analytics Store",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/v1/auth/access-requests": {
+      "post": {
+        "description": "Create a pending access request granting zero permissions until admin approval.",
+        "operationId": "submit_access_request_v1_auth_access_requests_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessRequestCreateSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessRequestResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Submit Access Request",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/access-requests/{request_id}/approve": {
+      "post": {
+        "description": "Admin-only approval creating the scoped user and a one-time password reset token.",
+        "operationId": "approve_access_request_v1_auth_access_requests__request_id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 4,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessRequestApproveSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessRequestApprovedResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approve Access Request",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/access-requests/{request_id}/deny": {
+      "post": {
+        "description": "Admin-only denial of a pending access request.",
+        "operationId": "deny_access_request_v1_auth_access_requests__request_id__deny_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 4,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessRequestResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Deny Access Request",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/invites": {
+      "post": {
+        "description": "Admin-only creation of a single-use invite bound to explicit role and store scope.",
+        "operationId": "create_invite_v1_auth_invites_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteCreateRequestSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteCreateResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Invite",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/login": {
+      "post": {
+        "description": "Authenticate username/password and set a fresh opaque HttpOnly session cookie.",
+        "operationId": "login_v1_auth_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequestSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfileSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Login",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/logout": {
+      "post": {
+        "description": "Revoke the current server-side session and expire the session cookie.",
+        "operationId": "logout_v1_auth_logout_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Logout",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/me": {
+      "get": {
+        "description": "Return the authenticated caller's server-derived profile and store scope.",
+        "operationId": "get_me_v1_auth_me_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfileSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Me",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/password-reset/confirm": {
+      "post": {
+        "description": "Redeem a one-time reset token, set a new password, and revoke active sessions.",
+        "operationId": "confirm_password_reset_v1_auth_password_reset_confirm_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordResetConfirmSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirm Password Reset",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/password-reset/issue": {
+      "post": {
+        "description": "Admin-only creation of a one-time hashed password reset token.",
+        "operationId": "issue_password_reset_v1_auth_password_reset_issue_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordResetIssueSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordResetIssueResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Issue Password Reset",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/signup": {
+      "post": {
+        "description": "Register using a single-use invite code; role/scope come strictly from the invite.",
+        "operationId": "signup_with_invite_v1_auth_signup_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignupRequestSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfileSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Signup With Invite",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/dates": {
+      "get": {
+        "description": "List dates with predictions for `store_id`.",
+        "operationId": "get_dates_v1_dates_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "title": "Store Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatesResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Dates",
+        "tags": [
+          "read-api"
+        ]
+      }
+    },
+    "/v1/evidence": {
+      "get": {
+        "description": "Return dev evaluation score summary (`r1_dev_score.json`).",
+        "operationId": "get_evidence_v1_evidence_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Evidence",
+        "tags": [
+          "read-api"
+        ]
+      }
+    },
+    "/v1/impact": {
+      "get": {
+        "description": "Return measured rupee impact report (`reports/impact.json`).",
+        "operationId": "get_impact_report_v1_impact_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImpactReportResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Impact Report",
+        "tags": [
+          "impact"
+        ]
+      }
+    },
+    "/v1/impact/recalculate": {
+      "post": {
+        "description": "Recompute rupee impact deterministically under supplied operational assumptions.",
+        "operationId": "recalculate_impact_v1_impact_recalculate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImpactRecalculateRequestSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImpactRecalculateResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Recalculate Impact",
+        "tags": [
+          "impact"
+        ]
+      }
+    },
+    "/v1/insights/blind-spots": {
+      "get": {
+        "description": "Return SKU-store detectability and blind-spot coverage filtered by `Scope`.",
+        "operationId": "get_blind_spots_v1_insights_blind_spots_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "store_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9_-]+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Store Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "blind_spots_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Blind Spots Only",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlindSpotMapResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Blind Spots",
+        "tags": [
+          "insights"
+        ]
+      }
+    },
+    "/v1/insights/stores/{store_id}/fix-cards": {
+      "get": {
+        "description": "Return fix closure cards, reorder suggestions, and gated recovery report.",
+        "operationId": "get_store_fix_cards_v1_insights_stores__store_id__fix_cards_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FixCardsResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Store Fix Cards",
+        "tags": [
+          "insights"
+        ]
+      }
+    },
+    "/v1/insights/stores/{store_id}/health": {
+      "get": {
+        "description": "Return weekly store health aggregates and estimate digest narrative.",
+        "operationId": "get_store_health_v1_insights_stores__store_id__health_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreHealthResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Store Health",
+        "tags": [
+          "insights"
+        ]
+      }
+    },
+    "/v1/insights/systemic-queue": {
+      "get": {
+        "description": "Return HQ systemic queue issues for chain-wide planners, analysts, and admins.",
+        "operationId": "get_systemic_queue_v1_insights_systemic_queue_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemicQueueResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Systemic Queue",
+        "tags": [
+          "insights"
+        ]
+      }
+    },
+    "/v1/lists": {
+      "get": {
+        "description": "Return up to 20 ranked predictions for `(store_id, date)`.",
+        "operationId": "get_lists_v1_lists_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadListResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Lists",
+        "tags": [
+          "read-api"
+        ]
+      }
+    },
+    "/v1/model-lab/summary": {
+      "get": {
+        "description": "Return precomputed model evaluation, backtest, and as-of invariance summaries.",
+        "operationId": "get_model_lab_summary_v1_model_lab_summary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelLabSummaryResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Model Lab Summary",
+        "tags": [
+          "model-lab"
+        ]
+      }
+    },
+    "/v1/series": {
+      "get": {
+        "description": "Return causal sales/inventory series up to `end_date` for `(store_id, sku_id)`.",
+        "operationId": "get_series_v1_series_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sku_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "title": "Sku Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end_date",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "End Date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 60,
+              "maximum": 120,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkuSeriesResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Series",
+        "tags": [
+          "read-api"
+        ]
+      }
+    },
+    "/v1/stores": {
+      "get": {
+        "description": "List stores visible to the authenticated user's database-derived scope.",
+        "operationId": "list_stores_v1_stores_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoresResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Stores",
+        "tags": [
+          "daily-list"
+        ]
+      }
+    },
+    "/v1/stores/{store_id}/candidates/{candidate_id}": {
+      "get": {
+        "description": "Return detailed evidence, onset window, and cause hypotheses for one candidate.",
+        "operationId": "get_candidate_detail_v1_stores__store_id__candidates__candidate_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "candidate_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "title": "Candidate Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateDetailResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Candidate Detail",
+        "tags": [
+          "daily-list"
+        ]
+      }
+    },
+    "/v1/stores/{store_id}/daily-list": {
+      "get": {
+        "description": "Return up to 20 ranked candidates for `store_id` on `date`.",
+        "operationId": "get_daily_list_v1_stores__store_id__daily_list_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "objective",
+            "required": false,
+            "schema": {
+              "default": "benchmark",
+              "enum": [
+                "benchmark",
+                "business"
+              ],
+              "title": "Objective",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 20,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyListResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Daily List",
+        "tags": [
+          "daily-list"
+        ]
+      }
+    },
+    "/v1/stores/{store_id}/daily-list/export.csv": {
+      "get": {
+        "description": "Download top-20 list as formula-neutralized CSV within caller scope.",
+        "operationId": "export_daily_list_csv_v1_stores__store_id__daily_list_export_csv_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "objective",
+            "required": false,
+            "schema": {
+              "default": "benchmark",
+              "enum": [
+                "benchmark",
+                "business"
+              ],
+              "title": "Objective",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 20,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Daily List Csv",
+        "tags": [
+          "daily-list"
+        ]
+      }
+    },
+    "/v1/stores/{store_id}/verdicts": {
+      "get": {
+        "description": "List verdicts recorded for `store_id` within caller scope.",
+        "operationId": "list_store_verdicts_v1_stores__store_id__verdicts_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sku_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9_-]+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sku Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerdictListResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Store Verdicts",
+        "tags": [
+          "verdicts"
+        ]
+      },
+      "post": {
+        "description": "Record a verdict; on `found_phantom`, atomically adjust stock and queue a filter reset.",
+        "operationId": "create_store_verdict_v1_stores__store_id__verdicts_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "title": "Store Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerdictCreateRequestSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerdictCreateResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Store Verdict",
+        "tags": [
+          "verdicts"
+        ]
+      }
+    },
+    "/v1/stores/{store_id}/verdicts/{verdict_id}/undo": {
+      "post": {
+        "description": "Undo stock adjustment & filter reset within the undo window without mutating verdicts.",
+        "operationId": "undo_store_verdict_v1_stores__store_id__verdicts__verdict_id__undo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "verdict_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 4,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "title": "Verdict Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerdictUndoResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Undo Store Verdict",
+        "tags": [
+          "verdicts"
+        ]
+      }
+    }
+  }
+}

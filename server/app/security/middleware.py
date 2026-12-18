@@ -73,18 +73,43 @@ class RequestSizeLimitMiddleware(BaseHTTPMiddleware):
             if len(hdr_name) > 256 or len(hdr_value) > 8192:
                 return JSONResponse(
                     status_code=431,
-                    content={"detail": "Request header fields too large."},
+                    content={
+                        "detail": "Request header fields too large.",
+                        "code": "http_431",
+                        "errors": None,
+                    },
                 )
         raw_len = request.headers.get("content-length")
         if raw_len is not None:
             try:
                 content_len = int(raw_len)
             except ValueError:
-                return JSONResponse(status_code=400, content={"detail": "Invalid Content-Length."})
+                return JSONResponse(
+                    status_code=400,
+                    content={
+                        "detail": "Invalid Content-Length.",
+                        "code": "http_400",
+                        "errors": None,
+                    },
+                )
             if content_len > self._max_bytes:
-                return JSONResponse(status_code=413, content={"detail": "Request body too large."})
+                return JSONResponse(
+                    status_code=413,
+                    content={
+                        "detail": "Request body too large.",
+                        "code": "payload_too_large",
+                        "errors": None,
+                    },
+                )
 
         body = await request.body()
         if len(body) > self._max_bytes:
-            return JSONResponse(status_code=413, content={"detail": "Request body too large."})
+            return JSONResponse(
+                status_code=413,
+                content={
+                    "detail": "Request body too large.",
+                    "code": "payload_too_large",
+                    "errors": None,
+                },
+            )
         return await call_next(request)

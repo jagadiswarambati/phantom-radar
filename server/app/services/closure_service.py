@@ -7,6 +7,7 @@ from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 from engine.closure import (
     RecoveryObservation,
@@ -18,6 +19,7 @@ from engine.closure import (
     summarize_recovery,
 )
 from engine.config import EngineConfig
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.domain.models import (
     AuditEntry,
@@ -31,7 +33,16 @@ from app.domain.models import (
     VerdictReasonCode,
 )
 from app.domain.scope import Scope
-from app.repositories.base import AuditRepository, StoreScopedRepository
+from app.repositories.base import (
+    AtomicVerdictOutcome,
+    AuditRepository,
+    EntityMissingError,
+    IdempotencyConflictError,
+    ScopeError,
+    StoreScopedRepository,
+)
+from app.repositories.sqlite import SQLAlchemyAuditRepository, SQLAlchemyStoreRepository
+from app.security.audit import GENESIS_PREV_HASH, compute_audit_hash
 from app.security.audit import append_audit_event as _append_audit
 
 
@@ -525,6 +536,137 @@ def generate_weekly_store_health(
     return WeeklyHealthResult(record=record, digest=digest)
 
 
+def record_verdict_atomic_service(
+    *,
+    scope: Scope,
+    store_repo: StoreScopedRepository,
+    store_id: str,
+    sku_id: str,
+    verdict_date: date,
+    reason_code: VerdictReasonCode,
+    idempotency_key: str,
+    previous_on_hand: float,
+    new_on_hand: float | None = None,
+    expected_daily_demand: float | None = None,
+    lead_time_days: int | None = None,
+    notes: str | None = None,
+    source: SourceKind = SourceKind.REAL,
+    now: datetime | None = None,
+    config: EngineConfig | None = None,
+) -> AtomicVerdictOutcome:
+    """Persist verdict + phantom-only adjustment, reset, and audit in one transaction."""
+    cfg = config if config is not None else EngineConfig()
+    ts = now if now is not None else datetime.now(UTC)
+
+    verdict = Verdict(
+        verdict_id=f"verd_{uuid.uuid4().hex[:16]}",
+        verdict_date=verdict_date,
+        store_id=store_id,
+        sku_id=sku_id,
+        user_id=scope.user_id,
+        user_role=scope.role,
+        reason_code=reason_code,
+        idempotency_key=idempotency_key,
+        notes=notes,
+        source=source,
+        created_at=ts,
+    )
+
+    def _build_closure(
+        prev_fs: FilterState | None,
+    ) -> tuple[StockAdjustment, ReorderSuggestion, FilterState, dict[str, Any]]:
+        eff_new_oh = 0.0 if new_on_hand is None else float(new_on_hand)
+        eff_expected = (
+            float(expected_daily_demand)
+            if expected_daily_demand is not None
+            else (prev_fs.expected_demand if prev_fs is not None else 0.0)
+        )
+        adjustment = StockAdjustment(
+            adjustment_id=f"adj_{uuid.uuid4().hex[:16]}",
+            verdict_id=verdict.verdict_id,
+            adjustment_date=verdict_date,
+            store_id=store_id,
+            sku_id=sku_id,
+            previous_on_hand=float(previous_on_hand),
+            new_on_hand=eff_new_oh,
+            is_reverted=False,
+            source=source,
+            created_at=ts,
+        )
+        reset_payload, prev_payload_snapshot = reset_filter_payload_for_fix(
+            sku_id=sku_id,
+            state_payload=prev_fs.state_payload if prev_fs is not None else None,
+            reset_date=verdict_date,
+            new_on_hand=eff_new_oh,
+            expected_daily_demand=eff_expected,
+            config=cfg,
+        )
+        reset_payload["reset_queued"] = True
+        reset_fs = FilterState(
+            store_id=store_id,
+            sku_id=sku_id,
+            last_date=verdict_date,
+            posterior_phantom=float(reset_payload["posterior_phantom"]),
+            expected_demand=float(reset_payload["expected_demand"]),
+            silent_days=0,
+            state_payload=reset_payload,
+            source=source,
+            updated_at=ts,
+        )
+        reorder_plan = compute_reorder_quantity(
+            expected_daily_demand=eff_expected,
+            lead_time_days=lead_time_days,
+            config=cfg,
+        )
+        suggestion = ReorderSuggestion(
+            suggestion_id=f"reord_{uuid.uuid4().hex[:16]}",
+            verdict_id=verdict.verdict_id,
+            suggestion_date=verdict_date,
+            store_id=store_id,
+            sku_id=sku_id,
+            expected_daily_demand=reorder_plan.expected_daily_demand,
+            lead_time_days=reorder_plan.lead_time_days,
+            suggested_qty=reorder_plan.suggested_qty,
+            source=source,
+            created_at=ts,
+        )
+        prev_state_snapshot = (
+            {
+                "exists": True,
+                "store_id": prev_fs.store_id,
+                "sku_id": prev_fs.sku_id,
+                "last_date": prev_fs.last_date.isoformat(),
+                "posterior_phantom": prev_fs.posterior_phantom,
+                "expected_demand": prev_fs.expected_demand,
+                "silent_days": prev_fs.silent_days,
+                "state_payload": prev_payload_snapshot,
+                "source": str(prev_fs.source),
+            }
+            if prev_fs is not None
+            else {"exists": False}
+        )
+        details: dict[str, Any] = {
+            "store_id": store_id,
+            "sku_id": sku_id,
+            "adjustment_id": adjustment.adjustment_id,
+            "suggestion_id": suggestion.suggestion_id,
+            "state_reset_queued": True,
+            "lead_time_assumption_days": reorder_plan.lead_time_days,
+            "prev_filter_state": prev_state_snapshot,
+        }
+        return adjustment, suggestion, reset_fs, details
+
+    return store_repo.record_verdict_atomic(
+        scope,
+        verdict=verdict,
+        build_phantom_closure=(
+            _build_closure if reason_code == VerdictReasonCode.FOUND_PHANTOM else None
+        ),
+        compute_audit_hash_fn=compute_audit_hash,
+        genesis_prev_hash=GENESIS_PREV_HASH,
+    )
+
+
 def build_weekly_digest_text(results: Sequence[WeeklyHealthResult]) -> str:
     """Render plain-English weekly digest across stores (marked explicitly as estimates)."""
     if not results:
@@ -534,3 +676,98 @@ def build_weekly_digest_text(results: Sequence[WeeklyHealthResult]) -> str:
         d = res.digest
         lines.append(f"- {d.digest_summary}")
     return "\n".join(lines)
+
+
+class ClosureService:
+    """Thin API-facing facade over single-transaction verdict closure, listing, and undo."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._store_repo = SQLAlchemyStoreRepository(session_factory)
+        self._audit_repo = SQLAlchemyAuditRepository(session_factory)
+
+    def record_verdict(
+        self,
+        *,
+        scope: Scope,
+        store_id: str,
+        sku_id: str,
+        verdict_date: date,
+        reason_code: VerdictReasonCode,
+        idempotency_key: str,
+        previous_on_hand: float,
+        new_on_hand: float | None = None,
+        expected_daily_demand: float | None = None,
+        lead_time_days: int | None = None,
+        notes: str | None = None,
+        source: SourceKind = SourceKind.REAL,
+    ) -> AtomicVerdictOutcome:
+        """Persist verdict and atomic phantom-only adjustment/state-reset/reorder/audit."""
+        return record_verdict_atomic_service(
+            scope=scope,
+            store_repo=self._store_repo,
+            store_id=store_id,
+            sku_id=sku_id,
+            verdict_date=verdict_date,
+            reason_code=reason_code,
+            idempotency_key=idempotency_key,
+            previous_on_hand=previous_on_hand,
+            new_on_hand=new_on_hand,
+            expected_daily_demand=expected_daily_demand,
+            lead_time_days=lead_time_days,
+            notes=notes,
+            source=source,
+        )
+
+    def list_verdicts(
+        self,
+        scope: Scope,
+        *,
+        store_id: str,
+        sku_id: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[Verdict]:
+        """List verdicts strictly scoped to `store_id`."""
+        if not scope.allows_store(store_id):
+            raise ScopeError(f"Caller scope does not grant access to store '{store_id}'.")
+        return self._store_repo.list_verdicts(
+            scope,
+            store_id=store_id,
+            sku_id=sku_id,
+            limit=limit,
+            offset=offset,
+        )
+
+    def undo_verdict(self, *, scope: Scope, store_id: str, verdict_id: str) -> UndoOutcome:
+        """Undo a confirmed phantom verdict within the configured undo window."""
+        if not scope.allows_store(store_id):
+            raise ScopeError(f"Caller scope does not grant access to store '{store_id}'.")
+        existing = self._store_repo.get_verdict(scope, verdict_id)
+        if existing is None or existing.store_id != store_id:
+            raise EntityMissingError(f"Verdict '{verdict_id}' not found for store '{store_id}'.")
+        return undo_verdict_closure(
+            scope=scope,
+            store_repo=self._store_repo,
+            audit_repo=self._audit_repo,
+            verdict_id=verdict_id,
+        )
+
+
+__all__ = [
+    "ClosureOutcome",
+    "ClosureService",
+    "EntityMissingError",
+    "ExposedRecoveryReport",
+    "IdempotencyConflictError",
+    "ScopeError",
+    "UndoOutcome",
+    "UndoWindowExpiredError",
+    "WeeklyHealthResult",
+    "build_weekly_digest_text",
+    "generate_weekly_store_health",
+    "get_recovery_report",
+    "record_post_fix_recovery",
+    "record_verdict_and_close",
+    "record_verdict_atomic_service",
+    "undo_verdict_closure",
+]

@@ -5,16 +5,24 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request, Response, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session, sessionmaker
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.repositories.read_api import FileReadConfig
 from app.repositories.sqlite import create_session_factory
+from app.routers.admin import router as admin_router
 from app.routers.analytics import router as analytics_router
 from app.routers.auth import router as auth_router
 from app.routers.daily_list import router as daily_list_router
+from app.routers.impact import router as impact_router
+from app.routers.insights import router as insights_router
+from app.routers.model_lab import router as model_lab_router
 from app.routers.read_api import router as read_api_router
+from app.routers.schemas import ApiErrorFieldSchema, ApiErrorResponseSchema
+from app.routers.verdicts import router as verdicts_router
 from app.security.csrf import parse_allowed_origins
 from app.security.lockout import LoginLockoutTracker
 from app.security.middleware import (
@@ -24,6 +32,7 @@ from app.security.middleware import (
 from app.security.policy import DenyByDefaultPolicyMiddleware
 from app.security.rate_limit import InMemoryRateLimiter
 from app.security.sessions import SessionManager
+from app.services.health_service import check_database_ready
 from app.settings import (
     Settings,
     get_raw_data_dir,
@@ -113,6 +122,12 @@ def create_app(
     application.state.lockout_tracker = LoginLockoutTracker()
     application.state.rate_limiter = InMemoryRateLimiter()
     application.state.read_api_config = _build_read_api_config(settings)
+    application.state.reports_dir = resolve_repo_path("./reports")
+    application.state.parquet_dir = resolve_repo_path(
+        settings.data_dir if settings is not None else "./data/parquet"
+    )
+    application.state.raw_store_dir = resolve_repo_path("./data/raw_store")
+    application.state.samples_dir = resolve_repo_path("./data/samples")
 
     application.add_middleware(DenyByDefaultPolicyMiddleware)
     application.add_middleware(RequestSizeLimitMiddleware, max_body_bytes=max_body_bytes)
@@ -125,12 +140,56 @@ def create_app(
         allow_headers=["Content-Type", "X-Requested-With", "X-CSRF-Token"],
     )
 
+    @application.exception_handler(StarletteHTTPException)
+    async def http_exception_handler(
+        _request: Request, exc: StarletteHTTPException
+    ) -> JSONResponse:
+        """Return explicit allow-listed error payload for HTTP exceptions."""
+        payload = ApiErrorResponseSchema(
+            detail=str(exc.detail),
+            code=f"http_{exc.status_code}",
+            errors=None,
+        )
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=payload.model_dump(),
+            headers=getattr(exc, "headers", None),
+        )
+
+    @application.exception_handler(RequestValidationError)
+    async def validation_exception_handler(
+        _request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        """Return structured validation errors matching `ApiErrorResponseSchema`."""
+        fields = [
+            ApiErrorFieldSchema(
+                field=".".join(str(part) for part in err.get("loc", ())),
+                message=str(err.get("msg", "Invalid value")),
+                type=str(err.get("type", "value_error")),
+            )
+            for err in exc.errors()
+        ]
+        payload = ApiErrorResponseSchema(
+            detail="Request validation failed.",
+            code="validation_error",
+            errors=fields,
+        )
+        return JSONResponse(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            content=payload.model_dump(),
+        )
+
     @application.exception_handler(Exception)
     async def unhandled_exception_handler(_request: Request, _exc: Exception) -> JSONResponse:
         """Return generic 500 response without stack traces or internal file paths."""
+        payload = ApiErrorResponseSchema(
+            detail="Internal server error.",
+            code="internal_error",
+            errors=None,
+        )
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            content={"detail": "Internal server error."},
+            content=payload.model_dump(),
         )
 
     @application.get("/healthz", status_code=204, response_class=Response)
@@ -138,10 +197,23 @@ def create_app(
         """Liveness probe endpoint returning no payload data."""
         return Response(status_code=204)
 
+    @application.get("/readyz", status_code=204, response_class=Response)
+    async def readyz(request: Request) -> Response:
+        """Readiness probe verifying database connectivity and returning no payload data."""
+        sf: sessionmaker[Session] | None = getattr(request.app.state, "session_factory", None)
+        if not check_database_ready(sf):
+            return Response(status_code=status.HTTP_503_SERVICE_UNAVAILABLE)
+        return Response(status_code=204)
+
     application.include_router(auth_router)
     application.include_router(daily_list_router)
+    application.include_router(verdicts_router)
     application.include_router(read_api_router)
     application.include_router(analytics_router)
+    application.include_router(impact_router)
+    application.include_router(model_lab_router)
+    application.include_router(insights_router)
+    application.include_router(admin_router)
 
     return application
 
