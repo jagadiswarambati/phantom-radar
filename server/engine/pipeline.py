@@ -526,8 +526,18 @@ def run_store_pipeline(
         else None
     )
 
+    resume_cutoff = (
+        initial_state.last_date
+        if initial_state is not None and initial_state.last_date is not None
+        else None
+    )
     if n_skus > 0 and n_days > 0:
         for d_idx, target_date in enumerate(date_list):
+            if resume_cutoff is not None and target_date <= resume_cutoff:
+                post_hist[:, d_idx] = state.posteriors(cfg)
+                silent_hist[:, d_idx] = state.silent_days
+                elig_hist[:, d_idx] = False
+                continue
             should_emit = emit_dates is None or target_date in emit_dates
             if should_emit and (slot_fill or np.any(state.silent_days >= cfg.min_silent_days)):
                 if use_learned and learned_bundle is not None and learned_ctx is not None:

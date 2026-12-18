@@ -650,6 +650,112 @@
         "title": "AdminInviteListResponseSchema",
         "type": "object"
       },
+      "AdminJobItemSchema": {
+        "additionalProperties": false,
+        "description": "Allow-listed operational job run summary with checkpoint and non-secret diagnostics.",
+        "properties": {
+          "checkpoint": {
+            "additionalProperties": true,
+            "title": "Checkpoint",
+            "type": "object"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "idempotency_key": {
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "job_type": {
+            "title": "Job Type",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "job_type",
+          "idempotency_key",
+          "status",
+          "checkpoint",
+          "error_message",
+          "source",
+          "started_at",
+          "updated_at",
+          "finished_at"
+        ],
+        "title": "AdminJobItemSchema",
+        "type": "object"
+      },
+      "AdminJobListResponseSchema": {
+        "additionalProperties": false,
+        "description": "Paginated operational job history.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminJobItemSchema"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "limit",
+          "offset",
+          "items"
+        ],
+        "title": "AdminJobListResponseSchema",
+        "type": "object"
+      },
       "AdminQuarantineListResponseSchema": {
         "additionalProperties": false,
         "description": "Paginated quarantine rows for a specific ingest run.",
@@ -727,8 +833,60 @@
       },
       "AdminRunDetectRequestSchema": {
         "additionalProperties": false,
-        "description": "Strict trigger payload for running detection pipeline on demand.",
+        "description": "Strict trigger payload for running detection pipeline on demand or in background.",
         "properties": {
+          "background": {
+            "default": false,
+            "title": "Background",
+            "type": "boolean"
+          },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 4,
+                "pattern": "^[A-Za-z0-9_.:-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency Key"
+          },
+          "store_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Id"
+          },
+          "target_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Date"
+          },
+          "timeout_seconds": {
+            "default": 120.0,
+            "maximum": 3600.0,
+            "minimum": 0.01,
+            "title": "Timeout Seconds",
+            "type": "number"
+          },
           "use_sample": {
             "default": true,
             "title": "Use Sample",
@@ -740,20 +898,35 @@
       },
       "AdminRunDetectResponseSchema": {
         "additionalProperties": false,
-        "description": "Result summary from an on-demand detection batch.",
+        "description": "Result summary from a synchronous or background detection job trigger.",
         "properties": {
           "candidates_written": {
             "title": "Candidates Written",
             "type": "integer"
           },
+          "chart_points_written": {
+            "title": "Chart Points Written",
+            "type": "integer"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
           "source": {
             "title": "Source",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
             "type": "string"
           }
         },
         "required": [
+          "job_id",
+          "status",
           "source",
-          "candidates_written"
+          "candidates_written",
+          "chart_points_written"
         ],
         "title": "AdminRunDetectResponseSchema",
         "type": "object"
@@ -3301,6 +3474,17 @@
             "title": "Created At",
             "type": "string"
           },
+          "effective_verdict_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Verdict Id"
+          },
           "idempotency_key": {
             "title": "Idempotency Key",
             "type": "string"
@@ -3355,6 +3539,11 @@
           "store_id": {
             "title": "Store Id",
             "type": "string"
+          },
+          "superseded_by_conflict": {
+            "default": false,
+            "title": "Superseded By Conflict",
+            "type": "boolean"
           },
           "verdict_date": {
             "format": "date",
@@ -3993,9 +4182,113 @@
         ]
       }
     },
+    "/v1/admin/jobs": {
+      "get": {
+        "description": "List operational detection job runs and their checkpoint progress.",
+        "operationId": "list_jobs_v1_admin_jobs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminJobListResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Jobs",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/jobs/{job_id}": {
+      "get": {
+        "description": "Inspect a single persisted operational job run by ID.",
+        "operationId": "get_job_detail_v1_admin_jobs__job_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 4,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminJobItemSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Job Detail",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/v1/admin/run-detect-now": {
       "post": {
-        "description": "Execute on-demand detection batch on synthetic sample or ingested Parquet files.",
+        "description": "Execute or enqueue an idempotent, store-locked detection job.",
         "operationId": "run_detect_now_v1_admin_run_detect_now_post",
         "requestBody": {
           "content": {

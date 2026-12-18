@@ -162,7 +162,9 @@ def create_app(
             for err in exc.errors()
         )
         payload = ApiErrorResponseSchema(
-            detail=f"Request validation failed: {summary}" if summary else "Request validation failed.",
+            detail=f"Request validation failed: {summary}"
+            if summary
+            else "Request validation failed.",
         )
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,

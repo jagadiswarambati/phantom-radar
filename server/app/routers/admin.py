@@ -5,13 +5,23 @@ from __future__ import annotations
 import datetime as dt
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    Path,
+    Query,
+    Request,
+    status,
+)
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.domain.models import AccessRequestStatus
+from app.domain.models import AccessRequestStatus, JobStatus
 from app.routers.schemas import (
     PaginationLimit,
     PaginationOffset,
+    SafeIdStr,
     get_parquet_dir_from_app,
     get_raw_store_dir_from_app,
     get_reports_dir_from_app,
@@ -19,7 +29,9 @@ from app.routers.schemas import (
 )
 from app.security.policy import AuthContext, get_session_factory_from_app, require_policy
 from app.services.admin_service import AdminService
+from app.services.detection_service import JobTimeoutError
 from app.services.ingest import QualityGateError, UploadSafetyError
+from app.services.job_service import StoreLockBusyError
 
 router = APIRouter(prefix="/v1/admin", tags=["admin"])
 
@@ -248,20 +260,62 @@ class AdminDataHealthResponseSchema(BaseModel):
 
 
 class AdminRunDetectRequestSchema(BaseModel):
-    """Strict trigger payload for running detection pipeline on demand."""
+    """Strict trigger payload for running detection pipeline on demand or in background."""
 
     model_config = ConfigDict(extra="forbid")
 
     use_sample: bool = True
+    background: bool = False
+    target_date: dt.date | None = Field(
+        default=None, ge=dt.date(2000, 1, 1), le=dt.date(2100, 1, 1)
+    )
+    store_id: SafeIdStr | None = None
+    timeout_seconds: float = Field(default=120.0, ge=0.01, le=3600.0)
+    idempotency_key: str | None = Field(
+        default=None,
+        min_length=4,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9_.:-]+$",
+    )
 
 
 class AdminRunDetectResponseSchema(BaseModel):
-    """Result summary from an on-demand detection batch."""
+    """Result summary from a synchronous or background detection job trigger."""
 
     model_config = ConfigDict(extra="forbid")
 
+    job_id: str
+    status: str
     source: str
     candidates_written: int
+    chart_points_written: int
+
+
+class AdminJobItemSchema(BaseModel):
+    """Allow-listed operational job run summary with checkpoint and non-secret diagnostics."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    job_id: str
+    job_type: str
+    idempotency_key: str
+    status: str
+    checkpoint: dict[str, Any]
+    error_message: str | None
+    source: str
+    started_at: dt.datetime
+    updated_at: dt.datetime
+    finished_at: dt.datetime | None
+
+
+class AdminJobListResponseSchema(BaseModel):
+    """Paginated operational job history."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    limit: int
+    offset: int
+    items: list[AdminJobItemSchema]
 
 
 def _get_service(request: Request) -> AdminService:
@@ -581,18 +635,126 @@ async def get_data_health(
 @router.post("/run-detect-now", response_model=AdminRunDetectResponseSchema)
 async def run_detect_now(
     payload: AdminRunDetectRequestSchema,
+    background_tasks: BackgroundTasks,
     request: Request,
     ctx: Annotated[AuthContext, Depends(require_policy("POST", "/v1/admin/run-detect-now"))],
     service: Annotated[AdminService, Depends(_get_service)],
 ) -> AdminRunDetectResponseSchema:
-    """Execute on-demand detection batch on synthetic sample or ingested Parquet files."""
-    try:
-        source_kind, count = service.run_detect_now(
+    """Execute or enqueue an idempotent, store-locked detection job."""
+    parquet_dir = get_parquet_dir_from_app(request)
+    samples_dir = get_samples_dir_from_app(request)
+    if payload.background:
+        job, _reused = service.queue_detect_job(
             actor_user_id=ctx.user.user_id,
-            parquet_dir=get_parquet_dir_from_app(request),
-            samples_dir=get_samples_dir_from_app(request),
             use_sample=payload.use_sample,
+            target_date=payload.target_date,
+            store_id=payload.store_id,
+            timeout_seconds=payload.timeout_seconds,
+            idempotency_key=payload.idempotency_key,
+        )
+        if job.status != JobStatus.COMPLETED:
+            background_tasks.add_task(
+                service.run_detect_background_safe,
+                job_id=job.job_id,
+                parquet_dir=parquet_dir,
+                samples_dir=samples_dir,
+                use_sample=payload.use_sample,
+                target_date=payload.target_date,
+                store_id=payload.store_id,
+                timeout_seconds=payload.timeout_seconds,
+                actor_user_id=ctx.user.user_id,
+            )
+        return AdminRunDetectResponseSchema(
+            job_id=job.job_id,
+            status=str(job.status),
+            source=str(job.source),
+            candidates_written=int(job.checkpoint.get("candidates_written", 0)),
+            chart_points_written=int(job.checkpoint.get("chart_points_written", 0)),
+        )
+
+    try:
+        out = service.run_detect_now(
+            actor_user_id=ctx.user.user_id,
+            parquet_dir=parquet_dir,
+            samples_dir=samples_dir,
+            use_sample=payload.use_sample,
+            target_date=payload.target_date,
+            store_id=payload.store_id,
+            timeout_seconds=payload.timeout_seconds,
+            idempotency_key=payload.idempotency_key,
         )
     except FileNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    return AdminRunDetectResponseSchema(source=str(source_kind), candidates_written=count)
+    except StoreLockBusyError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except JobTimeoutError as exc:
+        raise HTTPException(status_code=status.HTTP_504_GATEWAY_TIMEOUT, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
+        ) from exc
+    return AdminRunDetectResponseSchema(
+        job_id=out.job_id,
+        status=str(out.status),
+        source=str(out.source),
+        candidates_written=out.candidates_written,
+        chart_points_written=out.chart_points_written,
+    )
+
+
+@router.get("/jobs", response_model=AdminJobListResponseSchema)
+async def list_jobs(
+    ctx: Annotated[AuthContext, Depends(require_policy("GET", "/v1/admin/jobs"))],
+    service: Annotated[AdminService, Depends(_get_service)],
+    limit: PaginationLimit = 50,
+    offset: PaginationOffset = 0,
+) -> AdminJobListResponseSchema:
+    """List operational detection job runs and their checkpoint progress."""
+    del ctx
+    rows = service.list_jobs(limit=limit, offset=offset)
+    return AdminJobListResponseSchema(
+        limit=limit,
+        offset=offset,
+        items=[
+            AdminJobItemSchema(
+                job_id=j.job_id,
+                job_type=j.job_type,
+                idempotency_key=j.idempotency_key,
+                status=str(j.status),
+                checkpoint=dict(j.checkpoint),
+                error_message=j.error_message,
+                source=str(j.source),
+                started_at=j.started_at,
+                updated_at=j.updated_at,
+                finished_at=j.finished_at,
+            )
+            for j in rows
+        ],
+    )
+
+
+@router.get("/jobs/{job_id}", response_model=AdminJobItemSchema)
+async def get_job_detail(
+    job_id: Annotated[str, Path(min_length=4, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")],
+    ctx: Annotated[AuthContext, Depends(require_policy("GET", "/v1/admin/jobs/{job_id}"))],
+    service: Annotated[AdminService, Depends(_get_service)],
+) -> AdminJobItemSchema:
+    """Inspect a single persisted operational job run by ID."""
+    del ctx
+    job = service.get_job(job_id)
+    if job is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=f"Job '{job_id}' not found."
+        )
+    return AdminJobItemSchema(
+        job_id=job.job_id,
+        job_type=job.job_type,
+        idempotency_key=job.idempotency_key,
+        status=str(job.status),
+        checkpoint=dict(job.checkpoint),
+        error_message=job.error_message,
+        source=str(job.source),
+        started_at=job.started_at,
+        updated_at=job.updated_at,
+        finished_at=job.finished_at,
+    )

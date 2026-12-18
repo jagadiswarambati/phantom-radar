@@ -296,6 +296,16 @@ ROUTE_POLICIES: dict[tuple[str, str], RoutePolicy] = {
         allowed_roles=ADMIN_ONLY,
         requires_csrf=True,
     ),
+    ("GET", "/v1/admin/jobs"): RoutePolicy(
+        method="GET",
+        path_pattern="/v1/admin/jobs",
+        allowed_roles=ADMIN_ONLY,
+    ),
+    ("GET", "/v1/admin/jobs/{job_id}"): RoutePolicy(
+        method="GET",
+        path_pattern="/v1/admin/jobs/{job_id}",
+        allowed_roles=ADMIN_ONLY,
+    ),
 }
 
 

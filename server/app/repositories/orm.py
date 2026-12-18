@@ -590,3 +590,44 @@ class PasswordResetTokenORM(Base):
     )
     source: Mapped[str] = mapped_column(String(16), nullable=False, default="synthetic")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class JobRunORM(Base):
+    """Persisted checkpoint, status, and non-secret diagnostic summary for operational jobs."""
+
+    __tablename__ = "job_runs"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'running', 'completed', 'interrupted', 'timed_out', 'failed')",
+            name="ck_job_runs_status",
+        ),
+        CheckConstraint(SOURCE_CHECK, name="ck_job_runs_source"),
+    )
+
+    job_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    job_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False)
+    params_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    checkpoint_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    error_message: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    actor_user_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    source: Mapped[str] = mapped_column(String(16), nullable=False, default="synthetic")
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class StoreJobLockORM(Base):
+    """Lease-based per-store concurrency lock table preventing parallel store writes."""
+
+    __tablename__ = "store_job_locks"
+
+    store_id: Mapped[str] = mapped_column(
+        String(64),
+        ForeignKey("stores.store_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    lock_owner: Mapped[str] = mapped_column(String(128), nullable=False)
+    acquired_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

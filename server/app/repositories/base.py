@@ -18,6 +18,7 @@ from app.domain.models import (
     FilterState,
     IngestRun,
     Invite,
+    JobRun,
     PasswordResetToken,
     QuarantineRow,
     RecoveryTracking,
@@ -46,6 +47,10 @@ class EntityMissingError(LookupError):
     """Raised when a referenced store, SKU, or verdict does not exist."""
 
 
+class StoreLockBusyError(RuntimeError):
+    """Raised when another job currently holds an active lease lock for the target store."""
+
+
 @dataclass(frozen=True)
 class AtomicVerdictOutcome:
     """Result persisted atomically by `record_verdict_atomic`."""
@@ -56,6 +61,8 @@ class AtomicVerdictOutcome:
     filter_state: FilterState | None
     audit_entries: tuple[AuditEntry, ...]
     idempotent_replay: bool
+    effective_verdict_id: str | None = None
+    superseded_by_conflict: bool = False
 
 
 AuditHashCallback = Callable[..., str]
@@ -118,6 +125,14 @@ class StoreScopedRepository(Protocol):
     ) -> AtomicVerdictOutcome: ...
 
     def get_verdict(self, scope: Scope, verdict_id: str) -> Verdict | None: ...
+
+    def list_active_verdicts(
+        self,
+        scope: Scope,
+        *,
+        store_id: str,
+        up_to_date: date | None = None,
+    ) -> list[Verdict]: ...
 
     def append_verdict(self, scope: Scope, verdict: Verdict) -> Verdict: ...
 
@@ -362,3 +377,34 @@ class SystemMetadataRepository(Protocol):
         source: str,
         records: list[DetectabilityRecord],
     ) -> int: ...
+
+    def upsert_job_run(self, job: JobRun) -> JobRun: ...
+
+    def get_job_run(self, job_id: str) -> JobRun | None: ...
+
+    def get_job_by_idempotency_key(self, idempotency_key: str) -> JobRun | None: ...
+
+    def list_job_runs(self, *, limit: int = 50, offset: int = 0) -> list[JobRun]: ...
+
+    def acquire_store_lock(
+        self,
+        *,
+        store_id: str,
+        lock_owner: str,
+        now: datetime,
+        ttl_seconds: int,
+    ) -> bool: ...
+
+    def release_store_lock(self, *, store_id: str, lock_owner: str) -> None: ...
+
+    def save_store_detection_step(
+        self,
+        *,
+        store_id: str,
+        source: str,
+        target_dates: Sequence[date],
+        candidates: Sequence[Candidate],
+        chart_points: Sequence[ChartSeriesPoint],
+        filter_states: Sequence[FilterState],
+        detectability_records: Sequence[DetectabilityRecord],
+    ) -> None: ...

@@ -5,7 +5,7 @@
 	e2e audit audit-server audit-web \
 	compliance compliance-forbidden compliance-hygiene compliance-secrets compliance-contrast \
 	ci ci-full \
-	profile migrate seed-synthetic seed-real train impact submit submit-sample verify-asof-sample verify-real backtest
+	profile migrate ingest detect seed-synthetic seed-real train impact submit submit-sample export-snapshot verify-asof-sample verify-real backtest
 
 setup: setup-server setup-web
 
@@ -79,6 +79,15 @@ profile:
 
 migrate:
 	cd server && uv run alembic upgrade head
+
+ingest:
+	cd server && uv run python -m cli.ingest
+
+detect:
+	cd server && uv run python -m cli.detect
+
+export-snapshot:
+	cd server && uv run python -m cli.export_snapshot
 
 seed-synthetic:
 	cd server && uv run python -m cli.seed_synthetic

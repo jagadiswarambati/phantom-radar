@@ -23,6 +23,8 @@ from app.domain.models import (
     FilterState,
     IngestRun,
     Invite,
+    JobRun,
+    JobStatus,
     PasswordResetToken,
     QuarantineRow,
     RecoveryTracking,
@@ -38,7 +40,7 @@ from app.domain.models import (
     Verdict,
     VerdictReasonCode,
 )
-from app.domain.scope import Role, Scope
+from app.domain.scope import Role, Scope, role_seniority_rank
 from app.repositories.base import (
     AtomicVerdictOutcome,
     AuditHashCallback,
@@ -56,6 +58,7 @@ from app.repositories.orm import (
     FilterStateORM,
     IngestRunORM,
     InviteORM,
+    JobRunORM,
     PasswordResetTokenORM,
     QuarantineRowORM,
     RecoveryTrackingORM,
@@ -64,6 +67,7 @@ from app.repositories.orm import (
     SkuORM,
     StockAdjustmentORM,
     StoreHealthWeeklyORM,
+    StoreJobLockORM,
     StoreORM,
     SystemicIssueORM,
     UserORM,
@@ -285,6 +289,37 @@ class SQLAlchemyStoreRepository:
             row = db.scalars(stmt).first()
             return _to_verdict(row) if row is not None else None
 
+    def list_active_verdicts(
+        self,
+        scope: Scope,
+        *,
+        store_id: str,
+        up_to_date: date | None = None,
+    ) -> list[Verdict]:
+        """List non-undone verdicts for `store_id` within `scope`, chronological order."""
+        allowed = _allowed_store_ids(scope, store_id)
+        if not allowed:
+            return []
+        with self._session_factory() as db:
+            undone_ids = {
+                str(tid)
+                for tid in db.scalars(
+                    select(AuditLogORM.target_id).where(
+                        AuditLogORM.action == "closure.undone",
+                        AuditLogORM.target_type == "verdict",
+                    )
+                ).all()
+            }
+            stmt = select(VerdictORM).where(VerdictORM.store_id.in_(allowed))
+            if up_to_date is not None:
+                stmt = stmt.where(VerdictORM.verdict_date <= up_to_date)
+            stmt = stmt.order_by(VerdictORM.created_at.asc(), VerdictORM.verdict_id.asc())
+            return [
+                _to_verdict(row)
+                for row in db.scalars(stmt).all()
+                if row.verdict_id not in undone_ids
+            ]
+
     def append_verdict(self, scope: Scope, verdict: Verdict) -> Verdict:
         """Append a new immutable verdict if `verdict.store_id` is inside `scope`."""
         if not scope.allows_store(verdict.store_id):
@@ -408,6 +443,45 @@ class SQLAlchemyStoreRepository:
             if db.get(SkuORM, verdict.sku_id) is None:
                 raise EntityMissingError(f"SKU '{verdict.sku_id}' not found.")
 
+            undone_ids = {
+                str(tid)
+                for tid in db.scalars(
+                    select(AuditLogORM.target_id).where(
+                        AuditLogORM.action == "closure.undone",
+                        AuditLogORM.target_type == "verdict",
+                    )
+                ).all()
+            }
+            prior_rows = [
+                r
+                for r in db.scalars(
+                    select(VerdictORM).where(
+                        VerdictORM.store_id == verdict.store_id,
+                        VerdictORM.sku_id == verdict.sku_id,
+                        VerdictORM.verdict_date == verdict.verdict_date,
+                    )
+                ).all()
+                if r.verdict_id not in undone_ids
+            ]
+
+            def _verdict_rank(
+                role_val: Role | str, ts_val: datetime, vid: str
+            ) -> tuple[int, datetime, str]:
+                return (role_seniority_rank(role_val), _as_utc(ts_val), vid)
+
+            prior_winner: VerdictORM | None = None
+            if prior_rows:
+                prior_winner = max(
+                    prior_rows,
+                    key=lambda r: _verdict_rank(r.user_role, r.created_at, r.verdict_id),
+                )
+
+            new_wins = prior_winner is None or _verdict_rank(
+                verdict.user_role, verdict.created_at, verdict.verdict_id
+            ) > _verdict_rank(
+                prior_winner.user_role, prior_winner.created_at, prior_winner.verdict_id
+            )
+
             db.add(
                 VerdictORM(
                     verdict_id=verdict.verdict_id,
@@ -427,57 +501,120 @@ class SQLAlchemyStoreRepository:
             latest_audit = db.scalars(
                 select(AuditLogORM).order_by(AuditLogORM.seq.desc()).limit(1)
             ).first()
-            next_seq = 1 if latest_audit is None else latest_audit.seq + 1
-            prev_hash = genesis_prev_hash if latest_audit is None else latest_audit.entry_hash
+            cur_seq = 0 if latest_audit is None else latest_audit.seq
+            cur_hash = genesis_prev_hash if latest_audit is None else latest_audit.entry_hash
+            audit_entries: list[AuditEntry] = []
+
+            def _queue_audit(
+                *,
+                action: str,
+                target_type: str,
+                target_id: str,
+                details: dict[str, Any],
+            ) -> AuditEntry:
+                nonlocal cur_seq, cur_hash
+                cur_seq += 1
+                entry_h = compute_audit_hash_fn(
+                    seq=cur_seq,
+                    prev_hash=cur_hash,
+                    action=action,
+                    target_type=target_type,
+                    target_id=target_id,
+                    details=details,
+                    created_at=verdict.created_at,
+                )
+                entry = AuditEntry(
+                    audit_id=f"aud_{uuid.uuid4().hex[:16]}",
+                    seq=cur_seq,
+                    actor_user_id=verdict.user_id,
+                    action=action,
+                    target_type=target_type,
+                    target_id=target_id,
+                    details=dict(details),
+                    prev_hash=cur_hash,
+                    entry_hash=entry_h,
+                    source=verdict.source,
+                    created_at=verdict.created_at,
+                )
+                db.add(
+                    AuditLogORM(
+                        audit_id=entry.audit_id,
+                        seq=entry.seq,
+                        actor_user_id=entry.actor_user_id,
+                        action=entry.action,
+                        target_type=entry.target_type,
+                        target_id=entry.target_id,
+                        details_json=dict(entry.details),
+                        prev_hash=entry.prev_hash,
+                        entry_hash=entry.entry_hash,
+                        source=str(entry.source),
+                        created_at=entry.created_at,
+                    )
+                )
+                cur_hash = entry_h
+                audit_entries.append(entry)
+                return entry
 
             verdict_details: dict[str, Any] = {
                 "store_id": verdict.store_id,
                 "sku_id": verdict.sku_id,
                 "reason_code": str(verdict.reason_code),
                 "verdict_date": verdict.verdict_date.isoformat(),
+                "user_role": str(verdict.user_role),
+                "effective": new_wins,
             }
-            v_hash = compute_audit_hash_fn(
-                seq=next_seq,
-                prev_hash=prev_hash,
+            if not new_wins and prior_winner is not None:
+                verdict_details["superseded_by_verdict_id"] = prior_winner.verdict_id
+
+            _queue_audit(
                 action="verdict.recorded",
                 target_type="verdict",
                 target_id=verdict.verdict_id,
                 details=verdict_details,
-                created_at=verdict.created_at,
             )
-            audit1 = AuditEntry(
-                audit_id=f"aud_{uuid.uuid4().hex[:16]}",
-                seq=next_seq,
-                actor_user_id=verdict.user_id,
-                action="verdict.recorded",
-                target_type="verdict",
-                target_id=verdict.verdict_id,
-                details=verdict_details,
-                prev_hash=prev_hash,
-                entry_hash=v_hash,
-                source=verdict.source,
-                created_at=verdict.created_at,
-            )
-            db.add(
-                AuditLogORM(
-                    audit_id=audit1.audit_id,
-                    seq=audit1.seq,
-                    actor_user_id=audit1.actor_user_id,
-                    action=audit1.action,
-                    target_type=audit1.target_type,
-                    target_id=audit1.target_id,
-                    details_json=dict(audit1.details),
-                    prev_hash=audit1.prev_hash,
-                    entry_hash=audit1.entry_hash,
-                    source=str(audit1.source),
-                    created_at=audit1.created_at,
-                )
-            )
-            audit_entries: list[AuditEntry] = [audit1]
 
             adjustment_out: StockAdjustment | None = None
             suggestion_out: ReorderSuggestion | None = None
             filter_state_out: FilterState | None = None
+
+            if not new_wins and prior_winner is not None:
+                return AtomicVerdictOutcome(
+                    verdict=verdict,
+                    stock_adjustment=None,
+                    reorder_suggestion=None,
+                    filter_state=None,
+                    audit_entries=tuple(audit_entries),
+                    idempotent_replay=False,
+                    effective_verdict_id=prior_winner.verdict_id,
+                    superseded_by_conflict=True,
+                )
+
+            if prior_winner is not None:
+                prior_adj = db.scalars(
+                    select(StockAdjustmentORM).where(
+                        StockAdjustmentORM.verdict_id == prior_winner.verdict_id,
+                        StockAdjustmentORM.is_reverted.is_(False),
+                    )
+                ).first()
+                if prior_adj is not None:
+                    prior_adj.is_reverted = True
+                    if verdict.reason_code != VerdictReasonCode.FOUND_PHANTOM:
+                        fs_row = db.get(FilterStateORM, (verdict.store_id, verdict.sku_id))
+                        if fs_row is not None and fs_row.state_payload_json.get("reset_queued"):
+                            updated_payload = dict(fs_row.state_payload_json)
+                            updated_payload["reset_queued"] = False
+                            fs_row.state_payload_json = updated_payload
+                    _queue_audit(
+                        action="verdict.superseded",
+                        target_type="verdict",
+                        target_id=prior_winner.verdict_id,
+                        details={
+                            "superseded_by_verdict_id": verdict.verdict_id,
+                            "prior_reason": prior_winner.reason_code,
+                            "new_reason": str(verdict.reason_code),
+                            "reverted_adjustment_id": prior_adj.adjustment_id,
+                        },
+                    )
 
             if verdict.reason_code == VerdictReasonCode.FOUND_PHANTOM:
                 if build_phantom_closure is None:
@@ -553,45 +690,12 @@ class SQLAlchemyStoreRepository:
                     )
                 )
 
-                seq2 = next_seq + 1
-                c_hash = compute_audit_hash_fn(
-                    seq=seq2,
-                    prev_hash=v_hash,
+                _queue_audit(
                     action="closure.confirmed",
                     target_type="verdict",
                     target_id=verdict.verdict_id,
                     details=closure_details,
-                    created_at=verdict.created_at,
                 )
-                audit2 = AuditEntry(
-                    audit_id=f"aud_{uuid.uuid4().hex[:16]}",
-                    seq=seq2,
-                    actor_user_id=verdict.user_id,
-                    action="closure.confirmed",
-                    target_type="verdict",
-                    target_id=verdict.verdict_id,
-                    details=closure_details,
-                    prev_hash=v_hash,
-                    entry_hash=c_hash,
-                    source=verdict.source,
-                    created_at=verdict.created_at,
-                )
-                db.add(
-                    AuditLogORM(
-                        audit_id=audit2.audit_id,
-                        seq=audit2.seq,
-                        actor_user_id=audit2.actor_user_id,
-                        action=audit2.action,
-                        target_type=audit2.target_type,
-                        target_id=audit2.target_id,
-                        details_json=dict(audit2.details),
-                        prev_hash=audit2.prev_hash,
-                        entry_hash=audit2.entry_hash,
-                        source=str(audit2.source),
-                        created_at=audit2.created_at,
-                    )
-                )
-                audit_entries.append(audit2)
 
             return AtomicVerdictOutcome(
                 verdict=verdict,
@@ -600,6 +704,8 @@ class SQLAlchemyStoreRepository:
                 filter_state=filter_state_out,
                 audit_entries=tuple(audit_entries),
                 idempotent_replay=False,
+                effective_verdict_id=verdict.verdict_id,
+                superseded_by_conflict=False,
             )
 
     def list_stock_adjustments(
@@ -1988,3 +2094,240 @@ class SQLAlchemySystemMetadataRepository:
                     db.execute(insert(DetectabilityORM), rows)
             db.commit()
             return len(records)
+
+    @staticmethod
+    def _to_job_run(row: JobRunORM) -> JobRun:
+        return JobRun(
+            job_id=row.job_id,
+            job_type=row.job_type,
+            idempotency_key=row.idempotency_key,
+            status=JobStatus(row.status),
+            params=dict(row.params_json),
+            checkpoint=dict(row.checkpoint_json),
+            error_message=row.error_message,
+            actor_user_id=row.actor_user_id,
+            source=SourceKind(row.source),
+            started_at=_as_utc(row.started_at),
+            updated_at=_as_utc(row.updated_at),
+            finished_at=_as_utc_opt(row.finished_at),
+        )
+
+    def upsert_job_run(self, job: JobRun) -> JobRun:
+        """Create or update a persisted job checkpoint row atomically."""
+        with self._session_factory() as db, db.begin():
+            existing = db.get(JobRunORM, job.job_id)
+            if existing is None:
+                db.add(
+                    JobRunORM(
+                        job_id=job.job_id,
+                        job_type=job.job_type,
+                        idempotency_key=job.idempotency_key,
+                        status=str(job.status),
+                        params_json=dict(job.params),
+                        checkpoint_json=dict(job.checkpoint),
+                        error_message=job.error_message,
+                        actor_user_id=job.actor_user_id,
+                        source=str(job.source),
+                        started_at=job.started_at,
+                        updated_at=job.updated_at,
+                        finished_at=job.finished_at,
+                    )
+                )
+            else:
+                existing.status = str(job.status)
+                existing.params_json = dict(job.params)
+                existing.checkpoint_json = dict(job.checkpoint)
+                existing.error_message = job.error_message
+                existing.updated_at = job.updated_at
+                existing.finished_at = job.finished_at
+        return job
+
+    def get_job_run(self, job_id: str) -> JobRun | None:
+        """Fetch one persisted job run by ID."""
+        with self._session_factory() as db:
+            row = db.get(JobRunORM, job_id)
+            return self._to_job_run(row) if row is not None else None
+
+    def get_job_by_idempotency_key(self, idempotency_key: str) -> JobRun | None:
+        """Fetch a persisted job run matching `idempotency_key`."""
+        with self._session_factory() as db:
+            row = db.scalars(
+                select(JobRunORM).where(JobRunORM.idempotency_key == idempotency_key)
+            ).first()
+            return self._to_job_run(row) if row is not None else None
+
+    def list_job_runs(self, *, limit: int = 50, offset: int = 0) -> list[JobRun]:
+        """List newest operational job runs with bounded pagination."""
+        with self._session_factory() as db:
+            stmt = (
+                select(JobRunORM)
+                .order_by(JobRunORM.started_at.desc(), JobRunORM.job_id.desc())
+                .offset(offset)
+                .limit(limit)
+            )
+            return [self._to_job_run(r) for r in db.scalars(stmt).all()]
+
+    def acquire_store_lock(
+        self,
+        *,
+        store_id: str,
+        lock_owner: str,
+        now: datetime,
+        ttl_seconds: int,
+    ) -> bool:
+        """Acquire or renew a lease lock for `store_id`; returns False if held by another owner."""
+        from datetime import timedelta
+
+        expires_at = now + timedelta(seconds=max(1, ttl_seconds))
+        with self._session_factory() as db, db.begin():
+            existing = db.get(StoreJobLockORM, store_id)
+            if existing is None:
+                db.add(
+                    StoreJobLockORM(
+                        store_id=store_id,
+                        lock_owner=lock_owner,
+                        acquired_at=now,
+                        expires_at=expires_at,
+                    )
+                )
+                return True
+            if existing.lock_owner == lock_owner or _as_utc(existing.expires_at) <= now:
+                existing.lock_owner = lock_owner
+                existing.acquired_at = now
+                existing.expires_at = expires_at
+                return True
+            return False
+
+    def release_store_lock(self, *, store_id: str, lock_owner: str) -> None:
+        """Release `store_id` lock only when held by `lock_owner`."""
+        with self._session_factory() as db, db.begin():
+            existing = db.get(StoreJobLockORM, store_id)
+            if existing is not None and existing.lock_owner == lock_owner:
+                db.delete(existing)
+
+    def save_store_detection_step(
+        self,
+        *,
+        store_id: str,
+        source: str,
+        target_dates: Sequence[date],
+        candidates: Sequence[Candidate],
+        chart_points: Sequence[ChartSeriesPoint],
+        filter_states: Sequence[FilterState],
+        detectability_records: Sequence[DetectabilityRecord],
+    ) -> None:
+        """Atomically persist one store's candidates, chart series, filter state, and metrics."""
+        with self._session_factory() as db, db.begin():
+            if target_dates:
+                db.execute(
+                    delete(CandidateORM).where(
+                        CandidateORM.store_id == store_id,
+                        CandidateORM.source == source,
+                        CandidateORM.candidate_date.in_(list(target_dates)),
+                    )
+                )
+            if candidates:
+                db.execute(
+                    insert(CandidateORM),
+                    [
+                        {
+                            "candidate_id": c.candidate_id,
+                            "candidate_date": c.candidate_date,
+                            "store_id": c.store_id,
+                            "sku_id": c.sku_id,
+                            "score": c.score,
+                            "candidate_type": str(c.candidate_type),
+                            "reason": c.reason,
+                            "evidence_json": dict(c.evidence),
+                            "onset_earliest": c.onset_earliest,
+                            "onset_most_likely": c.onset_most_likely,
+                            "cause_hypotheses_json": [dict(h) for h in c.cause_hypotheses],
+                            "scope_flag": str(c.scope_flag),
+                            "source": str(c.source),
+                            "created_at": c.created_at,
+                        }
+                        for c in candidates
+                    ],
+                )
+            if chart_points:
+                for pt in chart_points:
+                    existing_pt = db.scalars(
+                        select(ChartSeriesORM).where(
+                            ChartSeriesORM.series_date == pt.series_date,
+                            ChartSeriesORM.store_id == pt.store_id,
+                            ChartSeriesORM.sku_id == pt.sku_id,
+                        )
+                    ).first()
+                    if existing_pt is None:
+                        db.add(
+                            ChartSeriesORM(
+                                point_id=pt.point_id,
+                                series_date=pt.series_date,
+                                store_id=pt.store_id,
+                                sku_id=pt.sku_id,
+                                units_sold=pt.units_sold,
+                                on_hand=pt.on_hand,
+                                on_promo=pt.on_promo,
+                                suspicion_score=pt.suspicion_score,
+                                source=str(pt.source),
+                            )
+                        )
+                    else:
+                        existing_pt.units_sold = pt.units_sold
+                        existing_pt.on_hand = pt.on_hand
+                        existing_pt.on_promo = pt.on_promo
+                        if pt.suspicion_score is not None:
+                            existing_pt.suspicion_score = pt.suspicion_score
+                        existing_pt.source = str(pt.source)
+            for fs in filter_states:
+                existing_fs = db.get(FilterStateORM, (fs.store_id, fs.sku_id))
+                if existing_fs is None:
+                    db.add(
+                        FilterStateORM(
+                            store_id=fs.store_id,
+                            sku_id=fs.sku_id,
+                            last_date=fs.last_date,
+                            posterior_phantom=fs.posterior_phantom,
+                            expected_demand=fs.expected_demand,
+                            silent_days=fs.silent_days,
+                            state_payload_json=dict(fs.state_payload),
+                            source=str(fs.source),
+                            updated_at=fs.updated_at,
+                        )
+                    )
+                else:
+                    existing_fs.last_date = fs.last_date
+                    existing_fs.posterior_phantom = fs.posterior_phantom
+                    existing_fs.expected_demand = fs.expected_demand
+                    existing_fs.silent_days = fs.silent_days
+                    existing_fs.state_payload_json = dict(fs.state_payload)
+                    existing_fs.source = str(fs.source)
+                    existing_fs.updated_at = fs.updated_at
+            for rec in detectability_records:
+                existing_det = db.scalars(
+                    select(DetectabilityORM).where(
+                        DetectabilityORM.store_id == rec.store_id,
+                        DetectabilityORM.sku_id == rec.sku_id,
+                    )
+                ).first()
+                if existing_det is None:
+                    db.add(
+                        DetectabilityORM(
+                            record_id=rec.record_id,
+                            store_id=rec.store_id,
+                            sku_id=rec.sku_id,
+                            expected_daily_demand=rec.expected_daily_demand,
+                            days_to_detect=rec.days_to_detect,
+                            is_blind_spot=rec.is_blind_spot,
+                            cycle_count_cadence_days=rec.cycle_count_cadence_days,
+                            source=str(rec.source),
+                            updated_at=rec.updated_at,
+                        )
+                    )
+                else:
+                    existing_det.expected_daily_demand = rec.expected_daily_demand
+                    existing_det.days_to_detect = rec.days_to_detect
+                    existing_det.is_blind_spot = rec.is_blind_spot
+                    existing_det.cycle_count_cadence_days = rec.cycle_count_cadence_days
+                    existing_det.source = str(rec.source)
+                    existing_det.updated_at = rec.updated_at

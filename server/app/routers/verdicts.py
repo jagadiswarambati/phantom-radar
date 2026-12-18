@@ -110,6 +110,8 @@ class VerdictCreateResponseSchema(BaseModel):
     notes: str | None
     idempotent_replay: bool
     state_reset_queued: bool
+    effective_verdict_id: str | None = None
+    superseded_by_conflict: bool = False
     stock_adjustment: StockAdjustmentSummarySchema | None
     reorder_suggestion: ReorderSuggestionSummarySchema | None
     created_at: dt.datetime
@@ -217,6 +219,8 @@ async def create_store_verdict(
         notes=out.verdict.notes,
         idempotent_replay=out.idempotent_replay,
         state_reset_queued=reset_queued,
+        effective_verdict_id=out.effective_verdict_id or out.verdict.verdict_id,
+        superseded_by_conflict=out.superseded_by_conflict,
         stock_adjustment=(
             StockAdjustmentSummarySchema(
                 adjustment_id=adj.adjustment_id,

@@ -143,13 +143,19 @@ def _setup_matrix_app(
     return app, anon, admin_client, mgr_client
 
 
-def _render_target(route_path: str, *, store_id: str = "S001") -> str:
+def _render_target(
+    route_path: str,
+    *,
+    store_id: str = "S001",
+    candidate_id: str = "cand_nonexistent",
+) -> str:
     rendered = (
         route_path.replace("{store_id}", store_id)
         .replace("{request_id}", "req_nonexistent")
-        .replace("{candidate_id}", "cand_nonexistent")
+        .replace("{candidate_id}", candidate_id)
         .replace("{verdict_id}", "verd_nonexistent")
         .replace("{run_id}", "ing_nonexistent")
+        .replace("{job_id}", "job_nonexistent")
     )
     if rendered == "/v1/dates":
         return f"/v1/dates?store_id={store_id}"
@@ -267,25 +273,30 @@ def test_every_endpoint_negative_matrix(tmp_path: Path) -> None:
                 assert r_store.status_code == 403, f"{method} {route.path} leaked S002"
 
             # 5. Malformed request check (bad query/path on GET or malformed JSON on mutations)
-            if method == "GET" and (
-                "{store_id}" in route.path
-                or route.path
-                in {"/v1/dates", "/v1/lists", "/v1/series", "/v1/insights/blind-spots"}
-            ):
-                bad_target = _render_target(route.path, store_id="BAD;STORE")
+            if method == "GET" and "{candidate_id}" in route.path:
+                bad_target = _render_target(route.path, store_id="S001", candidate_id="BAD;ID")
                 r_bad_q = admin.get(bad_target)
                 assert r_bad_q.status_code == 422, f"{method} {route.path} accepted invalid ID"
                 assert set(r_bad_q.json().keys()) == {"detail"}
-            elif method == "GET" and any(
-                q.name == "limit" for q in route.dependant.query_params
-            ):
+            elif method == "GET" and any(q.name == "limit" for q in route.dependant.query_params):
                 sep = "&" if "?" in target_s1 else "?"
                 r_cap = admin.get(f"{target_s1}{sep}limit=99999")
                 assert r_cap.status_code == 422, f"{method} {route.path} exceeded pagination cap"
                 assert set(r_cap.json().keys()) == {"detail"}
+            elif method == "GET" and route.path in {
+                "/v1/dates",
+                "/v1/lists",
+                "/v1/series",
+                "/v1/insights/blind-spots",
+            }:
+                bad_target = _render_target(route.path, store_id="BAD;STORE")
+                r_bad_q = admin.get(bad_target)
+                assert r_bad_q.status_code == 422, f"{method} {route.path} accepted invalid ID"
+                assert set(r_bad_q.json().keys()) == {"detail"}
 
             if method in {"POST", "PUT", "PATCH", "DELETE"}:
-                r_malformed = admin.request(
+                mut_client = anon if route.path in PUBLIC_AUTH_POST_ROUTES else admin
+                r_malformed = mut_client.request(
                     method,
                     target_s1,
                     content=b"{malformed-json",
@@ -298,7 +309,7 @@ def test_every_endpoint_negative_matrix(tmp_path: Path) -> None:
                     assert set(r_malformed.json().keys()) == {"detail"}
 
                 # 6. Oversize body check (exceeds 1024-byte test cap -> 413)
-                r_big = admin.request(
+                r_big = mut_client.request(
                     method,
                     target_s1,
                     content=oversize_raw.encode("utf-8"),

@@ -5,7 +5,7 @@ from __future__ import annotations
 import tempfile
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +18,7 @@ from app.domain.models import (
     ConfigVersion,
     IngestRun,
     Invite,
+    JobRun,
     QuarantineRow,
     SourceKind,
     User,
@@ -29,8 +30,9 @@ from app.repositories.sqlite import (
     SQLAlchemySystemMetadataRepository,
 )
 from app.security.audit import AuditVerificationResult, append_audit_event, verify_audit_chain
-from app.services.detection_service import run_detection_batch
+from app.services.detection_service import DetectionRunOutcome
 from app.services.ingest import IngestOutcome, ingest_file
+from app.services.job_service import JobService
 
 
 @dataclass(frozen=True)
@@ -51,6 +53,7 @@ class AdminService:
         self._auth = SQLAlchemyAuthRepository(session_factory)
         self._meta = SQLAlchemySystemMetadataRepository(session_factory)
         self._audit = SQLAlchemyAuditRepository(session_factory)
+        self._jobs = JobService(session_factory)
 
     def list_users(self, *, limit: int = 50, offset: int = 0) -> list[tuple[User, tuple[str, ...]]]:
         """Return paginated users with server-side store scopes (never password hashes)."""
@@ -191,6 +194,74 @@ class AdminService:
             artifacts_present=artifacts,
         )
 
+    def list_jobs(self, *, limit: int = 50, offset: int = 0) -> list[JobRun]:
+        """List recent operational detection jobs without exposing secrets."""
+        return self._jobs.list_jobs(limit=limit, offset=offset)
+
+    def get_job(self, job_id: str) -> JobRun | None:
+        """Fetch one job status and checkpoint record."""
+        return self._jobs.get_job(job_id)
+
+    def queue_detect_job(
+        self,
+        *,
+        actor_user_id: str,
+        use_sample: bool = True,
+        target_date: date | None = None,
+        store_id: str | None = None,
+        timeout_seconds: float = 120.0,
+        idempotency_key: str | None = None,
+    ) -> tuple[JobRun, bool]:
+        """Create or reuse a persisted job row for background execution."""
+        job, reused = self._jobs.create_or_reuse_detect_job(
+            actor_user_id=actor_user_id,
+            use_sample=use_sample,
+            target_date=target_date,
+            store_id=store_id,
+            timeout_seconds=timeout_seconds,
+            idempotency_key=idempotency_key,
+        )
+        if not reused:
+            append_audit_event(
+                self._audit,
+                actor_user_id=actor_user_id,
+                action="admin.detect_queued",
+                target_type="job_run",
+                target_id=job.job_id,
+                details={
+                    "use_sample": use_sample,
+                    "target_date": target_date.isoformat() if target_date is not None else None,
+                    "store_id": store_id,
+                    "timeout_seconds": timeout_seconds,
+                },
+                source=job.source,
+            )
+        return job, reused
+
+    def run_detect_background_safe(
+        self,
+        *,
+        job_id: str,
+        parquet_dir: Path,
+        samples_dir: Path,
+        use_sample: bool = True,
+        target_date: date | None = None,
+        store_id: str | None = None,
+        timeout_seconds: float = 120.0,
+        actor_user_id: str | None = None,
+    ) -> None:
+        """Execute a queued detection job inside FastAPI BackgroundTasks cleanly."""
+        self._jobs.run_detect_background_safe(
+            job_id=job_id,
+            parquet_dir=parquet_dir,
+            samples_dir=samples_dir,
+            use_sample=use_sample,
+            target_date=target_date,
+            store_id=store_id,
+            timeout_seconds=timeout_seconds,
+            actor_user_id=actor_user_id,
+        )
+
     def run_detect_now(
         self,
         *,
@@ -198,21 +269,27 @@ class AdminService:
         parquet_dir: Path,
         samples_dir: Path,
         use_sample: bool = True,
-    ) -> tuple[SourceKind, int]:
-        """Trigger detection batch safely, persist candidates, and record an audit event."""
-        source_kind, candidates = run_detection_batch(
-            self._sf,
+        target_date: date | None = None,
+        store_id: str | None = None,
+        timeout_seconds: float = 120.0,
+        idempotency_key: str | None = None,
+    ) -> DetectionRunOutcome:
+        """Trigger detection batch synchronously using store locks, checkpoints, and timeout."""
+        job, _reused = self._jobs.create_or_reuse_detect_job(
+            actor_user_id=actor_user_id,
+            use_sample=use_sample,
+            target_date=target_date,
+            store_id=store_id,
+            timeout_seconds=timeout_seconds,
+            idempotency_key=idempotency_key,
+        )
+        return self._jobs.execute_detect_job(
+            job_id=job.job_id,
             parquet_dir=parquet_dir,
             samples_dir=samples_dir,
             use_sample=use_sample,
-        )
-        append_audit_event(
-            self._audit,
+            target_date=target_date,
+            store_id=store_id,
+            timeout_seconds=timeout_seconds,
             actor_user_id=actor_user_id,
-            action="admin.detect_triggered",
-            target_type="detection_run",
-            target_id=f"det_{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}",
-            details={"source": str(source_kind), "candidates_written": len(candidates)},
-            source=source_kind,
         )
-        return source_kind, len(candidates)

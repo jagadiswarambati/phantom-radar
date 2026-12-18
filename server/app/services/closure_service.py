@@ -32,7 +32,7 @@ from app.domain.models import (
     Verdict,
     VerdictReasonCode,
 )
-from app.domain.scope import Scope
+from app.domain.scope import Scope, role_seniority_rank
 from app.repositories.base import (
     AtomicVerdictOutcome,
     AuditRepository,
@@ -667,6 +667,22 @@ def record_verdict_atomic_service(
     )
 
 
+def resolve_effective_verdicts(verdicts: Sequence[Verdict]) -> dict[tuple[str, date], Verdict]:
+    """Resolve conflicting verdicts per `(sku_id, verdict_date)`: highest role, then latest."""
+    winners: dict[tuple[str, date], Verdict] = {}
+
+    def _key(v: Verdict) -> tuple[int, datetime, str]:
+        ts = v.created_at if v.created_at.tzinfo is not None else v.created_at.replace(tzinfo=UTC)
+        return (role_seniority_rank(v.user_role), ts, v.verdict_id)
+
+    for v in verdicts:
+        target = (v.sku_id, v.verdict_date)
+        current = winners.get(target)
+        if current is None or _key(v) > _key(current):
+            winners[target] = v
+    return winners
+
+
 def build_weekly_digest_text(results: Sequence[WeeklyHealthResult]) -> str:
     """Render plain-English weekly digest across stores (marked explicitly as estimates)."""
     if not results:
@@ -738,6 +754,23 @@ class ClosureService:
             offset=offset,
         )
 
+    def list_effective_verdicts(
+        self,
+        scope: Scope,
+        *,
+        store_id: str,
+        up_to_date: date | None = None,
+    ) -> dict[tuple[str, date], Verdict]:
+        """Return conflict-resolved active verdict per `(sku_id, verdict_date)` for `store_id`."""
+        if not scope.allows_store(store_id):
+            raise ScopeError(f"Caller scope does not grant access to store '{store_id}'.")
+        active = self._store_repo.list_active_verdicts(
+            scope,
+            store_id=store_id,
+            up_to_date=up_to_date,
+        )
+        return resolve_effective_verdicts(active)
+
     def undo_verdict(self, *, scope: Scope, store_id: str, verdict_id: str) -> UndoOutcome:
         """Undo a confirmed phantom verdict within the configured undo window."""
         if not scope.allows_store(store_id):
@@ -769,5 +802,6 @@ __all__ = [
     "record_post_fix_recovery",
     "record_verdict_and_close",
     "record_verdict_atomic_service",
+    "resolve_effective_verdicts",
     "undo_verdict_closure",
 ]

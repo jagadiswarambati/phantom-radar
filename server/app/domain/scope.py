@@ -16,6 +16,23 @@ class Role(StrEnum):
     ADMIN = "admin"
 
 
+ROLE_SENIORITY: dict[Role, int] = {
+    Role.STORE_MANAGER: 1,
+    Role.REGIONAL_ANALYST: 2,
+    Role.HQ_PLANNER: 3,
+    Role.ADMIN: 4,
+}
+
+
+def role_seniority_rank(role: Role | str) -> int:
+    """Return ordinal seniority rank for verdict conflict resolution (higher wins)."""
+    try:
+        resolved = role if isinstance(role, Role) else Role(str(role))
+    except ValueError:
+        return 0
+    return ROLE_SENIORITY.get(resolved, 0)
+
+
 @dataclass(frozen=True)
 class Scope:
     """Server-derived store access scope passed into every store-scoped repository call.

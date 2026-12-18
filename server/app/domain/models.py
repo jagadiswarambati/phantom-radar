@@ -384,3 +384,42 @@ class PasswordResetToken:
     issued_by: str
     source: SourceKind
     created_at: datetime
+
+
+class JobStatus(StrEnum):
+    """Lifecycle status for idempotent resumable operational jobs."""
+
+    PENDING = "pending"
+    RUNNING = "running"
+    COMPLETED = "completed"
+    INTERRUPTED = "interrupted"
+    TIMED_OUT = "timed_out"
+    FAILED = "failed"
+
+
+@dataclass(frozen=True)
+class JobRun:
+    """Persisted checkpoint and status record for CLI and admin background jobs."""
+
+    job_id: str
+    job_type: str
+    idempotency_key: str
+    status: JobStatus
+    params: dict[str, Any]
+    checkpoint: dict[str, Any]
+    error_message: str | None
+    actor_user_id: str | None
+    source: SourceKind
+    started_at: datetime
+    updated_at: datetime
+    finished_at: datetime | None
+
+
+@dataclass(frozen=True)
+class StoreJobLock:
+    """Lease-based per-store concurrency lock row."""
+
+    store_id: str
+    lock_owner: str
+    acquired_at: datetime
+    expires_at: datetime
