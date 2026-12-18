@@ -46,7 +46,7 @@ class Settings(BaseSettings):
         alias="PREDICTIONS_DEV_PATH",
     )
     predictions_test_path: str = Field(
-        default="./submission/R1_predictions.csv",
+        default="../submission/R1_predictions.csv",
         min_length=1,
         alias="PREDICTIONS_TEST_PATH",
     )

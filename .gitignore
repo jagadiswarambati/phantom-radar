@@ -1,49 +1,71 @@
-# Secrets & local config
+# Temporary cleanup folder (never commit or package)
+delete/
+
+# Secrets & local environment files
 .env
 .env.*
 !.env.example
 
-# Raw data, models & databases (never commit; submission/ and data/samples/ are tracked!)
+# Raw data, trained models & local databases (tracked: submission/ and FULL_CODE/data/samples/)
 data/
-!data/
-data/*
-!data/samples/
-!data/raw/
-data/raw/*
-!data/raw/.gitkeep
-data/raw_store/*
-!data/parquet/
-data/parquet/*
-!data/parquet/.gitkeep
-uploads/
 models/
+uploads/
+FULL_CODE/data/*
+!FULL_CODE/data/samples/
+!FULL_CODE/data/raw/
+FULL_CODE/data/raw/*
+!FULL_CODE/data/raw/.gitkeep
+FULL_CODE/data/raw_store/*
+!FULL_CODE/data/parquet/
+FULL_CODE/data/parquet/*
+!FULL_CODE/data/parquet/.gitkeep
+FULL_CODE/uploads/
+FULL_CODE/models/
 *.db
 *.sqlite
 *.sqlite3
+*.dump
+*.bak
 
-# Python
+# Python virtualenvs & caches
 .venv/
+venv/
+site-packages/
 __pycache__/
 *.py[cod]
 *$py.class
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.hypothesis/
+.import_linter_cache/
 .coverage
 htmlcov/
 coverage.xml
 
-# Node / Next.js / Playwright
+# Node / Next.js / Playwright build outputs & caches
 node_modules/
-web/.next/
-web/out/
-web/coverage/
-web/playwright-report/
-web/test-results/
-
-# Derived demo snapshots and build artifacts (never commit; submission/ is tracked!)
-web/public/demo/
-
-# Temporary reports and submission zips
-reports/*.tmp
+.next/
+.next-api/
+out/
 dist/
+build/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+FULL_CODE/web/public/demo/
+
+# Logs, OS & IDE files
+*.log
+npm-debug.log*
+pnpm-debug.log*
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+reports/*.tmp
+FULL_CODE/reports/*.tmp
+*.zip
