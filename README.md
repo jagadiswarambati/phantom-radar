@@ -15,24 +15,24 @@ A store's ERP says SKU X has 6 units in stock, so the system stops reordering an
 1. **Official Ranked List (`submission/R1_predictions.csv`):** `date, store_id, sku_id, rank, confidence, reason, predicted_type` covering all 25 stores across `2026-09-03..2026-09-30`.
 2. **Evidence-Based Reasons & Stretch Typing:** Template-rendered plain-English reasons plus `predicted_type` (`phantom`, `misplaced`, `delisted`, or blank) with delisted decoy demotion.
 3. **Assumption-Tagged Rupee Impact ([docs/IMPACT.md](docs/IMPACT.md)):** Transparent financial arithmetic, Monte-Carlo range over assumptions only, and sensitivity table.
-4. **Scoped Web App & API:** FastAPI service (`/healthz`, `/v1/auth/*`, `/v1/stores`, `/v1/stores/{store_id}/daily-list`) with Argon2id sessions, RBAC + store scoping, CSRF, and tamper-evident audit chain behind a Next.js App Router frontend (`/skeleton`).
+4. **Scoped Web App & API:** FastAPI service (`/healthz`, `/v1/auth/*`, `/v1/stores`, `/v1/stores/{store_id}/daily-list`, `/v1/analytics/*`, `/v1/evidence`) with Argon2id sessions, RBAC + store scoping, CSRF, and tamper-evident audit chain behind a Next.js App Router frontend (`/`, `/app`, `/app/analytics`, `/app/impact`, `/app/architecture`, `/app/sku`, `/app/about`, `/skeleton`).
 
 ---
 
 ## Official Submission Zip Layout
 
-Inside the submitted `Trailblazers_R1.zip`:
+Inside the submitted `TrailBlazers_R1.zip`:
 
 ```text
-<teamID>_R1.zip
+TrailBlazers_R1.zip
 ├── README.md                        # Setup, methodology, compliance & evidence guide
-├── .gitignore                       # Ignores data/raw/*, data/parquet/*, models/, .env, .venv/, node_modules/, dist/
+├── .gitignore                       # Ignores data/ (except tracked data/samples/), models/, .env, .venv/, node_modules/, dist/
 ├── submission/
 │   └── R1_predictions.csv           # Submitted predictions (25 stores x 28 days x 20 = 14,000 rows)
 └── FULL_CODE/                       # Complete codebase and documentation
 ```
 
-*(When running from inside the zip's `FULL_CODE/` folder, prefix relative paths accordingly.)*
+*(When running from inside an unpacked `TrailBlazers_R1.zip`, `cd FULL_CODE` first, and pass `--out-dir ../../submission` to overwrite the top-level `submission/R1_predictions.csv`. If `models/learned_ranker.json` is absent on a fresh clone/unzip, `cli.submit` deterministically trains it from `dev_truth.csv` using `learned_seed=42` before generating predictions.)*
 
 ---
 
@@ -74,17 +74,20 @@ Place the unpacked official R1 pack (`daily_sales_inventory.parquet`, `store_mas
 cd server && uv sync --locked && uv run python -m cli.submit --data-dir /path/to/R1_pack/data --out-dir ../submission
 ```
 
-**Windows (`PowerShell`):**
+**Windows (`PowerShell`, from repo root or `FULL_CODE/`):**
 ```powershell
-cd server; uv sync --locked; uv run python -m cli.submit --data-dir C:\path\to\R1_pack\data --out-dir ..\submission
+uv --directory server sync --locked
+uv --directory server run python -m cli.submit --data-dir C:\path\to\R1_pack\data --out-dir ..\submission
 ```
 
 Verify submission schema & no-look-ahead (`verify_asof.py`):
 
 ```bash
-python scripts/validate_submission.py submission/R1_predictions.csv --store-master /path/to/R1_pack/data/store_master.csv
-python scripts/verify_asof.py --data-dir /path/to/R1_pack/data
+uv --directory server run python ../scripts/validate_submission.py ../submission/R1_predictions.csv --store-master /path/to/R1_pack/data/store_master.csv
+uv --directory server run python ../scripts/verify_asof.py --data-dir /path/to/R1_pack/data
 ```
+
+*(Note: `reports/asof_check.json` is an earlier `verify_asof.py` run; after regenerating `submission/R1_predictions.csv`, re-run `scripts/verify_asof.py --data-dir /path/to/R1_pack/data` against the R1 pack directory to verify the active submission.)*
 
 ### Run the Backend API & Web App Locally
 
@@ -105,7 +108,8 @@ python scripts/verify_asof.py --data-dir /path/to/R1_pack/data
    corepack pnpm install --frozen-lockfile
    corepack pnpm dev --port 3000
    ```
-4. Open `http://localhost:3000/skeleton` and sign in with the admin account (or an admin-issued single-use invite).
+4. *(Optional snapshot mode)* Export static demo data to `web/public/demo/snapshot.json` (git-ignored) via `uv --directory server run python -m cli.export_snapshot`, or run in live `api` mode (`ALLOWED_ORIGINS=http://127.0.0.1:3000,http://localhost:3000`).
+5. Open `http://127.0.0.1:3000/` (landing), `/app` (morning checklist), `/app/analytics`, `/app/impact`, `/app/architecture`, `/app/sku`, or `/app/about`, and sign in with the admin account (or an admin-issued single-use invite).
 
 ---
 
@@ -172,9 +176,10 @@ Responsibilities are separated and enforced by `import-linter` ([server/.importl
 | Official `baseline.py` (`N=7`) | Full dev window (1,183 store-days) | `0.3965` [0.3527, 0.4399] | `0.4051` | `0.1991` | `0.0520` |
 | Phantom Radar Rules (Prompt 8) | Full dev window (1,183 store-days) | `0.4327` [0.3905, 0.4738] | `0.4421` | `0.2305` | `0.0038` |
 | **Phantom Radar Learned (Prompt 9B)** | **Held-out 5-fold unseen-store CV (`>= 2026-07-26`, 507 store-days)** | **`0.5064`** [0.4523, 0.5649] | **`0.5043`** | **`0.3361`** | **`0.0005`** |
-| Phantom Radar Learned (final dev export) | Full dev window (`evaluate.py`) | `0.5877` (ceiling `0.8656`) | `0.6005` | `0.3361` | `0.0003` |
+| Phantom Radar Learned (final dev export) | Full dev window (`evaluate.py`, 1,183 store-days, in-sample on dev stores) | `0.5872` (ceiling `0.8656`) | `0.5999` | `0.3351` | `0.0003` |
 
-- Rupee-impact arithmetic (`python -m cli.impact`, [docs/IMPACT.md](docs/IMPACT.md)): **INR 466,059/yr net** across 13 dev stores (`INR 896,268/yr net` scaled to 25 stores).
+- **Score provenance note:** `0.5064` (`reports/learned_ranker_validation.json`) is the honest **out-of-sample 5-fold store-grouped + temporal CV** metric on unseen dev stores (`>= 2026-07-26`); `0.5872` (`reports/r1_dev_score.json`) evaluates `reports/R1_predictions_dev.csv` produced by the final deterministic `models/learned_ranker.json` (`seed=42`, trained on all 13 `dev_labelled` stores `<= 2026-09-02`) — strictly causal (`<= D - 1`) in features, but **in-sample on those 13 dev stores** (zero `test_hidden` labels are ever read).
+- Rupee-impact arithmetic (`python -m cli.impact`, [docs/IMPACT.md](docs/IMPACT.md)): **INR 466,059/yr net** across 13 dev stores (`INR 896,268/yr net` scaled to 25 stores using out-of-sample `precision@20 = 0.5064`). Tracked catalog covers **800 packaged SKUs only** (excludes loose fresh produce, milk, or bread).
 
 ---
 
