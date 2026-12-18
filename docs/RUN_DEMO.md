@@ -1,8 +1,8 @@
-# Running the Phantom Radar Prototype (`Prompt F0`)
+# Running Phantom Radar (`Prompt F0` + `Prompt F1`)
 
 ## 1. Snapshot Demo Only (Zero Backend / Zero Auth Required)
 
-Best for reliable stage demos — renders pre-exported dev-store lists, 60-day ECharts series, and measured evidence directly from `web/public/demo/snapshot.json` (with a clear `"Demo data: organisers synthetic pack, dev stores, dev labels"` banner).
+Best for reliable stage demos — renders pre-exported dev-store lists, Store Analytics, 60-day ECharts series, and measured evidence directly from `web/public/demo/snapshot.json` (with a clear `"Demo data: organisers synthetic pack, dev stores, dev labels"` banner). Light, Dark, and System themes work immediately via the top-right theme toggle and persist across reloads in a `theme` cookie.
 
 **Windows (PowerShell):**
 ```powershell
@@ -19,7 +19,7 @@ corepack pnpm install --frozen-lockfile
 NEXT_PUBLIC_DATA_SOURCE=snapshot corepack pnpm dev --port 3000
 ```
 
-Open `http://127.0.0.1:3000` &rarr; click **Open the demo** &rarr; pick store/date &rarr; click any flagged row for the chart.
+Open `http://127.0.0.1:3000` &rarr; click **Open the demo** &rarr; inspect **Today's 20**, **Analytics** (`/app/analytics`), SKU detail (`/app/sku`), or switch **Light / Dark / System** themes.
 
 ---
 
@@ -49,7 +49,7 @@ uv run python -m cli.create_admin
 uv run uvicorn app.main:app --port 8000
 ```
 
-*(To invite a store manager restricted to specific stores, log in as admin via `POST /v1/auth/invites` and sign up at `/signup`.)*
+*(To invite a store manager restricted to specific stores, log in as admin via `POST /v1/auth/invites` and sign up at `/signup`. Store managers see only their assigned stores in `/v1/analytics/*`, and `dev_hit_rate` stays `null` on `test_hidden` stores.)*
 
 ### Step B: Start Next.js in API mode (second terminal)
 
@@ -71,7 +71,7 @@ Open `http://127.0.0.1:3000/login`.
 
 ---
 
-## 3. Regenerating Offline Snapshots
+## 3. Regenerating Offline Snapshots (Includes `analytics`)
 
 - **Official pack snapshot (git-ignored at `web/public/demo/snapshot.json`, `< 5 MB`):**
   ```powershell

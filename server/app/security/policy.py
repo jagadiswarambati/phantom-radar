@@ -144,6 +144,21 @@ ROUTE_POLICIES: dict[tuple[str, str], RoutePolicy] = {
         path_pattern="/v1/evidence",
         allowed_roles=ALL_ROLES,
     ),
+    ("GET", "/v1/analytics/overview"): RoutePolicy(
+        method="GET",
+        path_pattern="/v1/analytics/overview",
+        allowed_roles=ALL_ROLES,
+    ),
+    ("GET", "/v1/analytics/store"): RoutePolicy(
+        method="GET",
+        path_pattern="/v1/analytics/store",
+        allowed_roles=ALL_ROLES,
+    ),
+    ("GET", "/v1/analytics/chain"): RoutePolicy(
+        method="GET",
+        path_pattern="/v1/analytics/chain",
+        allowed_roles=ALL_ROLES,
+    ),
 }
 
 

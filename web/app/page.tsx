@@ -1,178 +1,742 @@
 import Link from "next/link";
-import { Card } from "@/components/ui";
+import { Logo } from "@/components/brand/Logo";
+import { LandingEvidenceCard } from "@/components/LandingEvidenceCard";
+import { ThemeToggle } from "@/components/ThemeProvider";
+import { Badge, Card } from "@/components/ui";
 import { getDataMode } from "@/lib/data";
+
+const PIPELINE_STEPS = [
+  {
+    step: "01",
+    title: "Causal sales & stock up to D-1",
+    detail:
+      "Reads daily units sold, end-of-day stock, promos, and closures strictly prior to day D, carrying stock across feed outages.",
+  },
+  {
+    step: "02",
+    title: "Shrunk expected daily demand",
+    detail:
+      "Pools thin store-SKU history with peer stores in the same format, weekday factors, promo lift, and Negative Binomial dispersion.",
+  },
+  {
+    step: "03",
+    title: "Two-state log-odds suspicion filter",
+    detail:
+      "Accumulates silence probability only on open, positive-stock days; any sale or genuine zero-stock day resets immediately.",
+  },
+  {
+    step: "04",
+    title: "Measured evidence & typology",
+    detail:
+      "Computes consecutive silent days, frozen on-hand runs, and sibling uplift to distinguish phantoms, misplaced hypotheses, and delists.",
+  },
+  {
+    step: "05",
+    title: "Decoy demotion & dev re-ranker",
+    detail:
+      "Demotes chronic delisted items behind active alerts and ranks with deterministic features trained only on dev stores.",
+  },
+  {
+    step: "06",
+    title: "Top-20 morning store check",
+    detail:
+      "Outputs 20 ranked SKUs per store-day with deterministic plain-English reasons built straight from measured numbers.",
+  },
+] as const;
+
+function HeroShelfSvg() {
+  return (
+    <div
+      aria-label="Retail shelf bay illustration showing stocked SKUs beside one invisible missing phantom slot under radar scan"
+      className="relative overflow-hidden rounded-xl border border-[var(--border-sand)] bg-[var(--bg-surface)] p-4 sm:p-5"
+    >
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2.5">
+        <span className="font-mono text-xs font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
+          Bay A-14 · Morning shelf scan
+        </span>
+        <span className="rounded-md border border-[var(--tomato)] bg-[var(--tomato-soft)] px-2.5 py-0.5 font-mono text-xs font-semibold text-[var(--ink)]">
+          No sales for 9 days · system shows 7
+        </span>
+      </div>
+
+      <div className="relative">
+        <svg
+          viewBox="0 0 460 220"
+          className="h-auto w-full"
+          role="img"
+          aria-labelledby="hero-shelf-title"
+        >
+          <title id="hero-shelf-title">
+            Shelf diagram comparing physically stocked goods with a missing
+            phantom item whose ERP balance stays at 7 units
+          </title>
+
+          {/* Subtle warehouse shelf backboard grid */}
+          <rect
+            x="8"
+            y="14"
+            width="444"
+            height="168"
+            rx="8"
+            fill="var(--bg-paper)"
+            stroke="var(--border-sand)"
+            strokeWidth="1.5"
+          />
+
+          {/* Shelf price strip & shelf ledge */}
+          <rect
+            x="16"
+            y="158"
+            width="428"
+            height="16"
+            rx="3"
+            fill="var(--ink)"
+          />
+          <rect
+            x="24"
+            y="163"
+            width="62"
+            height="6"
+            rx="1"
+            fill="var(--bg-paper-warm)"
+            fillOpacity="0.85"
+          />
+          <rect
+            x="108"
+            y="163"
+            width="62"
+            height="6"
+            rx="1"
+            fill="var(--bg-paper-warm)"
+            fillOpacity="0.85"
+          />
+          <rect
+            x="196"
+            y="163"
+            width="68"
+            height="6"
+            rx="1"
+            fill="var(--tomato)"
+          />
+          <rect
+            x="288"
+            y="163"
+            width="62"
+            height="6"
+            rx="1"
+            fill="var(--bg-paper-warm)"
+            fillOpacity="0.85"
+          />
+          <rect
+            x="372"
+            y="163"
+            width="62"
+            height="6"
+            rx="1"
+            fill="var(--bg-paper-warm)"
+            fillOpacity="0.85"
+          />
+
+          {/* Slot 1: stocked blue pack */}
+          <g>
+            <rect
+              x="24"
+              y="72"
+              width="62"
+              height="86"
+              rx="4"
+              fill="var(--sky)"
+              stroke="var(--ink)"
+              strokeWidth="1.75"
+            />
+            <text
+              x="33"
+              y="94"
+              fill="var(--accent-ink)"
+              fontSize="11"
+              fontWeight="700"
+              fontFamily="monospace"
+            >
+              SKU-104
+            </text>
+            <text
+              x="33"
+              y="144"
+              fill="var(--accent-ink)"
+              fontSize="11"
+              fontWeight="600"
+              fontFamily="monospace"
+            >
+              8 left
+            </text>
+          </g>
+
+          {/* Slot 2: stocked green pack */}
+          <g>
+            <rect
+              x="108"
+              y="58"
+              width="62"
+              height="100"
+              rx="4"
+              fill="var(--grass)"
+              stroke="var(--ink)"
+              strokeWidth="1.75"
+            />
+            <text
+              x="117"
+              y="80"
+              fill="var(--accent-ink)"
+              fontSize="11"
+              fontWeight="700"
+              fontFamily="monospace"
+            >
+              SKU-118
+            </text>
+            <text
+              x="117"
+              y="144"
+              fill="var(--accent-ink)"
+              fontSize="11"
+              fontWeight="600"
+              fontFamily="monospace"
+            >
+              12 left
+            </text>
+          </g>
+
+          {/* Slot 3: EMPTY PHANTOM BAY */}
+          <g>
+            <rect
+              x="194"
+              y="54"
+              width="72"
+              height="104"
+              rx="4"
+              fill="var(--tomato-soft)"
+              stroke="var(--tomato)"
+              strokeWidth="2.2"
+              strokeDasharray="6 4"
+            />
+            <text
+              x="204"
+              y="82"
+              fill="var(--ink)"
+              fontSize="11"
+              fontWeight="700"
+              fontFamily="monospace"
+            >
+              ERP: 7u
+            </text>
+            <text
+              x="204"
+              y="100"
+              fill="var(--tomato)"
+              fontSize="11"
+              fontWeight="700"
+              fontFamily="monospace"
+            >
+              SHELF: 0
+            </text>
+            <text
+              x="204"
+              y="144"
+              fill="var(--ink-muted)"
+              fontSize="10"
+              fontFamily="monospace"
+            >
+              0 sold / 9d
+            </text>
+
+            {/* Ghosted dissolving product silhouette */}
+            <g className="phantom-box-animate">
+              <rect
+                x="194"
+                y="54"
+                width="72"
+                height="104"
+                rx="4"
+                fill="var(--sunflower)"
+                fillOpacity="0.92"
+                stroke="var(--ink)"
+                strokeWidth="1.75"
+              />
+              <text
+                x="205"
+                y="84"
+                fill="var(--accent-ink)"
+                fontSize="11"
+                fontWeight="700"
+                fontFamily="monospace"
+              >
+                7? ghost
+              </text>
+              <text
+                x="205"
+                y="144"
+                fill="var(--accent-ink)"
+                fontSize="10"
+                fontWeight="700"
+                fontFamily="monospace"
+              >
+                un-ordered
+              </text>
+            </g>
+          </g>
+
+          {/* Slot 4: stocked teal pack */}
+          <g>
+            <rect
+              x="288"
+              y="84"
+              width="62"
+              height="74"
+              rx="4"
+              fill="var(--teal)"
+              stroke="var(--ink)"
+              strokeWidth="1.75"
+            />
+            <text
+              x="297"
+              y="106"
+              fill="var(--accent-ink)"
+              fontSize="11"
+              fontWeight="700"
+              fontFamily="monospace"
+            >
+              SKU-209
+            </text>
+            <text
+              x="297"
+              y="144"
+              fill="var(--accent-ink)"
+              fontSize="11"
+              fontWeight="600"
+              fontFamily="monospace"
+            >
+              5 left
+            </text>
+          </g>
+
+          {/* Slot 5: stocked sunflower pack */}
+          <g>
+            <rect
+              x="372"
+              y="66"
+              width="62"
+              height="92"
+              rx="4"
+              fill="var(--sunflower)"
+              stroke="var(--ink)"
+              strokeWidth="1.75"
+            />
+            <text
+              x="381"
+              y="88"
+              fill="var(--accent-ink)"
+              fontSize="11"
+              fontWeight="700"
+              fontFamily="monospace"
+            >
+              SKU-312
+            </text>
+            <text
+              x="381"
+              y="144"
+              fill="var(--accent-ink)"
+              fontSize="11"
+              fontWeight="600"
+              fontFamily="monospace"
+            >
+              9 left
+            </text>
+          </g>
+
+          {/* Radar sweep hairline */}
+          <g className="radar-sweep-animate">
+            <line
+              x1="44"
+              y1="22"
+              x2="44"
+              y2="176"
+              stroke="var(--tomato)"
+              strokeWidth="2"
+              strokeOpacity="0.65"
+            />
+            <circle cx="44" cy="22" r="4" fill="var(--tomato)" />
+          </g>
+
+          {/* Footer legend inside SVG */}
+          <text
+            x="16"
+            y="204"
+            fill="var(--ink-muted)"
+            fontSize="10.5"
+            fontFamily="monospace"
+          >
+            Replenishment paused while stock &gt; 0 &rarr; ranked #1 daily
+          </text>
+        </svg>
+      </div>
+    </div>
+  );
+}
 
 export default function LandingPage() {
   const isSnapshot = getDataMode() === "snapshot";
 
   return (
-    <div className="min-h-screen bg-[#FFF7E8] text-[#1B2335]">
-      <header className="border-b border-[#E2D2B5] bg-white">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
-          <span className="font-display text-lg font-extrabold tracking-tight">
-            Phantom Radar
-          </span>
+    <div className="min-h-svh flex flex-col bg-[var(--bg-paper)] text-[var(--ink)]">
+      <header className="sticky top-0 z-30 border-b border-[var(--border-sand)] bg-[var(--bg-surface)]">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-4">
+          <Link
+            href="/"
+            className="rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+          >
+            <Logo variant="full" />
+          </Link>
+
+          <nav
+            aria-label="Landing sections"
+            className="hidden items-center gap-5 text-sm font-medium text-[var(--ink-muted)] md:flex"
+          >
+            <a
+              href="#how-it-works"
+              className="hover:text-[var(--ink)] focus-visible:underline"
+            >
+              How it works
+            </a>
+            <a
+              href="#manager-preview"
+              className="hover:text-[var(--ink)] focus-visible:underline"
+            >
+              Manager view
+            </a>
+            <a
+              href="#evidence"
+              className="hover:text-[var(--ink)] focus-visible:underline"
+            >
+              Evidence
+            </a>
+          </nav>
+
           <div className="flex items-center gap-2">
-            {isSnapshot ? (
-              <Link
-                href="/app"
-                className="inline-flex min-h-[44px] items-center rounded-lg bg-[#C93320] px-4 py-2 text-sm font-semibold text-white hover:bg-[#AA2818]"
-              >
-                Open the demo
-              </Link>
-            ) : null}
+            <ThemeToggle />
             <Link
               href="/login"
-              className="inline-flex min-h-[44px] items-center rounded-lg border border-[#1B2335] bg-white px-4 py-2 text-sm font-semibold text-[#1B2335] hover:bg-[#FFF0D6]"
+              className="hidden min-h-[44px] items-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--bg-paper-warm)] sm:inline-flex"
             >
               Log in
+            </Link>
+            <Link
+              href={isSnapshot ? "/app" : "/login"}
+              className="inline-flex min-h-[44px] items-center rounded-lg bg-[var(--tomato)] px-3.5 text-sm font-semibold text-[var(--tomato-ink)] hover:bg-[var(--tomato-hover)]"
+            >
+              {isSnapshot ? "Open the demo" : "Open app"}
             </Link>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl space-y-8 px-4 py-10">
-        <section className="grid gap-8 md:grid-cols-12 md:items-center">
-          <div className="space-y-4 md:col-span-7">
-            <p className="inline-block rounded-md border border-[#D99B00] bg-[#FFC21F] px-2.5 py-1 font-mono text-xs font-semibold text-[#1B2335]">
-              RETAIL R1 · DAILY SHELF AUDIT
-            </p>
-            <h1 className="font-display text-3xl leading-tight font-extrabold tracking-tight sm:text-4xl">
-              Find the shelves your system thinks are full
-            </h1>
-            <p className="text-base leading-relaxed text-[#4A5568]">
-              Your ERP says <strong className="text-[#1B2335]">7 units</strong>{" "}
-              of a fast-moving item are sitting on the shelf, so automatic
-              reordering stays paused and the storefront shows it in stock. Yet
-              those 7 units are gone — lost, damaged, or misplaced — leaving an
-              empty facing and days of silent zero sales while the count stays
-              frozen.
-            </p>
-            <div className="flex flex-wrap gap-3 pt-2">
-              {isSnapshot ? (
+      <main className="flex-1">
+        {/* Hero */}
+        <section className="mx-auto flex min-h-[calc(100svh-3.5rem)] max-w-6xl items-center px-4 py-8 sm:py-12">
+          <div className="grid w-full items-center gap-8 lg:grid-cols-12">
+            <div className="space-y-5 lg:col-span-7">
+              <p className="inline-flex items-center gap-2 rounded-md border border-[var(--sunflower-border)] bg-[var(--sunflower)] px-3 py-1 font-mono text-xs font-semibold text-[var(--accent-ink)]">
+                RETAIL RT-01 · TOP-20 DAILY SHELF VERIFICATION
+              </p>
+
+              <h1 className="font-display text-3xl leading-[1.08] font-extrabold tracking-tight sm:text-5xl">
+                Find the shelves your system thinks are full
+              </h1>
+
+              <p className="max-w-xl text-base leading-relaxed text-[var(--ink-muted)] sm:text-lg">
+                Your ERP says 7 units are sitting on the shelf, so automatic
+                reordering never fires. Phantom Radar catches empty bays from
+                silent sales up to yesterday and hands store managers one clean
+                list of 20 shelves to verify each morning.
+              </p>
+
+              <div className="flex flex-wrap items-center gap-3 pt-1">
                 <Link
-                  href="/app"
-                  className="inline-flex min-h-[44px] items-center rounded-lg bg-[#C93320] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#AA2818]"
+                  href={isSnapshot ? "/app" : "/login"}
+                  className="inline-flex min-h-[44px] items-center rounded-lg bg-[var(--tomato)] px-5 py-2.5 text-sm font-semibold text-[var(--tomato-ink)] hover:bg-[var(--tomato-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
                 >
-                  Open the demo
+                  {isSnapshot ? "Open the demo" : "Log in to open workspace"}
                 </Link>
-              ) : null}
-              <Link
-                href="/login"
-                className={`inline-flex min-h-[44px] items-center rounded-lg px-5 py-2.5 text-sm font-semibold ${
-                  isSnapshot
-                    ? "border border-[#1B2335] bg-white text-[#1B2335] hover:bg-[#FFF0D6]"
-                    : "bg-[#C93320] text-white hover:bg-[#AA2818]"
-                }`}
-              >
-                Log in
-              </Link>
-              <Link
-                href="/signup"
-                className="inline-flex min-h-[44px] items-center rounded-lg px-4 py-2.5 text-sm font-semibold text-[#1B2335] underline decoration-[#E2D2B5] underline-offset-4 hover:bg-[#FFF0D6]"
-              >
-                Have an invite code?
-              </Link>
+                <a
+                  href="#how-it-works"
+                  className="inline-flex min-h-[44px] items-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-4 py-2.5 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--bg-paper-warm)]"
+                >
+                  See how it works
+                </a>
+                <Link
+                  href="/signup"
+                  className="inline-flex min-h-[44px] items-center px-2 text-sm font-semibold text-[var(--ink-muted)] underline decoration-[var(--border-sand)] underline-offset-4 hover:text-[var(--ink)]"
+                >
+                  Invite sign-up
+                </Link>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-[var(--border-sand)] pt-4 font-mono text-xs text-[var(--ink-muted)]">
+                <span>Max 20 checks / store-day</span>
+                <span>Strict D&minus;1 causality</span>
+                <span>Template-only plain-English reasons</span>
+              </div>
+            </div>
+
+            <div className="min-w-0 lg:col-span-5">
+              <HeroShelfSvg />
             </div>
           </div>
+        </section>
 
-          <div className="md:col-span-5">
-            <Card className="bg-[#FFFDF8]">
-              <p className="font-mono text-xs font-semibold uppercase tracking-wide text-[#4A5568]">
-                Phantom shelf effect (ERP: 7 units · Shelf: 0)
+        {/* Section 1: Problem in ten seconds */}
+        <section
+          aria-labelledby="problem-heading"
+          className="border-t border-[var(--border-sand)] bg-[var(--bg-paper-warm)] py-12"
+        >
+          <div className="mx-auto max-w-6xl space-y-6 px-4">
+            <div>
+              <p className="font-mono text-xs font-semibold uppercase tracking-wide text-[var(--tomato)]">
+                THE PROBLEM IN TEN SECONDS
               </p>
-              <div
-                aria-label="Illustration of four stocked shelf boxes beside one missing phantom slot"
-                className="mt-4 rounded-lg border border-[#E2D2B5] bg-[#FFF7E8] p-4"
+              <h2
+                id="problem-heading"
+                className="mt-1 font-display text-2xl font-extrabold sm:text-3xl"
               >
-                <div className="grid grid-cols-5 items-end gap-2">
-                  <div className="flex h-20 flex-col justify-between rounded-md border border-[#1B2335] bg-[#2F9CFF] p-1.5 text-[10px] font-bold text-[#1B2335] shadow-xs">
-                    <span>SKU-A</span>
-                    <span className="font-mono">8u</span>
-                  </div>
-                  <div className="flex h-24 flex-col justify-between rounded-md border border-[#1B2335] bg-[#25B26B] p-1.5 text-[10px] font-bold text-[#1B2335] shadow-xs">
-                    <span>SKU-B</span>
-                    <span className="font-mono">12u</span>
-                  </div>
+                When recorded stock freezes above zero, replenishment goes blind
+              </h2>
+            </div>
 
-                  {/* Missing phantom slot: solid dotted outline + soft shadow beneath fading box */}
-                  <div className="relative h-24">
-                    <div className="absolute inset-0 flex flex-col justify-between rounded-md border-2 border-dashed border-[#C93320] bg-[#FFE7E2] p-1.5 text-[10px] font-bold text-[#1B2335]">
-                      <span>ERP: 7</span>
-                      <span className="font-mono text-[#C93320]">0 sold</span>
-                    </div>
-                    <div
-                      aria-hidden="true"
-                      className="phantom-box-animate absolute inset-0 flex flex-col justify-between rounded-md border border-[#1B2335] bg-[#FFC21F] p-1.5 text-[10px] font-bold text-[#1B2335] shadow-md"
-                    >
-                      <span>7?</span>
-                      <span className="font-mono">ghost</span>
-                    </div>
-                  </div>
+            <div className="grid items-stretch gap-4 md:grid-cols-[1fr_auto_1fr]">
+              <Card>
+                <p className="font-mono text-xs font-semibold uppercase text-[var(--ink-muted)]">
+                  Back-office ERP balance
+                </p>
+                <p className="mt-2 font-display text-2xl font-extrabold text-[var(--ink)]">
+                  System says: 7 units
+                </p>
+                <ul className="mt-3 space-y-1.5 font-mono text-xs text-[var(--ink-muted)]">
+                  <li>on_hand_eod = 7 (frozen 9 days)</li>
+                  <li>Online storefront: &ldquo;In stock&rdquo;</li>
+                  <li>Purchase order queue: 0 triggered</li>
+                </ul>
+              </Card>
 
-                  <div className="flex h-16 flex-col justify-between rounded-md border border-[#1B2335] bg-[#12B5AB] p-1.5 text-[10px] font-bold text-[#1B2335] shadow-xs">
-                    <span>SKU-D</span>
-                    <span className="font-mono">5u</span>
-                  </div>
-                  <div className="flex h-20 flex-col justify-between rounded-md border border-[#1B2335] bg-[#FFC21F] p-1.5 text-[10px] font-bold text-[#1B2335] shadow-xs">
-                    <span>SKU-E</span>
-                    <span className="font-mono">9u</span>
-                  </div>
+              {/* Barcode pattern divider */}
+              <div
+                aria-hidden="true"
+                className="hidden flex-col items-center justify-center px-2 md:flex"
+              >
+                <div className="flex h-24 items-stretch gap-1 rounded border border-[var(--border-sand)] bg-[var(--bg-surface)] px-2 py-2">
+                  <span className="w-0.5 bg-[var(--ink)]" />
+                  <span className="w-1.5 bg-[var(--ink)]" />
+                  <span className="w-0.5 bg-[var(--ink)]" />
+                  <span className="w-1 bg-[var(--tomato)]" />
+                  <span className="w-1.5 bg-[var(--ink)]" />
+                  <span className="w-0.5 bg-[var(--ink)]" />
                 </div>
-                <div className="mt-2 h-2.5 w-full rounded bg-[#1B2335]" />
+                <span className="mt-1 font-mono text-[10px] font-semibold uppercase text-[var(--tomato)]">
+                  gap
+                </span>
               </div>
-              <p className="mt-3 text-xs text-[#4A5568]">
-                Dashed outline stays behind while sales fall silent — ranked for
-                morning physical check.
-              </p>
+
+              <Card className="border-[var(--tomato)] bg-[var(--tomato-soft)]">
+                <p className="font-mono text-xs font-semibold uppercase text-[var(--ink)]">
+                  Physical store aisle
+                </p>
+                <p className="mt-2 font-display text-2xl font-extrabold text-[var(--ink)]">
+                  Shelf shows: 0
+                </p>
+                <ul className="mt-3 space-y-1.5 font-mono text-xs text-[var(--ink)]">
+                  <li>Customer walks away empty-handed</li>
+                  <li>Units damaged, stolen, or in wrong bay</li>
+                  <li>0 units scanned at POS for 9 straight days</li>
+                </ul>
+              </Card>
+            </div>
+          </div>
+        </section>
+
+        {/* Section 2: Six steps */}
+        <section
+          id="how-it-works"
+          className="mx-auto max-w-6xl space-y-6 px-4 py-12"
+        >
+          <div>
+            <p className="font-mono text-xs font-semibold uppercase tracking-wide text-[var(--teal)]">
+              CAUSAL ENGINE ARCHITECTURE
+            </p>
+            <h2 className="mt-1 font-display text-2xl font-extrabold sm:text-3xl">
+              Six steps from daily POS rows to a morning top-20 list
+            </h2>
+          </div>
+
+          <ol className="divide-y divide-[var(--border-sand)] rounded-xl border border-[var(--border-sand)] bg-[var(--bg-surface)]">
+            {PIPELINE_STEPS.map((item) => (
+              <li
+                key={item.step}
+                className="grid gap-2 px-5 py-4 sm:grid-cols-12 sm:items-baseline"
+              >
+                <span className="font-mono text-xs font-bold text-[var(--tomato)] sm:col-span-1">
+                  {item.step}
+                </span>
+                <h3 className="font-display text-base font-bold sm:col-span-4">
+                  {item.title}
+                </h3>
+                <p className="text-sm text-[var(--ink-muted)] sm:col-span-7">
+                  {item.detail}
+                </p>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        {/* Section 3: What a manager sees */}
+        <section
+          id="manager-preview"
+          className="border-t border-[var(--border-sand)] bg-[var(--bg-paper-warm)] py-12"
+        >
+          <div className="mx-auto max-w-6xl space-y-4 px-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="font-mono text-xs font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
+                  WORKBENCH PREVIEW · ILLUSTRATION
+                </p>
+                <h2 className="mt-1 font-display text-2xl font-extrabold sm:text-3xl">
+                  What a manager sees at 7:00 AM
+                </h2>
+              </div>
+              <span className="rounded-md border border-[var(--border-sand)] bg-[var(--bg-surface)] px-2.5 py-1 font-mono text-xs font-semibold text-[var(--ink-muted)]">
+                Illustration (sample rows; live numbers load in app)
+              </span>
+            </div>
+
+            <Card className="overflow-x-auto p-0">
+              <table className="w-full min-w-[640px] border-collapse text-left text-sm">
+                <caption className="sr-only">
+                  Illustrative two-row example of Today&apos;s 20 manager table
+                </caption>
+                <thead>
+                  <tr className="border-b border-[var(--border-sand)] bg-[var(--bg-paper-warm)] text-xs font-bold uppercase tracking-wide text-[var(--ink)]">
+                    <th scope="col" className="px-4 py-3">
+                      Rank
+                    </th>
+                    <th scope="col" className="px-4 py-3">
+                      SKU &amp; Product
+                    </th>
+                    <th scope="col" className="px-4 py-3">
+                      Type
+                    </th>
+                    <th scope="col" className="px-4 py-3">
+                      Score
+                    </th>
+                    <th scope="col" className="px-4 py-3">
+                      Plain-English Reason
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr className="border-b border-[var(--border-subtle)]">
+                    <td className="px-4 py-3 font-mono font-bold text-[var(--ink)]">
+                      #1
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="font-semibold">
+                        Saffron Mango Pulp 850g
+                      </span>
+                      <div className="font-mono text-xs text-[var(--ink-muted)]">
+                        SKU-0142 · Pantry
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <Badge kind="phantom" />
+                    </td>
+                    <td className="px-4 py-3 font-mono font-semibold">91.4%</td>
+                    <td className="px-4 py-3">
+                      No sales for 9d despite 3.2/d expected (~29 lost units); 7
+                      units on hand
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="px-4 py-3 font-mono font-bold text-[var(--ink)]">
+                      #2
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="font-semibold">
+                        Cold Pressed Mustard Oil 1L
+                      </span>
+                      <div className="font-mono text-xs text-[var(--ink-muted)]">
+                        SKU-0289 · Cooking Oil
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <Badge kind="misplaced" />
+                    </td>
+                    <td className="px-4 py-3 font-mono font-semibold">74.8%</td>
+                    <td className="px-4 py-3">
+                      Silent 6d with 5 on hand (~11 lost units); sibling SKU
+                      +28% uplift
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
             </Card>
           </div>
         </section>
 
+        {/* Section 4: Why you can trust it */}
         <section
-          aria-label="Core operating guarantees"
-          className="grid gap-4 sm:grid-cols-3"
+          id="evidence"
+          className="mx-auto max-w-6xl space-y-5 px-4 py-12"
         >
-          <Card>
-            <p className="font-mono text-xs font-semibold text-[#C93320]">
-              01 · FIXED DAILY BUDGET
+          <div>
+            <p className="font-mono text-xs font-semibold uppercase tracking-wide text-[var(--tomato)]">
+              AUDIT &amp; REPRODUCIBILITY
             </p>
-            <h2 className="mt-1 font-display text-lg font-bold">
-              20 checks a day
+            <h2 className="mt-1 font-display text-2xl font-extrabold sm:text-3xl">
+              Why you can trust the morning ranking
             </h2>
-            <p className="mt-1 text-sm text-[#4A5568]">
-              Respects the morning verification cap per store, demoting long
-              delisted decoys out of the top 20.
-            </p>
-          </Card>
+          </div>
 
-          <Card>
-            <p className="font-mono text-xs font-semibold text-[#12B5AB]">
-              02 · STRICT CAUSALITY
-            </p>
-            <h2 className="mt-1 font-display text-lg font-bold">
-              Data up to yesterday
-            </h2>
-            <p className="mt-1 text-sm text-[#4A5568]">
-              Every morning rank uses only history up to D&minus;1, carrying
-              stock across feed outages with zero look-ahead.
-            </p>
-          </Card>
+          <LandingEvidenceCard />
 
-          <Card>
-            <p className="font-mono text-xs font-semibold text-[#1B2335]">
-              03 · EXPLAINABLE ALERTS
-            </p>
-            <h2 className="mt-1 font-display text-lg font-bold">
-              Every flag has a reason
-            </h2>
-            <p className="mt-1 text-sm text-[#4A5568]">
-              Days silent, frozen on-hand stock, expected rate, and lost units
-              built strictly from deterministic templates.
-            </p>
-          </Card>
+          <div className="grid gap-4 md:grid-cols-2">
+            <Card>
+              <h3 className="font-display text-base font-bold">
+                Zero look-ahead leakage
+              </h3>
+              <p className="mt-1 text-sm text-[var(--ink-muted)]">
+                Automated causality tests perturb every row on or after date T
+                and assert that the day-T list stays byte-identical.
+              </p>
+            </Card>
+            <Card>
+              <h3 className="font-display text-base font-bold">
+                Store-scoped access &amp; honest labels
+              </h3>
+              <p className="mt-1 text-sm text-[var(--ink-muted)]">
+                Store managers only see stores authorized by their server
+                session. Public truth labels exist only for the 13 dev stores.
+              </p>
+            </Card>
+          </div>
         </section>
       </main>
+
+      <footer className="border-t border-[var(--border-sand)] bg-[var(--bg-surface)] py-6 text-xs text-[var(--ink-muted)]">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4">
+          <p className="font-semibold text-[var(--ink)]">
+            Built for ZENITH 2026 · Phantom Radar (Retail RT-01)
+          </p>
+          <p>
+            Demo figures and store series come from the synthetic Retail R1 pack
+            with public dev labels only.
+          </p>
+        </div>
+      </footer>
     </div>
   );
 }

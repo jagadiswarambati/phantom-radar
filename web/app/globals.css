@@ -1,17 +1,24 @@
 @import "tailwindcss";
 
 :root {
+  color-scheme: light;
   --bg-paper: #fff7e8;
   --bg-paper-warm: #fff0d6;
   --bg-surface: #ffffff;
+  --bg-surface-hover: #fff9ee;
   --border-sand: #e2d2b5;
+  --border-subtle: #f1e6d2;
   --ink: #1b2335;
   --ink-muted: #4a5568;
   --tomato: #c93320;
+  --tomato-hover: #aa2818;
+  --tomato-ink: #ffffff;
   --tomato-accent: #ff5a44;
   --tomato-soft: #ffe7e2;
   --sunflower: #ffc21f;
+  --sunflower-border: #d99b00;
   --sunflower-soft: #fff4cc;
+  --accent-ink: #1b2335;
   --grass: #25b26b;
   --grass-soft: #e2f7ec;
   --sky: #2f9cff;
@@ -19,6 +26,70 @@
   --teal: #12b5ab;
   --teal-soft: #e0f7f5;
   --delisted: #505a6e;
+  --delisted-ink: #ffffff;
+  --delisted-soft: #edf0f5;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-paper: #14171f;
+  --bg-paper-warm: #242a37;
+  --bg-surface: #1c212c;
+  --bg-surface-hover: #262d3b;
+  --border-sand: #3a4254;
+  --border-subtle: #2c3343;
+  --ink: #f4eedf;
+  --ink-muted: #a9b0bf;
+  --tomato: #ff7a66;
+  --tomato-hover: #ff9180;
+  --tomato-ink: #14171f;
+  --tomato-accent: #ff7a66;
+  --tomato-soft: #3b2224;
+  --sunflower: #ffcb47;
+  --sunflower-border: #ffcb47;
+  --sunflower-soft: #362c19;
+  --accent-ink: #14171f;
+  --grass: #3cc283;
+  --grass-soft: #193529;
+  --sky: #5bb2ff;
+  --sky-soft: #192f45;
+  --teal: #2cc5bb;
+  --teal-soft: #163536;
+  --delisted: #939db2;
+  --delisted-ink: #14171f;
+  --delisted-soft: #2a303e;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg-paper: #14171f;
+    --bg-paper-warm: #242a37;
+    --bg-surface: #1c212c;
+    --bg-surface-hover: #262d3b;
+    --border-sand: #3a4254;
+    --border-subtle: #2c3343;
+    --ink: #f4eedf;
+    --ink-muted: #a9b0bf;
+    --tomato: #ff7a66;
+    --tomato-hover: #ff9180;
+    --tomato-ink: #14171f;
+    --tomato-accent: #ff7a66;
+    --tomato-soft: #3b2224;
+    --sunflower: #ffcb47;
+    --sunflower-border: #ffcb47;
+    --sunflower-soft: #362c19;
+    --accent-ink: #14171f;
+    --grass: #3cc283;
+    --grass-soft: #193529;
+    --sky: #5bb2ff;
+    --sky-soft: #192f45;
+    --teal: #2cc5bb;
+    --teal-soft: #163536;
+    --delisted: #939db2;
+    --delisted-ink: #14171f;
+    --delisted-soft: #2a303e;
+  }
 }
 
 @theme inline {
@@ -63,13 +134,34 @@ body {
   }
 }
 
+@keyframes radarSweep {
+  0% {
+    transform: translateX(-8%);
+  }
+  50% {
+    transform: translateX(92%);
+  }
+  100% {
+    transform: translateX(-8%);
+  }
+}
+
 .phantom-box-animate {
   animation: phantomFade 5s ease-in-out infinite;
+}
+
+.radar-sweep-animate {
+  animation: radarSweep 4.8s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .phantom-box-animate {
     animation: none;
     opacity: 0.14;
+  }
+
+  .radar-sweep-animate {
+    animation: none;
+    transform: translateX(46%);
   }
 }

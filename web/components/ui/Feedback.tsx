@@ -6,11 +6,11 @@ export function Spinner({ label = "Loading data..." }: { label?: string }) {
     <div
       role="status"
       aria-live="polite"
-      className="flex items-center gap-3 rounded-lg border border-[#E2D2B5] bg-white px-4 py-3 text-sm text-[#1B2335]"
+      className="flex items-center gap-3 rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-4 py-3 text-sm text-[var(--ink)]"
     >
       <span
         aria-hidden="true"
-        className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-[#C93320] border-t-transparent"
+        className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-[var(--tomato)] border-t-transparent"
       />
       <span>{label}</span>
     </div>
@@ -25,11 +25,11 @@ export function EmptyState({
   description: string;
 }) {
   return (
-    <Card className="border-dashed bg-[#FFFDF8] text-center">
-      <h3 className="font-display text-base font-bold text-[#1B2335]">
+    <Card className="border-dashed bg-[var(--bg-surface-hover)] text-center">
+      <h3 className="font-display text-base font-bold text-[var(--ink)]">
         {title}
       </h3>
-      <p className="mt-1 text-sm text-[#4A5568]">{description}</p>
+      <p className="mt-1 text-sm text-[var(--ink-muted)]">{description}</p>
     </Card>
   );
 }
@@ -46,12 +46,12 @@ export function ErrorState({
   return (
     <div
       role="alert"
-      className="rounded-xl border border-[#C93320] bg-[#FFE7E2] p-5 text-[#1B2335]"
+      className="rounded-xl border border-[var(--tomato)] bg-[var(--tomato-soft)] p-5 text-[var(--ink)]"
     >
-      <h3 className="font-display text-base font-bold text-[#1B2335]">
+      <h3 className="font-display text-base font-bold text-[var(--ink)]">
         {title}
       </h3>
-      <p className="mt-1 text-sm text-[#1B2335]">{message}</p>
+      <p className="mt-1 text-sm text-[var(--ink)]">{message}</p>
       {action ? <div className="mt-3">{action}</div> : null}
     </div>
   );

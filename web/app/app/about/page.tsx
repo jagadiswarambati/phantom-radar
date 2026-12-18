@@ -100,7 +100,7 @@ export default function AboutEvidencePage() {
         <h1 className="font-display text-2xl font-extrabold sm:text-3xl">
           How Phantom Radar Works &amp; Measured Evidence
         </h1>
-        <p className="mt-1 text-sm text-[#4A5568]">
+        <p className="mt-1 text-sm text-[var(--ink-muted)]">
           Plain-language methodology, measured evaluation outputs, and honest
           system limits.
         </p>
@@ -109,11 +109,11 @@ export default function AboutEvidencePage() {
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {SIX_STEPS.map((s) => (
           <Card key={s.step}>
-            <p className="font-mono text-xs font-semibold text-[#C93320]">
+            <p className="font-mono text-xs font-semibold text-[var(--tomato)]">
               STEP {s.step}
             </p>
             <h2 className="mt-1 font-display text-base font-bold">{s.title}</h2>
-            <p className="mt-1 text-sm text-[#4A5568]">{s.detail}</p>
+            <p className="mt-1 text-sm text-[var(--ink-muted)]">{s.detail}</p>
           </Card>
         ))}
       </section>
@@ -123,7 +123,7 @@ export default function AboutEvidencePage() {
           <h2 className="font-display text-lg font-bold">
             Measured Dev Score (dev labels, synthetic pack)
           </h2>
-          <span className="rounded-md border border-[#12B5AB] bg-[#E0F7F5] px-2.5 py-1 font-mono text-xs font-semibold">
+          <span className="rounded-md border border-[var(--teal)] bg-[var(--teal-soft)] px-2.5 py-1 font-mono text-xs font-semibold text-[var(--ink)]">
             dev labels, synthetic pack
           </span>
         </div>
@@ -146,38 +146,44 @@ export default function AboutEvidencePage() {
         ) : (
           <div className="mt-4 space-y-3">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-              <div className="rounded-lg border border-[#E2D2B5] bg-[#FFF7E8] p-3">
-                <p className="text-xs text-[#4A5568]">precision@20</p>
-                <p className="font-mono text-xl font-bold text-[#C93320]">
+              <div className="rounded-lg border border-[var(--border-sand)] bg-[var(--bg-paper)] p-3">
+                <p className="text-xs text-[var(--ink-muted)]">precision@20</p>
+                <p className="font-mono text-xl font-bold text-[var(--tomato)]">
                   {primaryScore !== null ? primaryScore.toFixed(4) : "N/A"}
                 </p>
               </div>
-              <div className="rounded-lg border border-[#E2D2B5] p-3">
-                <p className="text-xs text-[#4A5568]">Oracle ceiling@20</p>
+              <div className="rounded-lg border border-[var(--border-sand)] p-3">
+                <p className="text-xs text-[var(--ink-muted)]">
+                  Oracle ceiling@20
+                </p>
                 <p className="font-mono text-xl font-bold">
                   {ceilingScore !== null ? ceilingScore.toFixed(4) : "N/A"}
                 </p>
               </div>
-              <div className="rounded-lg border border-[#E2D2B5] p-3">
-                <p className="text-xs text-[#4A5568]">Row recall</p>
+              <div className="rounded-lg border border-[var(--border-sand)] p-3">
+                <p className="text-xs text-[var(--ink-muted)]">Row recall</p>
                 <p className="font-mono text-xl font-bold">
                   {rowRecall !== null ? rowRecall.toFixed(4) : "N/A"}
                 </p>
               </div>
-              <div className="rounded-lg border border-[#E2D2B5] p-3">
-                <p className="text-xs text-[#4A5568]">Episode recall</p>
+              <div className="rounded-lg border border-[var(--border-sand)] p-3">
+                <p className="text-xs text-[var(--ink-muted)]">
+                  Episode recall
+                </p>
                 <p className="font-mono text-xl font-bold">
                   {episodeRecall !== null ? episodeRecall.toFixed(4) : "N/A"}
                 </p>
               </div>
-              <div className="rounded-lg border border-[#E2D2B5] p-3">
-                <p className="text-xs text-[#4A5568]">Delisted share</p>
+              <div className="rounded-lg border border-[var(--border-sand)] p-3">
+                <p className="text-xs text-[var(--ink-muted)]">
+                  Delisted share
+                </p>
                 <p className="font-mono text-xl font-bold">
                   {delistedShare !== null ? delistedShare.toFixed(4) : "N/A"}
                 </p>
               </div>
             </div>
-            <p className="font-mono text-xs text-[#4A5568]">
+            <p className="font-mono text-xs text-[var(--ink-muted)]">
               Report timestamp: {evidence.file_date} · Command: uv run python -m
               cli.backtest (dev labels, synthetic pack)
             </p>
@@ -187,23 +193,23 @@ export default function AboutEvidencePage() {
 
       <Card>
         <h2 className="font-display text-lg font-bold">Honest Limits</h2>
-        <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm text-[#4A5568]">
+        <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm text-[var(--ink-muted)]">
           <li>
-            <strong className="text-[#1B2335]">Synthetic dev labels:</strong>{" "}
+            <strong className="text-[var(--ink)]">Synthetic dev labels:</strong>{" "}
             All reported precision/recall scores come from the public 13-store{" "}
             <code>dev_labelled</code> subset; the 12 <code>test_hidden</code>{" "}
             stores have hidden labels and are never estimated.
           </li>
           <li>
-            <strong className="text-[#1B2335]">
+            <strong className="text-[var(--ink)]">
               Misplaced is a hypothesis:
             </strong>{" "}
             No shelf-camera, planogram, or RFID sensors exist; misplaced alerts
             rely on sibling-SKU sales uplift and statistical shape.
           </li>
           <li>
-            <strong className="text-[#1B2335]">Store scope:</strong> In Phase A
-            (SQLite), store access isolation is enforced by server-side{" "}
+            <strong className="text-[var(--ink)]">Store scope:</strong> In Phase
+            A (SQLite), store access isolation is enforced by server-side{" "}
             <code>Scope</code> derived from the database session.
           </li>
         </ul>

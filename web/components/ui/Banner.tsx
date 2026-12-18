@@ -4,9 +4,10 @@ interface BannerProps {
 }
 
 const TONE_MAP = {
-  info: "border-[#2F9CFF] bg-[#E6F2FF] text-[#1B2335]",
-  warning: "border-[#D99B00] bg-[#FFF4CC] text-[#1B2335]",
-  error: "border-[#C93320] bg-[#FFE7E2] text-[#1B2335]",
+  info: "border-[var(--sky)] bg-[var(--sky-soft)] text-[var(--ink)]",
+  warning:
+    "border-[var(--sunflower-border)] bg-[var(--sunflower-soft)] text-[var(--ink)]",
+  error: "border-[var(--tomato)] bg-[var(--tomato-soft)] text-[var(--ink)]",
 } as const;
 
 export function Banner({ tone = "info", children }: BannerProps) {

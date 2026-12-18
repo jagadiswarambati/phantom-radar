@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from app.domain.scope import Role, Scope
+from app.repositories.analytics_repository import AnalyticsRepository
 from app.repositories.read_api import (
     FileReadConfig,
     FileReadRepository,
@@ -42,16 +43,16 @@ def export_snapshot(
     repo = FileReadRepository(cfg)
     all_stores = repo.load_all_stores()
     dev_stores = [s for s in all_stores if s.label_split == "dev_labelled"]
+    eff_cfg = cfg
     if dev_stores and predictions_dev_path.is_file():
         # Prefer dev-window predictions for dev_labelled stores so `known_label` is populated.
-        repo = FileReadRepository(
-            FileReadConfig(
-                raw_data_dir=raw_data_dir,
-                predictions_dev_path=predictions_dev_path,
-                predictions_test_path=predictions_dev_path,
-                evidence_score_path=evidence_score_path,
-            )
+        eff_cfg = FileReadConfig(
+            raw_data_dir=raw_data_dir,
+            predictions_dev_path=predictions_dev_path,
+            predictions_test_path=predictions_dev_path,
+            evidence_score_path=evidence_score_path,
         )
+    repo = FileReadRepository(eff_cfg)
     chosen_stores = (dev_stores if dev_stores else all_stores)[: max(1, n_stores)]
 
     all_ids = frozenset(s.store_id for s in chosen_stores)
@@ -137,6 +138,159 @@ def export_snapshot(
     except MissingArtifactError:
         evidence_payload = None
 
+    analytics_payload: dict[str, Any] | None = None
+    all_window_dates = sorted({d_str for d_list in dates_by_store.values() for d_str in d_list})
+    if all_window_dates:
+        an_repo = AnalyticsRepository(eff_cfg)
+        an_stores = dev_stores if dev_stores else chosen_stores
+        an_scope = Scope(
+            user_id="snapshot_exporter",
+            role=Role.ADMIN,
+            allowed_store_ids=frozenset(s.store_id for s in an_stores),
+        )
+        from datetime import date as _date
+
+        w_from = _date.fromisoformat(all_window_dates[0])
+        w_to = _date.fromisoformat(all_window_dates[-1])
+        ov = an_repo.get_overview(an_scope, date_from=w_from, date_to=w_to)
+        store_analytics_map: dict[str, Any] = {}
+        for st in an_stores:
+            sd = an_repo.get_store_analytics(
+                an_scope, store_id=st.store_id, date_from=w_from, date_to=w_to
+            )
+            store_analytics_map[st.store_id] = {
+                "store_id": sd.store_id,
+                "name": sd.name,
+                "store_format": sd.store_format,
+                "region": sd.region,
+                "city": sd.city,
+                "state": sd.state,
+                "label_split": sd.label_split,
+                "date_from": sd.date_from.isoformat(),
+                "date_to": sd.date_to.isoformat(),
+                "available_min_date": sd.available_min_date.isoformat(),
+                "available_max_date": sd.available_max_date.isoformat(),
+                "list_stability": sd.list_stability,
+                "dev_hit_rate": sd.dev_hit_rate,
+                "daily": [
+                    {
+                        "date": pt.obs_date.isoformat(),
+                        "units_sold_total": pt.units_sold_total,
+                        "flagged_total": pt.flagged_total,
+                        "phantom": pt.phantom,
+                        "misplaced": pt.misplaced,
+                        "delisted": pt.delisted,
+                        "blank": pt.blank,
+                        "list_stability": pt.list_stability,
+                    }
+                    for pt in sd.daily
+                ],
+                "top_categories": [
+                    {
+                        "category": c.category,
+                        "flagged_total": c.flagged_total,
+                        "phantom": c.phantom,
+                        "misplaced": c.misplaced,
+                        "delisted": c.delisted,
+                    }
+                    for c in sd.top_categories
+                ],
+                "persistent_skus": [
+                    {
+                        "sku_id": k.sku_id,
+                        "sku_name": k.sku_name,
+                        "category": k.category,
+                        "days_listed": k.days_listed,
+                        "mean_confidence": k.mean_confidence,
+                        "latest_type": k.latest_type,
+                    }
+                    for k in sd.persistent_skus
+                ],
+            }
+        ch = an_repo.get_chain_analytics(an_scope, target_date=w_to)
+        analytics_payload = {
+            "overview": {
+                "date_from": ov.date_from.isoformat(),
+                "date_to": ov.date_to.isoformat(),
+                "available_min_date": ov.available_min_date.isoformat(),
+                "available_max_date": ov.available_max_date.isoformat(),
+                "stores_with_flags": ov.stores_with_flags,
+                "total_flags": ov.total_flags,
+                "phantom_total": ov.phantom_total,
+                "misplaced_total": ov.misplaced_total,
+                "delisted_total": ov.delisted_total,
+                "blank_total": ov.blank_total,
+                "phantom_share": ov.phantom_share,
+                "misplaced_share": ov.misplaced_share,
+                "avg_list_stability": ov.avg_list_stability,
+                "stores": [
+                    {
+                        "store_id": row.store_id,
+                        "name": row.name,
+                        "store_format": row.store_format,
+                        "region": row.region,
+                        "city": row.city,
+                        "state": row.state,
+                        "label_split": row.label_split,
+                        "flagged_total": row.flagged_total,
+                        "phantom": row.phantom,
+                        "misplaced": row.misplaced,
+                        "delisted": row.delisted,
+                        "blank": row.blank,
+                        "mean_confidence": row.mean_confidence,
+                        "units_sold_total": row.units_sold_total,
+                        "flags_per_1000_units": row.flags_per_1000_units,
+                        "dev_hit_rate": row.dev_hit_rate,
+                    }
+                    for row in ov.stores
+                ],
+            },
+            "stores": store_analytics_map,
+            "chain": {
+                ch.target_date.isoformat(): {
+                    "date": ch.target_date.isoformat(),
+                    "available_min_date": ch.available_min_date.isoformat(),
+                    "available_max_date": ch.available_max_date.isoformat(),
+                    "multi_store_skus": [
+                        {
+                            "sku_id": m.sku_id,
+                            "sku_name": m.sku_name,
+                            "category": m.category,
+                            "store_count": m.store_count,
+                            "store_ids": list(m.store_ids),
+                            "mean_confidence": m.mean_confidence,
+                            "hypothesis_label": m.hypothesis_label,
+                        }
+                        for m in ch.multi_store_skus
+                    ],
+                    "by_format": [
+                        {
+                            "group_name": g.group_name,
+                            "store_count": g.store_count,
+                            "flagged_total": g.flagged_total,
+                            "phantom": g.phantom,
+                            "misplaced": g.misplaced,
+                            "delisted": g.delisted,
+                            "units_sold_total": g.units_sold_total,
+                        }
+                        for g in ch.by_format
+                    ],
+                    "by_region": [
+                        {
+                            "group_name": g.group_name,
+                            "store_count": g.store_count,
+                            "flagged_total": g.flagged_total,
+                            "phantom": g.phantom,
+                            "misplaced": g.misplaced,
+                            "delisted": g.delisted,
+                            "units_sold_total": g.units_sold_total,
+                        }
+                        for g in ch.by_region
+                    ],
+                }
+            },
+        }
+
     snapshot: dict[str, Any] = {
         "source": source_label,
         "stores": stores_payload,
@@ -144,6 +298,7 @@ def export_snapshot(
         "lists": lists_by_store_date,
         "series": series_by_key,
         "evidence": evidence_payload,
+        "analytics": analytics_payload,
     }
     encoded = json.dumps(snapshot, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
     if len(encoded) > MAX_SNAPSHOT_BYTES:

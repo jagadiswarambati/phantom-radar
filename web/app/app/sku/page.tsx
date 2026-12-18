@@ -76,11 +76,11 @@ function SkuDetailInner() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Link
           href="/app"
-          className="inline-flex min-h-[44px] items-center rounded-lg border border-[#E2D2B5] bg-white px-3 text-sm font-semibold text-[#1B2335] hover:bg-[#FFF0D6]"
+          className="inline-flex min-h-[44px] items-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--bg-paper-warm)]"
         >
           &larr; Back to Today&apos;s 20
         </Link>
-        <span className="font-mono text-xs text-[#4A5568]">
+        <span className="font-mono text-xs text-[var(--ink-muted)]">
           {storeId} · {skuId} · {targetDate}
         </span>
       </div>
@@ -92,11 +92,11 @@ function SkuDetailInner() {
         <div className="space-y-4">
           <Card>
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
+              <div className="min-w-0">
                 <h1 className="font-display text-2xl font-extrabold">
                   {item?.sku_name ?? skuId}
                 </h1>
-                <p className="mt-1 font-mono text-xs text-[#4A5568]">
+                <p className="mt-1 font-mono text-xs text-[var(--ink-muted)]">
                   {skuId}
                   {item?.category ? ` · ${item.category}` : ""}
                   {item ? ` · Rank #${item.rank}` : ""}
@@ -107,7 +107,7 @@ function SkuDetailInner() {
                   <Badge kind={item.predicted_type || "unclassified"} />
                 ) : null}
                 {item ? (
-                  <span className="rounded-md border border-[#E2D2B5] bg-[#FFF0D6] px-2.5 py-1 font-mono text-xs font-semibold">
+                  <span className="rounded-md border border-[var(--border-sand)] bg-[var(--bg-paper-warm)] px-2.5 py-1 font-mono text-xs font-semibold text-[var(--ink)]">
                     confidence {(item.confidence * 100).toFixed(1)}%
                   </span>
                 ) : null}
@@ -115,7 +115,7 @@ function SkuDetailInner() {
             </div>
 
             {showDevLabel && item?.known_label ? (
-              <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-[#12B5AB] bg-[#E0F7F5] px-3 py-2 text-xs font-semibold text-[#1B2335]">
+              <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-[var(--teal)] bg-[var(--teal-soft)] px-3 py-2 text-xs font-semibold text-[var(--ink)]">
                 <span>Dev label (known only for dev stores):</span>
                 <Badge kind={item.known_label} label={item.known_label} />
               </div>
@@ -129,27 +129,31 @@ function SkuDetailInner() {
               </h2>
               <p
                 data-testid="sku-reason"
-                className="mt-2 rounded-lg border border-[#E2D2B5] bg-[#FFF7E8] px-3.5 py-2.5 text-sm font-medium text-[#1B2335]"
+                className="mt-2 rounded-lg border border-[var(--border-sand)] bg-[var(--bg-paper)] px-3.5 py-2.5 text-sm font-medium text-[var(--ink)]"
               >
                 {item?.reason ?? "No flag reason recorded for this SKU-date."}
               </p>
               <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
-                <div className="rounded-lg border border-[#E2D2B5] p-3">
-                  <p className="text-xs text-[#4A5568]">Usual 28d rate</p>
+                <div className="rounded-lg border border-[var(--border-sand)] p-3">
+                  <p className="text-xs text-[var(--ink-muted)]">
+                    Usual 28d rate
+                  </p>
                   <p className="font-mono text-lg font-bold">
                     {series.usual_rate_28d !== null
                       ? `${series.usual_rate_28d.toFixed(2)}/d`
                       : "N/A"}
                   </p>
                 </div>
-                <div className="rounded-lg border border-[#E2D2B5] p-3">
-                  <p className="text-xs text-[#4A5568]">Silent run</p>
-                  <p className="font-mono text-lg font-bold text-[#C93320]">
+                <div className="rounded-lg border border-[var(--border-sand)] p-3">
+                  <p className="text-xs text-[var(--ink-muted)]">Silent run</p>
+                  <p className="font-mono text-lg font-bold text-[var(--tomato)]">
                     {series.silent_run_days}d
                   </p>
                 </div>
-                <div className="rounded-lg border border-[#E2D2B5] p-3">
-                  <p className="text-xs text-[#4A5568]">History window</p>
+                <div className="rounded-lg border border-[var(--border-sand)] p-3">
+                  <p className="text-xs text-[var(--ink-muted)]">
+                    History window
+                  </p>
                   <p className="font-mono text-lg font-bold">
                     {series.rows.length}d
                   </p>
@@ -161,19 +165,21 @@ function SkuDetailInner() {
               <h2 className="font-display text-base font-bold">
                 What to check
               </h2>
-              <ul className="mt-2 list-disc space-y-2 pl-5 text-sm text-[#4A5568]">
+              <ul className="mt-2 list-disc space-y-2 pl-5 text-sm text-[var(--ink-muted)]">
                 <li>
-                  <strong className="text-[#1B2335]">Main shelf facing:</strong>{" "}
+                  <strong className="text-[var(--ink)]">
+                    Main shelf facing:
+                  </strong>{" "}
                   confirm whether physical units exist behind adjacent items.
                 </li>
                 <li>
-                  <strong className="text-[#1B2335]">
+                  <strong className="text-[var(--ink)]">
                     Back room / top-stock:
                   </strong>{" "}
                   check staging racks or misplaced adjacent bays.
                 </li>
                 <li>
-                  <strong className="text-[#1B2335]">System count:</strong>{" "}
+                  <strong className="text-[var(--ink)]">System count:</strong>{" "}
                   trigger ERP cycle count if facing is empty so replenishment
                   unblocks.
                 </li>
@@ -186,7 +192,7 @@ function SkuDetailInner() {
               <h2 className="font-display text-base font-bold">
                 Daily units sold vs system on-hand inventory
               </h2>
-              <span className="font-mono text-xs text-[#4A5568]">
+              <span className="font-mono text-xs text-[var(--ink-muted)]">
                 Shaded region = current zero-sales silent run with positive
                 on-hand
               </span>

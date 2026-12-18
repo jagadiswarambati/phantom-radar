@@ -9,6 +9,7 @@ import {
   type DailyListResponse,
   type StoreSummary,
 } from "@/lib/data";
+import { formatReasonDisplay } from "@/lib/reasonDisplay";
 
 export default function AppListPage() {
   const router = useRouter();
@@ -33,7 +34,6 @@ export default function AppListPage() {
         }
         setStores(res.stores);
         let chosenStore = res.stores[0]?.store_id ?? "";
-        // Pick the first accessible store that actually has prediction dates if possible.
         for (const candidate of res.stores.slice(0, 30)) {
           try {
             const datesRes = await ds.getDates(candidate.store_id);
@@ -150,21 +150,21 @@ export default function AppListPage() {
   return (
     <AppShell activePath="/app">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
+        <div className="min-w-0">
           <h1 className="font-display text-2xl font-extrabold sm:text-3xl">
             Today&apos;s 20 Shelf Checks
           </h1>
-          <p className="mt-1 text-sm text-[#4A5568]">
+          <p className="mt-1 text-sm text-[var(--ink-muted)]">
             Click any flagged row to inspect 60-day sales vs system stock and
             plain-English evidence.
           </p>
         </div>
 
         <div className="flex w-full flex-wrap gap-3 sm:w-auto">
-          <div className="w-full sm:w-auto">
+          <div className="min-w-0 flex-1 sm:w-auto sm:flex-none">
             <label
               htmlFor="store-select"
-              className="block text-xs font-semibold uppercase tracking-wide text-[#4A5568]"
+              className="block text-xs font-semibold uppercase tracking-wide text-[var(--ink-muted)]"
             >
               Store
             </label>
@@ -172,7 +172,7 @@ export default function AppListPage() {
               id="store-select"
               value={selectedStore}
               onChange={(e) => setSelectedStore(e.target.value)}
-              className="mt-1 min-h-[44px] w-full max-w-full rounded-lg border border-[#E2D2B5] bg-white px-3 py-2 text-sm font-medium text-[#1B2335] sm:w-auto"
+              className="mt-1 min-h-[44px] w-full max-w-full rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-medium text-[var(--ink)] sm:w-auto"
             >
               {stores.map((s) => (
                 <option key={s.store_id} value={s.store_id}>
@@ -183,10 +183,10 @@ export default function AppListPage() {
             </select>
           </div>
 
-          <div>
+          <div className="min-w-0">
             <label
               htmlFor="date-select"
-              className="block text-xs font-semibold uppercase tracking-wide text-[#4A5568]"
+              className="block text-xs font-semibold uppercase tracking-wide text-[var(--ink-muted)]"
             >
               Date
             </label>
@@ -194,7 +194,7 @@ export default function AppListPage() {
               id="date-select"
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
-              className="mt-1 min-h-[44px] rounded-lg border border-[#E2D2B5] bg-white px-3 py-2 font-mono text-sm text-[#1B2335]"
+              className="mt-1 min-h-[44px] rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 py-2 font-mono text-sm text-[var(--ink)]"
             >
               {dates.map((d) => (
                 <option key={d} value={d}>
@@ -214,7 +214,7 @@ export default function AppListPage() {
             label={`misplaced (hypothesis): ${counts.misplaced}`}
           />
           <Badge kind="delisted" label={`delisted: ${counts.delisted}`} />
-          <span className="ml-auto font-mono text-[#4A5568]">
+          <span className="ml-auto font-mono text-[var(--ink-muted)]">
             {activeStoreMeta.store_format}
             {activeStoreMeta.city ? ` · ${activeStoreMeta.city}` : ""}
             {activeStoreMeta.state ? `, ${activeStoreMeta.state}` : ""}
@@ -243,20 +243,23 @@ export default function AppListPage() {
           >
             {listData.items.map((item) => {
               const detailHref = `/app/sku?store=${encodeURIComponent(listData.store_id)}&sku=${encodeURIComponent(item.sku_id)}&date=${encodeURIComponent(listData.date)}`;
+              const { mainText, evidenceStrength } = formatReasonDisplay(
+                item.reason,
+              );
               return (
                 <Card key={`m-${item.sku_id}`} className="p-4">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <span className="font-mono text-xs font-bold text-[#C93320]">
+                      <span className="font-mono text-xs font-bold text-[var(--tomato)]">
                         #{item.rank}
                       </span>{" "}
                       <a
                         href={detailHref}
-                        className="font-semibold text-[#1B2335] underline decoration-[#E2D2B5] underline-offset-4"
+                        className="font-semibold text-[var(--ink)] underline decoration-[var(--border-sand)] underline-offset-4"
                       >
                         {item.sku_name}
                       </a>
-                      <p className="mt-0.5 font-mono text-xs text-[#4A5568]">
+                      <p className="mt-0.5 font-mono text-xs text-[var(--ink-muted)]">
                         {item.sku_id}
                         {item.category ? ` · ${item.category}` : ""}
                       </p>
@@ -267,9 +270,14 @@ export default function AppListPage() {
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     <Badge kind={item.predicted_type || "unclassified"} />
+                    {evidenceStrength ? (
+                      <span className="font-mono text-[11px] text-[var(--ink-muted)]">
+                        {evidenceStrength}
+                      </span>
+                    ) : null}
                   </div>
-                  <p className="mt-2 text-xs leading-relaxed text-[#1B2335]">
-                    {item.reason}
+                  <p className="mt-2 text-xs leading-relaxed text-[var(--ink)]">
+                    {mainText}
                   </p>
                 </Card>
               );
@@ -277,14 +285,17 @@ export default function AppListPage() {
           </div>
 
           <Card className="hidden overflow-x-auto p-0 md:block">
-            <table className="w-full border-collapse text-left text-sm">
+            <table className="w-full min-w-[700px] border-collapse text-left text-sm">
               <caption className="sr-only">
                 Ranked top 20 SKU shelf checks for {listData.store_id} on{" "}
                 {listData.date}
               </caption>
               <thead>
-                <tr className="border-b border-[#E2D2B5] bg-[#FFF0D6] text-xs font-bold uppercase tracking-wide text-[#1B2335]">
-                  <th scope="col" className="px-4 py-3">
+                <tr className="border-b border-[var(--border-sand)] bg-[var(--bg-paper-warm)] text-xs font-bold uppercase tracking-wide text-[var(--ink)]">
+                  <th
+                    scope="col"
+                    className="sticky left-0 z-10 bg-[var(--bg-paper-warm)] px-4 py-3"
+                  >
                     Rank
                   </th>
                   <th scope="col" className="px-4 py-3">
@@ -304,13 +315,16 @@ export default function AppListPage() {
               <tbody>
                 {listData.items.map((item) => {
                   const detailHref = `/app/sku?store=${encodeURIComponent(listData.store_id)}&sku=${encodeURIComponent(item.sku_id)}&date=${encodeURIComponent(listData.date)}`;
+                  const { mainText, evidenceStrength } = formatReasonDisplay(
+                    item.reason,
+                  );
                   return (
                     <tr
                       key={item.sku_id}
                       onClick={() => router.push(detailHref)}
-                      className="cursor-pointer border-b border-[#F1E6D2] transition-colors hover:bg-[#FFF9EE] last:border-b-0"
+                      className="cursor-pointer border-b border-[var(--border-subtle)] transition-colors hover:bg-[var(--bg-surface-hover)] last:border-b-0"
                     >
-                      <td className="px-4 py-3 font-mono font-semibold text-[#1B2335]">
+                      <td className="sticky left-0 z-10 bg-[var(--bg-surface)] px-4 py-3 font-mono font-semibold text-[var(--ink)]">
                         #{item.rank}
                       </td>
                       <td className="px-4 py-3">
@@ -321,11 +335,11 @@ export default function AppListPage() {
                             e.stopPropagation();
                             router.push(detailHref);
                           }}
-                          className="font-semibold text-[#1B2335] underline decoration-[#E2D2B5] underline-offset-4 hover:decoration-[#C93320]"
+                          className="font-semibold text-[var(--ink)] underline decoration-[var(--border-sand)] underline-offset-4 hover:decoration-[var(--tomato)]"
                         >
                           {item.sku_name}
                         </a>
-                        <div className="font-mono text-xs text-[#4A5568]">
+                        <div className="font-mono text-xs text-[var(--ink-muted)]">
                           {item.sku_id}
                           {item.category ? ` · ${item.category}` : ""}
                         </div>
@@ -336,8 +350,13 @@ export default function AppListPage() {
                       <td className="px-4 py-3 font-mono font-semibold">
                         {(item.confidence * 100).toFixed(1)}%
                       </td>
-                      <td className="px-4 py-3 text-[#1B2335]">
-                        {item.reason}
+                      <td className="px-4 py-3 text-[var(--ink)]">
+                        <span>{mainText}</span>
+                        {evidenceStrength ? (
+                          <span className="ml-2 inline-block font-mono text-xs text-[var(--ink-muted)]">
+                            · {evidenceStrength}
+                          </span>
+                        ) : null}
                       </td>
                     </tr>
                   );

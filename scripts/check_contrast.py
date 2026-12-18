@@ -1,4 +1,4 @@
-"""Verify Web palette contrast ratios meet WCAG AA (>= 4.5:1) for body text."""
+"""Verify Web light and dark palette contrast ratios meet WCAG AA (>= 4.5:1)."""
 
 from __future__ import annotations
 
@@ -6,17 +6,45 @@ import argparse
 import re
 from pathlib import Path
 
-REQUIRED_PAIRS: tuple[tuple[str, str, str, float], ...] = (
-    ("ink on paper", "ink", "paper", 4.5),
-    ("ink on surface", "ink", "surface", 4.5),
-    ("inkMuted on paper", "inkMuted", "paper", 4.5),
-    ("white on tomato", "white", "tomato", 4.5),
-    ("ink on sunflower", "ink", "sunflower", 4.5),
-    ("ink on grass", "ink", "grass", 4.5),
-    ("ink on sky", "ink", "sky", 4.5),
-    ("ink on teal", "ink", "teal", 4.5),
-    ("white on delisted", "white", "delisted", 4.5),
-)
+REQUIRED_PAIRS_BY_THEME: dict[str, tuple[tuple[str, str, str, float], ...]] = {
+    "LIGHT_PALETTE": (
+        ("light: ink on paper", "ink", "paper", 4.5),
+        ("light: ink on surface", "ink", "surface", 4.5),
+        ("light: ink on paperWarm", "ink", "paperWarm", 4.5),
+        ("light: inkMuted on paper", "inkMuted", "paper", 4.5),
+        ("light: inkMuted on surface", "inkMuted", "surface", 4.5),
+        ("light: tomatoInk on tomato", "tomatoInk", "tomato", 4.5),
+        ("light: accentInk on sunflower", "accentInk", "sunflower", 4.5),
+        ("light: accentInk on grass", "accentInk", "grass", 4.5),
+        ("light: accentInk on sky", "accentInk", "sky", 4.5),
+        ("light: accentInk on teal", "accentInk", "teal", 4.5),
+        ("light: delistedInk on delisted", "delistedInk", "delisted", 4.5),
+        ("light: ink on tomatoSoft", "ink", "tomatoSoft", 4.5),
+        ("light: ink on sunflowerSoft", "ink", "sunflowerSoft", 4.5),
+        ("light: ink on skySoft", "ink", "skySoft", 4.5),
+        ("light: ink on tealSoft", "ink", "tealSoft", 4.5),
+    ),
+    "DARK_PALETTE": (
+        ("dark: ink on paper", "ink", "paper", 4.5),
+        ("dark: ink on surface", "ink", "surface", 4.5),
+        ("dark: ink on paperWarm", "ink", "paperWarm", 4.5),
+        ("dark: inkMuted on paper", "inkMuted", "paper", 4.5),
+        ("dark: inkMuted on surface", "inkMuted", "surface", 4.5),
+        ("dark: tomatoInk on tomato", "tomatoInk", "tomato", 4.5),
+        ("dark: accentInk on sunflower", "accentInk", "sunflower", 4.5),
+        ("dark: accentInk on grass", "accentInk", "grass", 4.5),
+        ("dark: accentInk on sky", "accentInk", "sky", 4.5),
+        ("dark: accentInk on teal", "accentInk", "teal", 4.5),
+        ("dark: delistedInk on delisted", "delistedInk", "delisted", 4.5),
+        ("dark: ink on tomatoSoft", "ink", "tomatoSoft", 4.5),
+        ("dark: ink on sunflowerSoft", "ink", "sunflowerSoft", 4.5),
+        ("dark: ink on skySoft", "ink", "skySoft", 4.5),
+        ("dark: ink on tealSoft", "ink", "tealSoft", 4.5),
+        ("dark: tomato on surface (chart/stat)", "tomato", "surface", 4.5),
+        ("dark: sky on surface (chart/stat)", "sky", "surface", 4.5),
+        ("dark: teal on surface (chart/stat)", "teal", "surface", 4.5),
+    ),
+}
 
 
 def _srgb_channel(val: int) -> float:
@@ -43,32 +71,53 @@ def contrast_ratio(fg_hex: str, bg_hex: str) -> float:
     return (lighter + 0.05) / (darker + 0.05)
 
 
-def extract_tokens(tokens_ts_path: Path) -> dict[str, str]:
-    """Extract hex color tokens from `web/lib/tokens.ts`."""
+def extract_palette_blocks(tokens_ts_path: Path) -> dict[str, dict[str, str]]:
+    """Extract hex color tokens per exported palette block from `web/lib/tokens.ts`."""
     text = tokens_ts_path.read_text(encoding="utf-8")
-    return {
-        name: f"#{val}"
-        for name, val in re.findall(r"([A-Za-z0-9_]+)\s*:\s*['\"]#([0-9A-Fa-f]{6})['\"]", text)
-    }
+    blocks: dict[str, dict[str, str]] = {}
+    for block_name in REQUIRED_PAIRS_BY_THEME:
+        match = re.search(
+            rf"export\s+const\s+{re.escape(block_name)}\s*=\s*\{{(.*?)\}}\s+as\s+const",
+            text,
+            flags=re.DOTALL,
+        )
+        if not match:
+            blocks[block_name] = {}
+            continue
+        body = match.group(1)
+        blocks[block_name] = {
+            name: f"#{val}"
+            for name, val in re.findall(r"([A-Za-z0-9_]+)\s*:\s*['\"]#([0-9A-Fa-f]{6})['\"]", body)
+        }
+    return blocks
 
 
 def check_palette_contrast(tokens_ts_path: Path) -> list[str]:
-    """Validate every required foreground/background pair meets its minimum ratio."""
-    tokens = extract_tokens(tokens_ts_path)
+    """Validate every required foreground/background pair across light and dark themes."""
+    blocks = extract_palette_blocks(tokens_ts_path)
     failures: list[str] = []
-    for label, fg_key, bg_key, min_ratio in REQUIRED_PAIRS:
-        fg_hex = tokens.get(fg_key)
-        bg_hex = tokens.get(bg_key)
-        if not fg_hex or not bg_hex:
-            failures.append(f"Missing color token for pair '{label}' ({fg_key}, {bg_key}).")
+    for block_name, pairs in REQUIRED_PAIRS_BY_THEME.items():
+        tokens = blocks.get(block_name, {})
+        if not tokens:
+            failures.append(f"Missing {block_name} block in {tokens_ts_path}.")
             continue
-        ratio = contrast_ratio(fg_hex, bg_hex)
-        status = "PASS" if ratio >= min_ratio else "FAIL"
-        print(f"  [{status}] {label} ({fg_hex} on {bg_hex}): {ratio:.2f}:1 (min {min_ratio:.1f}:1)")
-        if ratio < min_ratio:
-            failures.append(
-                f"{label} contrast {ratio:.2f}:1 is below WCAG AA minimum {min_ratio:.1f}:1."
+        print(f"  Theme block {block_name}:")
+        for label, fg_key, bg_key, min_ratio in pairs:
+            fg_hex = tokens.get(fg_key)
+            bg_hex = tokens.get(bg_key)
+            if not fg_hex or not bg_hex:
+                failures.append(f"Missing color token for pair '{label}' ({fg_key}, {bg_key}).")
+                continue
+            ratio = contrast_ratio(fg_hex, bg_hex)
+            status = "PASS" if ratio >= min_ratio else "FAIL"
+            print(
+                f"    [{status}] {label} ({fg_hex} on {bg_hex}): "
+                f"{ratio:.2f}:1 (min {min_ratio:.1f}:1)"
             )
+            if ratio < min_ratio:
+                failures.append(
+                    f"{label} contrast {ratio:.2f}:1 is below WCAG AA minimum {min_ratio:.1f}:1."
+                )
     return failures
 
 
@@ -88,7 +137,7 @@ def main(argv: list[str] | None = None) -> int:
         for err in failures:
             print(f"ERROR: {err}")
         return 1
-    print("All required palette contrast pairs meet WCAG AA.")
+    print("All required light and dark palette contrast pairs meet WCAG AA.")
     return 0
 
 

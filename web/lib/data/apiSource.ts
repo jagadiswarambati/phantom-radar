@@ -1,5 +1,9 @@
 import { z } from "zod";
 import {
+  AnalyticsOverviewResponse,
+  AnalyticsOverviewResponseSchema,
+  ChainAnalyticsResponse,
+  ChainAnalyticsResponseSchema,
   DailyListResponse,
   DailyListResponseSchema,
   DatesResponse,
@@ -8,6 +12,8 @@ import {
   EvidenceResponseSchema,
   SkuSeriesResponse,
   SkuSeriesResponseSchema,
+  StoreAnalyticsResponse,
+  StoreAnalyticsResponseSchema,
   StoresResponse,
   StoresResponseSchema,
   UserProfile,
@@ -37,6 +43,16 @@ export interface DataSource {
     days?: number,
   ): Promise<SkuSeriesResponse>;
   getEvidence(): Promise<EvidenceResponse | null>;
+  getAnalyticsOverview(
+    dateFrom?: string,
+    dateTo?: string,
+  ): Promise<AnalyticsOverviewResponse>;
+  getAnalyticsStore(
+    storeId: string,
+    dateFrom?: string,
+    dateTo?: string,
+  ): Promise<StoreAnalyticsResponse>;
+  getAnalyticsChain(date?: string): Promise<ChainAnalyticsResponse>;
 }
 
 async function fetchParsed<T>(
@@ -131,6 +147,56 @@ export class ApiDataSource implements DataSource {
 
   async getEvidence(): Promise<EvidenceResponse | null> {
     return fetchParsed("/api/v1/evidence", EvidenceResponseSchema, true);
+  }
+
+  async getAnalyticsOverview(
+    dateFrom?: string,
+    dateTo?: string,
+  ): Promise<AnalyticsOverviewResponse> {
+    const qs = new URLSearchParams();
+    if (dateFrom) qs.set("date_from", dateFrom);
+    if (dateTo) qs.set("date_to", dateTo);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    const data = await fetchParsed(
+      `/api/v1/analytics/overview${suffix}`,
+      AnalyticsOverviewResponseSchema,
+    );
+    if (!data) {
+      throw new DataSourceError("Analytics overview unavailable.", 404);
+    }
+    return data;
+  }
+
+  async getAnalyticsStore(
+    storeId: string,
+    dateFrom?: string,
+    dateTo?: string,
+  ): Promise<StoreAnalyticsResponse> {
+    const qs = new URLSearchParams({ store_id: storeId });
+    if (dateFrom) qs.set("date_from", dateFrom);
+    if (dateTo) qs.set("date_to", dateTo);
+    const data = await fetchParsed(
+      `/api/v1/analytics/store?${qs.toString()}`,
+      StoreAnalyticsResponseSchema,
+    );
+    if (!data) {
+      throw new DataSourceError("Store analytics unavailable.", 404);
+    }
+    return data;
+  }
+
+  async getAnalyticsChain(date?: string): Promise<ChainAnalyticsResponse> {
+    const qs = new URLSearchParams();
+    if (date) qs.set("date", date);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    const data = await fetchParsed(
+      `/api/v1/analytics/chain${suffix}`,
+      ChainAnalyticsResponseSchema,
+    );
+    if (!data) {
+      throw new DataSourceError("Chain analytics unavailable.", 404);
+    }
+    return data;
   }
 }
 

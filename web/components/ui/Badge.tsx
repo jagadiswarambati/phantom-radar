@@ -5,20 +5,25 @@ interface BadgeProps {
 
 export function Badge({ kind, label }: BadgeProps) {
   const normalized = kind.trim().toLowerCase();
-  let styleClass = "border-[#12B5AB] bg-[#E0F7F5] text-[#1B2335]";
+  let styleClass =
+    "border-[var(--teal)] bg-[var(--teal-soft)] text-[var(--ink)]";
   let text = label ?? (normalized || "unclassified");
 
   if (normalized === "phantom") {
-    styleClass = "border-[#C93320] bg-[#C93320] text-white";
+    styleClass =
+      "border-[var(--tomato)] bg-[var(--tomato)] text-[var(--tomato-ink)]";
     text = label ?? "phantom";
   } else if (normalized === "misplaced") {
-    styleClass = "border-[#D99B00] bg-[#FFC21F] text-[#1B2335]";
+    styleClass =
+      "border-[var(--sunflower-border)] bg-[var(--sunflower)] text-[var(--accent-ink)]";
     text = label ?? "misplaced (hypothesis)";
   } else if (normalized === "delisted") {
-    styleClass = "border-[#505A6E] bg-[#505A6E] text-white";
+    styleClass =
+      "border-[var(--delisted)] bg-[var(--delisted)] text-[var(--delisted-ink)]";
     text = label ?? "delisted";
   } else if (normalized === "negative" || normalized === "none") {
-    styleClass = "border-[#25B26B] bg-[#25B26B] text-[#1B2335]";
+    styleClass =
+      "border-[var(--grass)] bg-[var(--grass)] text-[var(--accent-ink)]";
     text = label ?? "negative (no phantom in truth)";
   }
 

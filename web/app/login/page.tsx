@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
+import { Logo } from "@/components/brand/Logo";
+import { ThemeToggle } from "@/components/ThemeProvider";
 import { Banner, Button, Card, ErrorState } from "@/components/ui";
 import { getDataMode, loginWithPassword } from "@/lib/data";
 
@@ -29,15 +31,18 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#FFF7E8] px-4 py-12 text-[#1B2335]">
+    <div className="min-h-svh bg-[var(--bg-paper)] px-4 py-12 text-[var(--ink)]">
       <div className="mx-auto max-w-md space-y-5">
-        <div className="flex items-center justify-between">
-          <Link href="/" className="font-display text-lg font-extrabold">
-            Phantom Radar
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Link href="/">
+            <Logo variant="full" />
           </Link>
-          <Link href="/signup" className="text-sm font-semibold underline">
-            Sign up with invite
-          </Link>
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <Link href="/signup" className="text-sm font-semibold underline">
+              Sign up with invite
+            </Link>
+          </div>
         </div>
 
         {isSnapshot ? (
@@ -51,7 +56,7 @@ export default function LoginPage() {
 
         <Card>
           <h1 className="font-display text-2xl font-extrabold">Log in</h1>
-          <p className="mt-1 text-sm text-[#4A5568]">
+          <p className="mt-1 text-sm text-[var(--ink-muted)]">
             Sign in with your Phantom Radar username and password. Sessions use
             HttpOnly cookies scoped to your assigned stores.
           </p>
@@ -63,7 +68,7 @@ export default function LoginPage() {
             <div>
               <label
                 htmlFor="login-username"
-                className="block text-sm font-semibold text-[#1B2335]"
+                className="block text-sm font-semibold text-[var(--ink)]"
               >
                 Username
               </label>
@@ -74,14 +79,14 @@ export default function LoginPage() {
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                className="mt-1 w-full min-h-[44px] rounded-lg border border-[#E2D2B5] bg-white px-3 py-2 text-sm text-[#1B2335] focus:border-[#1B2335] focus:outline-none"
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none"
               />
             </div>
 
             <div>
               <label
                 htmlFor="login-password"
-                className="block text-sm font-semibold text-[#1B2335]"
+                className="block text-sm font-semibold text-[var(--ink)]"
               >
                 Password
               </label>
@@ -92,7 +97,7 @@ export default function LoginPage() {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="mt-1 w-full min-h-[44px] rounded-lg border border-[#E2D2B5] bg-white px-3 py-2 text-sm text-[#1B2335] focus:border-[#1B2335] focus:outline-none"
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none"
               />
             </div>
 
@@ -100,7 +105,7 @@ export default function LoginPage() {
               <ErrorState title="Sign in failed" message={error} />
             ) : null}
 
-            <Button type="submit" className="w-full" disabled={submitting}>
+            <Button type="submit" disabled={submitting} className="w-full">
               {submitting ? "Signing in..." : "Log in"}
             </Button>
           </form>

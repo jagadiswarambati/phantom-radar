@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.repositories.read_api import FileReadConfig
 from app.repositories.sqlite import create_session_factory
+from app.routers.analytics import router as analytics_router
 from app.routers.auth import router as auth_router
 from app.routers.daily_list import router as daily_list_router
 from app.routers.read_api import router as read_api_router
@@ -140,6 +141,7 @@ def create_app(
     application.include_router(auth_router)
     application.include_router(daily_list_router)
     application.include_router(read_api_router)
+    application.include_router(analytics_router)
 
     return application
 

@@ -1,5 +1,13 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { Bricolage_Grotesque, DM_Sans, JetBrains_Mono } from "next/font/google";
+import { Suspense, type ReactNode } from "react";
+import { ThemeProvider } from "@/components/ThemeProvider";
+import {
+  THEME_COOKIE_NAME,
+  dataThemeAttributeValue,
+  normalizeThemePreference,
+} from "@/lib/theme";
 import "./globals.css";
 
 const bricolage = Bricolage_Grotesque({
@@ -26,15 +34,43 @@ export const metadata: Metadata = {
     "Find the shelves your inventory system thinks are full, ranked daily up to yesterday.",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+async function ThemedHtml({ children }: { children: ReactNode }) {
+  const cookieStore = await cookies();
+  const initialPreference = normalizeThemePreference(
+    cookieStore.get(THEME_COOKIE_NAME)?.value,
+  );
+  const dataTheme = dataThemeAttributeValue(initialPreference);
+
   return (
     <html
       lang="en"
+      data-theme={dataTheme}
       className={`${bricolage.variable} ${dmSans.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full bg-[#FFF7E8] text-[#1B2335] font-sans">
-        {children}
+      <body className="min-h-full bg-[var(--bg-paper)] text-[var(--ink)] font-sans">
+        <ThemeProvider initialPreference={initialPreference}>
+          {children}
+        </ThemeProvider>
       </body>
     </html>
+  );
+}
+
+export default function RootLayout({ children }: LayoutProps<"/">) {
+  return (
+    <Suspense
+      fallback={
+        <html
+          lang="en"
+          className={`${bricolage.variable} ${dmSans.variable} ${jetbrainsMono.variable} h-full antialiased`}
+        >
+          <body className="min-h-full bg-[var(--bg-paper)] text-[var(--ink)] font-sans">
+            {children}
+          </body>
+        </html>
+      }
+    >
+      <ThemedHtml>{children}</ThemedHtml>
+    </Suspense>
   );
 }
