@@ -36,7 +36,7 @@ Audited on `2026-12-18` against the organisers' Participant Guide slides (`Prote
 
 ## 4. Human Actions Required (Cannot Be Performed by Agent)
 
-1. **Tick and sign the Originality Declaration** in [README.md](file:///c:/Users/srija/Projects/Phantom%20Radar/README.md#L168-L180) only after confirming every checklist item with team names and date.
+1. **Tick and sign the Originality Declaration** in [README.md](file:///c:/Users/srija/Projects/Phantom%20Radar/README.md#L205-L216) only after confirming every checklist item with team names and date.
 2. **Confirm Third-Party Licences** in [docs/THIRD_PARTY_LICENSES.md](file:///c:/Users/srija/Projects/Phantom%20Radar/docs/THIRD_PARTY_LICENSES.md) (specifically dev `MPL-2.0` packages and optional `@img/sharp-win32-x64` `Apache-2.0 AND LGPL-3.0-or-later`).
 3. **Install `gitleaks` locally (optional)** for local secret-history runs (CI already runs `gitleaks v8.30.1` via GitHub Actions; locally run `python scripts/scan_secrets.py`):
    ```powershell
