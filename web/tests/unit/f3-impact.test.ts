@@ -26,11 +26,14 @@ describe("F3 impactData arithmetic and provenance integrity", () => {
     expect(devResult.verificationCostInr).toBe(
       DEV_STORES_BASELINE_SUMMARY.verificationCostInr,
     );
+    expect(Math.round(devResult.netRecoveredInr)).toBe(
+      Math.round(DEV_STORES_BASELINE_SUMMARY.netRecoveredInr),
+    );
     expect(
       Math.abs(
         devResult.netRecoveredInr - DEV_STORES_BASELINE_SUMMARY.netRecoveredInr,
       ),
-    ).toBeLessThan(5);
+    ).toBeLessThan(0.05);
 
     const chainResult = computeScenarioImpact(
       BASE_DATA_INPUTS,
@@ -47,12 +50,15 @@ describe("F3 impactData arithmetic and provenance integrity", () => {
     expect(chainResult.verificationCostInr).toBe(
       CHAIN_SCALED_BASELINE_SUMMARY.verificationCostInr,
     );
+    expect(Math.round(chainResult.netRecoveredInr)).toBe(
+      Math.round(CHAIN_SCALED_BASELINE_SUMMARY.netRecoveredInr),
+    );
     expect(
       Math.abs(
         chainResult.netRecoveredInr -
           CHAIN_SCALED_BASELINE_SUMMARY.netRecoveredInr,
       ),
-    ).toBeLessThan(5);
+    ).toBeLessThan(0.05);
   });
 
   it("responds monotonically across slider bounds without NaN or infinite values", () => {

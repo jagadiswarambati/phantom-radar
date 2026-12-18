@@ -126,7 +126,7 @@ export const BASE_DATA_INPUTS: ImpactDataInputs = {
   positiveEpisodeStartsPerStoreYear: 10945.99 / 13, // 841.9992 (rounds to 842.0 in report)
   usualDailyUnits: 2.1001,
   unitMarginInr: 16.3293,
-  recoverableDaysPerEpisode: 14.89,
+  recoverableDaysPerEpisode: 14.889977135192618, // unrounded days_without_detection - days_to_first_flag (displays 14.89)
   precisionAt20: 48058.31 / 94900.0, // 0.506410 (rounds to 0.5064 in CV validation)
   flagsPerCaughtEpisode: 48058.31 / 3331.53, // 14.4253 (rounds to 14.43)
   devLabelledStores: 13,
