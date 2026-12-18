@@ -7,9 +7,11 @@ from datetime import date
 
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.domain.models import Candidate, Store
+from app.domain.models import Candidate
 from app.domain.scope import Scope
+from app.repositories.read_api import FileReadConfig, FileReadRepository, StoreMasterRow
 from app.repositories.sqlite import SQLAlchemyStoreRepository
+from app.services.read_api_service import CHAIN_WIDE_ROLES
 
 MAX_DAILY_LIST_ITEMS = 20
 
@@ -27,12 +29,49 @@ class DailyListResult:
 class DailyListService:
     """Use-case service reading scoped stores and ranked daily candidates."""
 
-    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+    def __init__(
+        self,
+        session_factory: sessionmaker[Session],
+        *,
+        read_api_config: FileReadConfig | None = None,
+    ) -> None:
         self._repo = SQLAlchemyStoreRepository(session_factory)
+        self._file_repo = (
+            FileReadRepository(read_api_config) if read_api_config is not None else None
+        )
 
-    def list_stores(self, scope: Scope) -> list[Store]:
-        """List stores permitted by `scope`."""
-        return self._repo.list_stores(scope)
+    def list_stores(self, scope: Scope) -> list[StoreMasterRow]:
+        """List stores permitted by `scope`, reading DB stores or falling back to `store_master`."""
+        meta_by_id: dict[str, StoreMasterRow] = {}
+        if self._file_repo is not None:
+            meta_by_id = {s.store_id: s for s in self._file_repo.load_all_stores()}
+
+        eff_scope = scope
+        db_stores = self._repo.list_stores(scope)
+        if not db_stores and self._file_repo is not None and scope.role in CHAIN_WIDE_ROLES:
+            all_ids = frozenset(meta_by_id.keys()).union(scope.allowed_store_ids)
+            eff_scope = Scope(user_id=scope.user_id, role=scope.role, allowed_store_ids=all_ids)
+            db_stores = self._repo.list_stores(eff_scope)
+
+        if db_stores:
+            return [
+                StoreMasterRow(
+                    store_id=s.store_id,
+                    name=s.name,
+                    store_format=s.store_format,
+                    region=s.region,
+                    city=meta_by_id[s.store_id].city if s.store_id in meta_by_id else None,
+                    state=meta_by_id[s.store_id].state if s.store_id in meta_by_id else None,
+                    label_split=s.label_split
+                    or (meta_by_id[s.store_id].label_split if s.store_id in meta_by_id else None),
+                    source=str(s.source),
+                )
+                for s in db_stores
+            ]
+
+        if self._file_repo is not None:
+            return self._file_repo.list_stores(eff_scope)
+        return []
 
     def get_daily_list(
         self,

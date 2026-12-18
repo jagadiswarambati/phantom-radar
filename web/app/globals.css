@@ -1,26 +1,75 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg-paper: #fff7e8;
+  --bg-paper-warm: #fff0d6;
+  --bg-surface: #ffffff;
+  --border-sand: #e2d2b5;
+  --ink: #1b2335;
+  --ink-muted: #4a5568;
+  --tomato: #c93320;
+  --tomato-accent: #ff5a44;
+  --tomato-soft: #ffe7e2;
+  --sunflower: #ffc21f;
+  --sunflower-soft: #fff4cc;
+  --grass: #25b26b;
+  --grass-soft: #e2f7ec;
+  --sky: #2f9cff;
+  --sky-soft: #e6f2ff;
+  --teal: #12b5ab;
+  --teal-soft: #e0f7f5;
+  --delisted: #505a6e;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-paper: var(--bg-paper);
+  --color-paper-warm: var(--bg-paper-warm);
+  --color-surface: var(--bg-surface);
+  --color-sand: var(--border-sand);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-tomato: var(--tomato);
+  --color-tomato-accent: var(--tomato-accent);
+  --color-sunflower: var(--sunflower);
+  --color-grass: var(--grass);
+  --color-sky: var(--sky);
+  --color-teal: var(--teal);
+  --font-display: var(--font-bricolage), system-ui, sans-serif;
+  --font-sans: var(--font-dm-sans), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+html,
+body {
+  background-color: var(--bg-paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+}
+
+@keyframes phantomFade {
+  0%,
+  18% {
+    opacity: 1;
+    transform: translateY(0px) scale(1);
+  }
+  45%,
+  82% {
+    opacity: 0.08;
+    transform: translateY(-4px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0px) scale(1);
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+.phantom-box-animate {
+  animation: phantomFade 5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .phantom-box-animate {
+    animation: none;
+    opacity: 0.14;
+  }
 }

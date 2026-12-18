@@ -150,7 +150,14 @@ def _make_app_and_users(
 
 
 def _render_route_path(path: str) -> str:
-    return path.replace("{store_id}", "S002").replace("{request_id}", "req_nonexistent")
+    rendered = path.replace("{store_id}", "S002").replace("{request_id}", "req_nonexistent")
+    if rendered == "/v1/dates":
+        return "/v1/dates?store_id=S002"
+    if rendered == "/v1/lists":
+        return "/v1/lists?store_id=S002&date=2026-08-01"
+    if rendered == "/v1/series":
+        return "/v1/series?store_id=S002&sku_id=SKU0001&end_date=2026-08-01"
+    return rendered
 
 
 def test_every_route_server_authorized_no_ui_dependency(tmp_path: Path) -> None:

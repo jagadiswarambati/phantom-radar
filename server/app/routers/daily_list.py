@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Path, Query, Request
 from pydantic import BaseModel, ConfigDict
 
 from app.domain.scope import Scope
+from app.routers.read_api import get_read_api_config_from_app
 from app.security.policy import get_session_factory_from_app, require_scope
 from app.services.daily_list_service import DailyListService
 
@@ -24,6 +25,9 @@ class StoreSummarySchema(BaseModel):
     name: str
     store_format: str
     region: str
+    city: str | None = None
+    state: str | None = None
+    label_split: str | None = None
     source: str
 
 
@@ -62,7 +66,10 @@ class DailyListResponseSchema(BaseModel):
 
 
 def _get_service(request: Request) -> DailyListService:
-    return DailyListService(get_session_factory_from_app(request))
+    return DailyListService(
+        get_session_factory_from_app(request),
+        read_api_config=get_read_api_config_from_app(request),
+    )
 
 
 @router.get("/stores", response_model=StoresResponseSchema)
@@ -79,7 +86,10 @@ async def list_stores(
                 name=s.name,
                 store_format=s.store_format,
                 region=s.region,
-                source=str(s.source),
+                city=s.city,
+                state=s.state,
+                label_split=s.label_split,
+                source=s.source,
             )
             for s in stores
         ]

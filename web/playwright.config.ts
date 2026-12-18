@@ -1,9 +1,11 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const useProdServer = Boolean(process.env.CI);
+
 export default defineConfig({
   testDir: "./tests/e2e",
   fullyParallel: true,
-  forbidOnly: !!process.env.CI,
+  forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
   reporter: "list",
   use: {
@@ -17,9 +19,16 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "pnpm exec next dev --port 3000",
+    command: useProdServer
+      ? "pnpm exec next start --port 3000"
+      : "pnpm exec next dev --port 3000",
     url: "http://127.0.0.1:3000",
     reuseExistingServer: !process.env.CI,
     timeout: 120000,
+    env: {
+      ...process.env,
+      NEXT_PUBLIC_DATA_SOURCE:
+        process.env.NEXT_PUBLIC_DATA_SOURCE ?? "snapshot",
+    },
   },
 });

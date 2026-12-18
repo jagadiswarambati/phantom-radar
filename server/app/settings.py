@@ -40,6 +40,21 @@ class Settings(BaseSettings):
     session_secret: SecretStr = Field(min_length=32, alias="SESSION_SECRET")
     data_dir: str = Field(default="./data/parquet", min_length=1, alias="DATA_DIR")
     raw_data_dir: str = Field(default="./data/raw", min_length=1, alias="RAW_DATA_DIR")
+    predictions_dev_path: str = Field(
+        default="./reports/R1_predictions_dev.csv",
+        min_length=1,
+        alias="PREDICTIONS_DEV_PATH",
+    )
+    predictions_test_path: str = Field(
+        default="./submission/R1_predictions.csv",
+        min_length=1,
+        alias="PREDICTIONS_TEST_PATH",
+    )
+    evidence_score_path: str = Field(
+        default="./reports/r1_dev_score.json",
+        min_length=1,
+        alias="EVIDENCE_SCORE_PATH",
+    )
     allowed_origins: str = Field(default="http://localhost:3000", alias="ALLOWED_ORIGINS")
     cookie_secure: bool = Field(default=False, alias="COOKIE_SECURE")
     session_idle_minutes: int = Field(default=30, ge=1, alias="SESSION_IDLE_MINUTES")
@@ -92,6 +107,15 @@ def get_settings() -> Settings:
             f"Missing or invalid required configuration for: {fields}. "
             "Check your environment or .env file (see .env.example)."
         ) from None
+
+
+def resolve_repo_path(raw_path: str | Path) -> Path:
+    """Resolve a configured relative path against the repository root."""
+    candidate = Path(raw_path)
+    if candidate.is_absolute():
+        return candidate
+    repo_root = Path(__file__).resolve().parents[2]
+    return (repo_root / candidate).resolve()
 
 
 def resolve_r1_data_dir(raw_root: Path | None = None) -> Path:

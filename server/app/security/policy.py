@@ -124,6 +124,26 @@ ROUTE_POLICIES: dict[tuple[str, str], RoutePolicy] = {
         allowed_roles=ALL_ROLES,
         store_id_param="store_id",
     ),
+    ("GET", "/v1/dates"): RoutePolicy(
+        method="GET",
+        path_pattern="/v1/dates",
+        allowed_roles=ALL_ROLES,
+    ),
+    ("GET", "/v1/lists"): RoutePolicy(
+        method="GET",
+        path_pattern="/v1/lists",
+        allowed_roles=ALL_ROLES,
+    ),
+    ("GET", "/v1/series"): RoutePolicy(
+        method="GET",
+        path_pattern="/v1/series",
+        allowed_roles=ALL_ROLES,
+    ),
+    ("GET", "/v1/evidence"): RoutePolicy(
+        method="GET",
+        path_pattern="/v1/evidence",
+        allowed_roles=ALL_ROLES,
+    ),
 }
 
 

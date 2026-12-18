@@ -3,7 +3,7 @@
 	typecheck typecheck-server typecheck-web \
 	test test-server test-web \
 	e2e audit audit-server audit-web \
-	compliance compliance-forbidden compliance-hygiene compliance-secrets \
+	compliance compliance-forbidden compliance-hygiene compliance-secrets compliance-contrast \
 	ci ci-full \
 	profile migrate seed-synthetic seed-real train impact submit submit-sample verify-asof-sample verify-real backtest
 
@@ -44,7 +44,7 @@ test-web:
 	cd web && pnpm test
 
 e2e:
-	cd web && pnpm exec playwright test
+	cd web && NEXT_PUBLIC_DATA_SOURCE=snapshot pnpm build && NEXT_PUBLIC_DATA_SOURCE=snapshot CI=1 pnpm exec playwright test
 
 audit: audit-server audit-web
 
@@ -63,7 +63,10 @@ compliance-hygiene:
 compliance-secrets:
 	cd server && uv run python ../scripts/scan_secrets.py
 
-compliance: compliance-forbidden compliance-hygiene compliance-secrets
+compliance-contrast:
+	cd server && uv run python ../scripts/check_contrast.py
+
+compliance: compliance-forbidden compliance-hygiene compliance-secrets compliance-contrast
 
 ci: lint typecheck test audit compliance
 

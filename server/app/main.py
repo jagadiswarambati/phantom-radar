@@ -3,14 +3,18 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+from pathlib import Path
+
 from fastapi import FastAPI, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.repositories.read_api import FileReadConfig
 from app.repositories.sqlite import create_session_factory
 from app.routers.auth import router as auth_router
 from app.routers.daily_list import router as daily_list_router
+from app.routers.read_api import router as read_api_router
 from app.security.csrf import parse_allowed_origins
 from app.security.lockout import LoginLockoutTracker
 from app.security.middleware import (
@@ -20,7 +24,33 @@ from app.security.middleware import (
 from app.security.policy import DenyByDefaultPolicyMiddleware
 from app.security.rate_limit import InMemoryRateLimiter
 from app.security.sessions import SessionManager
-from app.settings import Settings, get_settings
+from app.settings import (
+    Settings,
+    get_raw_data_dir,
+    get_settings,
+    resolve_r1_data_dir,
+    resolve_repo_path,
+)
+
+
+def _build_read_api_config(settings: Settings | None) -> FileReadConfig:
+    if settings is not None:
+        raw_root = resolve_repo_path(settings.raw_data_dir)
+        resolved_raw = resolve_r1_data_dir(raw_root)
+        return FileReadConfig(
+            raw_data_dir=resolved_raw if resolved_raw.is_dir() else Path(settings.raw_data_dir),
+            predictions_dev_path=resolve_repo_path(settings.predictions_dev_path),
+            predictions_test_path=resolve_repo_path(settings.predictions_test_path),
+            evidence_score_path=resolve_repo_path(settings.evidence_score_path),
+        )
+    raw_root = resolve_repo_path(get_raw_data_dir())
+    resolved_raw = resolve_r1_data_dir(raw_root)
+    return FileReadConfig(
+        raw_data_dir=resolved_raw if resolved_raw.is_dir() else Path(get_raw_data_dir()),
+        predictions_dev_path=resolve_repo_path("./reports/R1_predictions_dev.csv"),
+        predictions_test_path=resolve_repo_path("./submission/R1_predictions.csv"),
+        evidence_score_path=resolve_repo_path("./reports/r1_dev_score.json"),
+    )
 
 
 def create_app(
@@ -47,6 +77,7 @@ def create_app(
                 absolute_hours=loaded.session_absolute_hours,
                 cookie_secure=loaded.cookie_secure,
             )
+            app_instance.state.read_api_config = _build_read_api_config(loaded)
         yield
 
     is_prod = settings is not None and settings.app_env == "production"
@@ -81,6 +112,7 @@ def create_app(
     )
     application.state.lockout_tracker = LoginLockoutTracker()
     application.state.rate_limiter = InMemoryRateLimiter()
+    application.state.read_api_config = _build_read_api_config(settings)
 
     application.add_middleware(DenyByDefaultPolicyMiddleware)
     application.add_middleware(RequestSizeLimitMiddleware, max_body_bytes=max_body_bytes)
@@ -108,6 +140,7 @@ def create_app(
 
     application.include_router(auth_router)
     application.include_router(daily_list_router)
+    application.include_router(read_api_router)
 
     return application
 

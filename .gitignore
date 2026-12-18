@@ -34,6 +34,9 @@ web/coverage/
 web/playwright-report/
 web/test-results/
 
+# Derived demo snapshots and build artifacts (never commit; submission/ is tracked!)
+web/public/demo/
+
 # Temporary reports and submission zips
 reports/*.tmp
 dist/
