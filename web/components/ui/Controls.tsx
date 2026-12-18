@@ -14,15 +14,18 @@ export function Tabs<T extends string>({
   value,
   onChange,
   ariaLabel,
+  idPrefix,
   className = "",
 }: {
   tabs: ReadonlyArray<TabOption<T>>;
   value: T;
   onChange: (next: T) => void;
   ariaLabel: string;
+  idPrefix?: string;
   className?: string;
 }) {
-  const groupId = useId();
+  const autoId = useId();
+  const groupId = idPrefix ?? autoId;
   const btnRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   function handleKeyDown(e: React.KeyboardEvent, idx: number) {
@@ -64,7 +67,7 @@ export function Tabs<T extends string>({
             role="tab"
             type="button"
             aria-selected={selected}
-            aria-controls={`${groupId}-panel-${tab.id}`}
+            aria-controls={idPrefix ? `${groupId}-panel-${tab.id}` : undefined}
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(tab.id)}
             onKeyDown={(e) => handleKeyDown(e, idx)}

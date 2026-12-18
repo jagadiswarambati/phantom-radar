@@ -196,17 +196,23 @@ for (const theme of ["light", "dark"] as const) {
         ).toBeLessThanOrEqual(overflow.clientWidth);
 
         if (route.key === "analytics") {
-          const storeChartHeading = page.getByTestId("analytics-store-chart");
-          await storeChartHeading.scrollIntoViewIfNeeded();
-          const chartBox = await storeChartHeading.boundingBox();
+          await page
+            .locator("[data-chart-armed]")
+            .first()
+            .scrollIntoViewIfNeeded();
+          const chartBox = await page
+            .getByTestId("analytics-store-chart")
+            .boundingBox();
           expect(chartBox).not.toBeNull();
           expect(chartBox!.width).toBeGreaterThan(100);
           expect(chartBox!.height).toBeGreaterThan(100);
         }
         if (route.key === "sku") {
-          const skuHeading = page.getByTestId("sku-chart");
-          await skuHeading.scrollIntoViewIfNeeded();
-          const skuBox = await skuHeading.boundingBox();
+          await page
+            .locator("[data-chart-armed]")
+            .first()
+            .scrollIntoViewIfNeeded();
+          const skuBox = await page.getByTestId("sku-chart").boundingBox();
           expect(skuBox).not.toBeNull();
           expect(skuBox!.width).toBeGreaterThan(100);
           expect(skuBox!.height).toBeGreaterThan(100);

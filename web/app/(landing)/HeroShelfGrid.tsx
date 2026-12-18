@@ -121,11 +121,7 @@ export function HeroShelfGrid() {
                 }
               }}
               style={getLiftStyle(idx)}
-              aria-label={
-                isPhantom
-                  ? `${tile.sku} ${isDissolved ? "SHELF: 0" : "ERP: 7u"} — System says 7 units, Shelf shows 0. Toggle reveal.`
-                  : `${tile.sku} ${tile.qty} on shelf`
-              }
+              aria-pressed={isPhantom ? revealedPhantom : undefined}
               className={`relative flex min-h-[76px] flex-col justify-between overflow-hidden rounded-lg border-2 p-2 text-left transition-transform duration-150 ease-out motion-reduce:transform-none sm:min-h-[88px] sm:p-2.5 ${
                 TONE_CLASSES[tile.tone]
               } ${
@@ -144,27 +140,43 @@ export function HeroShelfGrid() {
                 />
               ) : null}
 
-              <span className="relative z-10 font-mono text-[10px] font-bold text-[var(--ink)] sm:text-[11px]">
-                {tile.sku}
+              <span
+                className={`relative z-10 font-mono text-[10px] font-bold sm:text-[11px] ${
+                  isPhantom && !isDissolved
+                    ? "text-[var(--accent-ink)]"
+                    : "text-[var(--ink)]"
+                }`}
+              >
+                {tile.sku}{" "}
               </span>
               <span
                 className={`relative z-10 font-mono text-xs font-extrabold sm:text-sm ${
-                  isPhantom && isDissolved
-                    ? "text-[var(--tomato)]"
+                  isPhantom
+                    ? isDissolved
+                      ? "text-[var(--tomato)]"
+                      : "text-[var(--accent-ink)]"
                     : "text-[var(--ink)]"
                 }`}
               >
                 {isPhantom ? (isDissolved ? "SHELF: 0" : "ERP: 7u") : tile.qty}
               </span>
+              {isPhantom ? (
+                <span className="sr-only">
+                  {" "}
+                  — System says 7 units, Shelf shows 0. Toggle reveal.
+                </span>
+              ) : (
+                <span className="sr-only"> on shelf</span>
+              )}
             </button>
           );
         })}
       </div>
 
       {/* Shelf-edge price strip */}
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--ink)] bg-[var(--ink)] px-3 py-2 font-mono text-xs font-semibold text-[var(--bg-paper)]">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border-2 border-[var(--ink)] bg-[var(--bg-paper-warm)] px-3 py-2 font-mono text-xs font-semibold text-[var(--ink)]">
         <span>System says 7 units. Shelf shows 0.</span>
-        <span className="text-[var(--sunflower)]">
+        <span className="font-bold text-[var(--tomato)]">
           0 sold / 9d · ILLUSTRATIVE
         </span>
       </div>

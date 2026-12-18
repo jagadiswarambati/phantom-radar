@@ -1,32 +1,36 @@
-# Frontend Architecture & Upgrade Path (`Prompt F0 -> Prompt F1 -> Prompts 15–22`)
+# Frontend Architecture & Interactive Experience Layer (`Prompt F0 -> Prompt F1 -> Prompt F2`)
 
 ## 1. Current Folder Layout (`web/`)
 
-- `web/next.config.ts` — Same-origin `/api/:path* -> ${BACKEND_URL}/:path*` rewrite and strict security headers (production CSP without `unsafe-eval`, `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`).
-- `web/lib/tokens.ts` & `web/app/globals.css` — Single source of truth for **Light (`#FFF7E8`)** and **Warm Stockroom Dark (`#14171F`)** palettes verified against WCAG AA via `scripts/check_contrast.py`, typography variables (`Bricolage_Grotesque`, `DM_Sans`, `JetBrains_Mono`), and reduced-motion animations.
-- `web/lib/theme.ts`, `web/components/ThemeProvider.tsx`, `web/app/layout.tsx` — Cookie-persisted Light / Dark / System selector (`theme` cookie, `SameSite=Lax`, 1-year `max-age`) read server-side in `RootLayout` to render `data-theme` on `<html>` with zero flash and zero inline script (preserving strict CSP).
-- `web/lib/data/` — `schemas.ts` (Zod runtime contracts including optional `analytics` schemas), `apiSource.ts` (live FastAPI adapter + CSRF auth client), `snapshotSource.ts` (offline `/demo/snapshot.json` adapter), and `index.ts` (`NEXT_PUBLIC_DATA_SOURCE=api|snapshot` switch).
-- `web/lib/csv.ts` & `web/lib/reasonDisplay.ts` — Formula-injection-safe CSV export helper (`escapeCsvCell`, `buildStoresOverviewCsv`) and display-only parser that surfaces trailing `; XX% score` segments as muted `"evidence strength"` tags.
-- `web/components/brand/Logo.tsx` & `web/app/icon.svg` — Original retail shelf + phantom bay + radar arc SVG logo mark (compact & full variants) and SVG favicon.
-- `web/components/ui/` — Theme-token-backed accessible primitives (`Button`, `Card`, `Badge`, `Banner`, `Spinner`, `EmptyState`, `ErrorState`).
-- `web/components/AppShell.tsx` — Responsive navigation (`Today's 20`, `Analytics`, `How it works & Evidence`), mobile horizontal nav strip, `ThemeToggle`, session/role scope indicator, logout action (`api` mode), and `"Demo data"` banner (`snapshot` mode).
-- `web/components/SkuChart.tsx` & `web/components/analytics/` — Client-only (`next/dynamic` `ssr: false` + `ResizeObserver` + `dispose`) ECharts views with Light/Dark theme sync, `aria-label`, and expandable `"View data as table"` disclosures.
-- `web/app/`:
-  - `/` (`page.tsx`) — Full landing page: sticky bar, viewport hero with animated shelf & radar sweep SVG, `"System says: 7 units"` vs `"Shelf shows: 0"`, 6-step timeline, illustrative 2-row manager preview, real benchmark evidence card, and `"Built for ZENITH 2026"` footer.
-  - `/login` & `/signup` — Invite-based auth screens calling Prompt 11 endpoints with CSRF custom header.
-  - `/app` — Store/date selectors, type count chips, and 20-row shelf table (with mobile cards and sticky desktop rank column).
-  - `/app/analytics` & `/app/analytics/[store]` — Store-by-store Analytics (`overview`, sortable CSV-exportable table, ECharts store comparison, store daily drill-down vs units sold, top categories, persistent SKUs, list stability, `dev_labelled`-only hit rate, and Chain-Level Suspects).
-  - `/app/sku` — Selected SKU detail view, 60-day ECharts series, plain-English reason, check checklist, dev-only label notice.
-  - `/app/about` — 6-step method walkthrough, `/v1/evidence` card, and honest limits.
-- `web/tests/` — Vitest unit tests (`tests/unit/data.test.ts`, `tests/unit/f1.test.ts`), committed CI sample snapshot (`tests/fixtures/snapshot.sample.json`), and Playwright E2E suites (`tests/e2e/home.spec.ts`, `tests/e2e/f1.spec.ts` covering 7 viewports × 2 themes).
+- `web/next.config.ts` — Same-origin `/api/:path* -> ${BACKEND_URL}/:path*` rewrite, `cacheComponents: true`, `partialPrefetching: true`, and strict security headers (production CSP: `script-src 'self' 'unsafe-inline'`, `connect-src 'self'`, `img-src 'self' data: blob:`, `font-src 'self' data:`, no `unsafe-eval`, no remote origins).
+- `web/lib/tokens.ts` & `web/app/globals.css` — Single source of truth for **Light (`#FFF7E8`)** and **Warm Stockroom Dark (`#14171F`)** palettes (WCAG AA checked by `scripts/check_contrast.py`), motion tokens (including `linear()` spring), `@media (scripting: enabled)` reveals, `@supports (animation-timeline: scroll())` scroll-driven utilities (`1ms` duration for Firefox, `overflow: clip`), `@starting-style` entries for `<dialog>` / `[popover]` / toasts, CSS anchor positioning with `@supports not` fallbacks, container-query card layouts, view-transition rules (`nav-forward`, `nav-back`, `morph`, pinned sidebar/header), and reduced-motion / `hover: none` overrides.
+- `web/lib/interact/` — SSR-safe interaction primitives:
+  - `policy.ts` (`canHover`, `prefersReducedMotion`, `saveData`, `slowConnection`, `liteMode`, `shouldIdlePreload`).
+  - `intent.ts` (`pointToRectDistance`, `shouldFireIntent`, `loadOnIntent`, singleton rAF-throttled `pointermove` manager with scroll/resize rect cache invalidation and Activity-safe cleanup).
+  - `hooks.ts` (`useIntent`, `useInteractionPolicy` backed by `useSyncExternalStore`).
+- `web/components/interact/` — `Reveal`, `LazyMount` (`rootMargin="300px 0px"`, reserved height + `content-visibility: auto`), `PointerField` (flat `--px`/`--py` tilt, no radial glows), `Magnetic`, `CountUp` (`sr-only` final value), `ScrollProgress` (`scroll()` timeline + passive scroll fallback), `SplitReveal`, `IntentChartGate` (gates ECharts behind 160 px proximity, focus, touchstart, or viewport entry).
+- `web/lib/nav.ts` — Route registry (`NAV_ITEMS`) listing ONLY routes that exist today (`/app`, `/app/analytics`, `/app/impact`, `/app/about`, `/app/architecture`, `/app/sku`), roles, sections, keywords, two-key shortcuts, fuzzy matcher, and `pr_sidebar_collapsed` cookie parser.
+- `web/components/ui/` — Theme-token-backed primitives (`Button`, `Card`, `Badge`, `Banner`, `Spinner`, `EmptyState`, `ErrorState`) plus `Icons.tsx` (original single-stroke inline SVG set, zero remote icon fonts/emoji), `RetailPrimitives.tsx` (`PriceTag`, `Stamp`, `Sticker`, `Tape`, `BarcodeDivider`, `Kbd`), `Dialog` & `Sheet` (native `<dialog>`, `closedby` feature detection + backdrop fallback), `Popover` & `Tooltip` (native popover + anchor positioning), `Tabs` (arrow keys + `idPrefix` for valid `aria-controls`), `SegmentedControl`, `Switch`, `ToastProvider` (`aria-live`), and layout skeletons.
+- `web/app/app/layout.tsx`, `loading.tsx`, `error.tsx`, `not-found.tsx` — Shared persistent `/app` segment layout hosting `AppShell` (server-read `pr_sidebar_collapsed` cookie inside `<Suspense>`). Per-page `<AppShell>` wrappers have been removed. `RouteTransition` wraps page leaves in React 19.3 `<ViewTransition>` and moves focus to the page `<h1>` on client navigation.
+- `web/components/AppShell.tsx` & `web/components/shell/` — Persistent collapsible sidebar with moving tomato active indicator, sticky top bar (breadcrumbs, searchable store switcher popover, prev/next date stepper with arrow keys, palette trigger, `?` shortcuts trigger), mobile bottom tab bar (4 primary items + native `More` sheet, safe-area padding, `>= 44 px` targets), lazy-loaded `CommandPalette`, and `ShortcutsDialog`.
+- `web/app/page.tsx` & `web/app/(landing)/` — Server-first 9-act 2D scroll-story landing page (Hero 2D reactive shelf grid, Before/After compare slider + intent-loaded ECharts preview, 6-step scroll-driven timeline, snapshot-backed `PriceTag` preview, 3 typology flip cards, 25-store dot grid, `LandingEvidenceCard` with `CountUp`, `impactData.ts` mini calculator, CTA footer). Zero 3D/WebGL.
+- `web/app/login`, `/signup`, `/access-request`, `/pending`, `/reset-password` — Split auth layout (`AuthSplitLayout`) with interactive 2D shelf mini-scene (static banner on phones), `PasswordInput` show/hide toggle, invite vs access-request tabs on `/signup`, URL-fragment token scrubbing via `history.replaceState` on `/reset-password`, double-submit protection, and snapshot-mode disabled forms with clear banner.
 
-## 2. Upgrade Path for Later Prompts (Extend, Do Not Recreate)
+## 2. Loading Policy Table
 
-| Prompt | Target Modules to Extend | Planned Enhancement |
-|---|---|---|
-| **Prompt 15** | `web/lib/tokens.ts`, `web/app/globals.css`, `web/components/ui/*` | Expand typography scale, retail receipt/label primitives, layout grid & contrast checks without breaking existing prop contracts. |
-| **Prompt 15B** | `web/app/login/page.tsx`, `web/app/signup/page.tsx`, `web/lib/data/apiSource.ts` | Add pending access-request submission screen (`/access-request`), password reset confirmation flow, and richer validation UX. |
-| **Prompts 16–18** | `web/three/` + `web/app/page.tsx` + `web/components/` | Mount persistent procedural WebGL shelf/store twin inside `page.tsx` hero (replacing the SVG shelf block with Three.js + `prefers-reduced-motion` static fallback) and add store-level 3D twin view while keeping `AppShell` and `DataSource` unchanged. |
-| **Prompts 19–20** | `web/app/app/page.tsx`, `web/app/app/sku/page.tsx`, `web/lib/data/` | Extend `DataSource` and UI with Verify-mode mobile cards, persistent verdict submission (`POST /v1/verdicts`), cause-hypothesis breakdown, and recovery tracking charts. |
-| **Prompt 21** | `web/app/app/about/page.tsx` + `web/app/app/lab/` | Expand evidence & backtest view with store-format breakdowns, rupee-impact sensitivity table, and calibration plots. |
-| **Prompt 22** | `web/app/app/admin/` + `web/lib/data/` | Add admin panel for invite generation, access-request approval/denial, CSV dataset upload preflight, and audit-chain verification status. |
+| Resource | Loads When |
+|---|---|
+| Above-the-fold HTML & CSS | Immediately (SSR, readable without JS) |
+| Landing Acts 2–8 | Within `300 px` of viewport (`IntersectionObserver`, reserved `minHeight`) |
+| ECharts & chart wrappers | First of: pointer within `160 px`, keyboard focus, `touchstart`, or placeholder entering viewport (`IntentChartGate`) |
+| Command palette | First of: `Ctrl/Cmd+K`, `/`, pointer within `160 px` of trigger, or idle after `4 s` (skipped on `Save-Data` / `2g`/`3g`) |
+| Route JS & data | Next.js `<Link>` prefetch with `partialPrefetching` |
+| Auth forms | Client interactive in `api` mode; disabled with demo banner in `snapshot` mode |
+
+## 3. How to Add a New Route (for Prompt F2)
+
+1. Create `web/app/app/<route>/page.tsx` (do **not** wrap in `<AppShell>` — `web/app/app/layout.tsx` provides it).
+2. Append one entry to `NAV_ITEMS` in `web/lib/nav.ts` with unique `id`, `href`, `icon`, `roles`, `section`, `keywords`, and optional `shortcut` (Unit test `tests/unit/interact-nav.test.ts` fails if `href` lacks a `page.tsx` or `id`/`shortcut` collides).
+3. Add a `pathname.startsWith(...)` branch in `resolveActiveNavItem()` inside `web/lib/nav.ts`.
+4. Gate any ECharts component with `IntentChartGate` and `loadOnIntent`.
+5. Run `make lint-web`, `make typecheck-web`, `make test-web`, `make compliance`, and `make e2e`.

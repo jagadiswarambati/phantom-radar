@@ -230,9 +230,12 @@ test("auth screens: snapshot-mode disabled state, tabs, and fragment token scrub
   await expect(page.locator("#login-username")).toBeDisabled();
   await expect(page.locator("#login-password")).toBeDisabled();
 
-  await page.goto("/signup", { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("tab", { name: "Invite code" })).toBeVisible();
-  await page.getByRole("tab", { name: "Request access" }).click();
+  await page.goto("/signup", { waitUntil: "networkidle" });
+  const inviteTab = page.getByRole("tab", { name: "Invite code" });
+  await expect(inviteTab).toBeVisible();
+  const requestTab = page.getByRole("tab", { name: "Request access" });
+  await requestTab.click();
+  await expect(requestTab).toHaveAttribute("aria-selected", "true");
   await expect(page.locator("#request-username")).toBeDisabled();
 
   await page.goto("/access-request", { waitUntil: "domcontentloaded" });

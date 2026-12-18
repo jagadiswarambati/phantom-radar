@@ -5,7 +5,7 @@ import { useId, type CSSProperties, type ReactNode } from "react";
 interface PopoverProps {
   trigger: ReactNode;
   children: ReactNode;
-  triggerLabel: string;
+  triggerLabel?: string;
   triggerClassName?: string;
   panelClassName?: string;
   panelId?: string;

@@ -83,6 +83,7 @@ export default function SignupPage() {
         <h1 className="font-display text-2xl font-extrabold">Get access</h1>
         <Tabs
           ariaLabel="Sign up method"
+          idPrefix="signup-method"
           value={tab}
           onChange={(next) => {
             setTab(next);
@@ -96,7 +97,12 @@ export default function SignupPage() {
         />
 
         {tab === "invite" ? (
-          <div className="mt-5">
+          <div
+            role="tabpanel"
+            id="signup-method-panel-invite"
+            aria-labelledby="signup-method-tab-invite"
+            className="mt-5"
+          >
             <p className="text-sm text-[var(--ink-muted)]">
               Access requires a single-use invite code issued by an
               administrator. Your role and store scope are bound to that invite.
@@ -180,7 +186,12 @@ export default function SignupPage() {
             </form>
           </div>
         ) : (
-          <div className="mt-5">
+          <div
+            role="tabpanel"
+            id="signup-method-panel-request"
+            aria-labelledby="signup-method-tab-request"
+            className="mt-5"
+          >
             <p className="text-sm text-[var(--ink-muted)]">
               No invite code yet? Request access below. An administrator will
               review and assign your store scope.

@@ -654,12 +654,12 @@ function AppShellInner({
             {/* Store switcher popover */}
             {storesList.length > 0 ? (
               <Popover
-                triggerLabel="Switch store"
                 triggerClassName="inline-flex min-h-[38px] items-center gap-2 rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--bg-paper-warm)]"
                 panelClassName="w-72"
                 trigger={
                   <>
                     <Icon name="store" size={15} />
+                    <span className="sr-only">Switch store </span>
                     <span className="font-mono">
                       {shellCtx.selectedStore || storesList[0]?.store_id}
                     </span>
@@ -754,12 +754,13 @@ function AppShellInner({
               ref={paletteTriggerRef}
               type="button"
               data-testid="command-palette-trigger"
-              aria-label="Open command palette (Ctrl+K)"
+              title="Open command palette (Ctrl+K)"
               onClick={openPalette}
               className="inline-flex min-h-[38px] items-center gap-2 rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--ink-muted)] hover:border-[var(--ink)] hover:text-[var(--ink)]"
             >
               <Icon name="search" size={14} />
               <span>Search…</span>
+              <span className="sr-only"> command palette</span>
               <Kbd>Ctrl K</Kbd>
             </button>
 

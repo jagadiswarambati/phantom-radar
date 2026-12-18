@@ -2,6 +2,30 @@
 
 Every metric reported in this repository is traced directly to a reproducible command and dataset fingerprint.
 
+## Prompt F1 — Interactive Experience Layer (2D, NO 3D) — 2026-12-19
+
+- **ADR:** [docs/adr/0010-frontend-interaction-system.md](./adr/0010-frontend-interaction-system.md)
+- **Production build (`NEXT_PUBLIC_DATA_SOURCE=snapshot corepack pnpm --dir web build`):**
+  - Next.js `16.5.2` (Turbopack), `cacheComponents: true`, `partialPrefetching: true`, `18/18` routes compiled cleanly (`/`, `/_not-found`, `/access-request`, `/app`, `/app/about`, `/app/analytics`, `/app/analytics/[store]` partial prerender, `/app/architecture`, `/app/impact`, `/app/sku`, `/icon.svg` static, `/login`, `/pending`, `/reset-password`, `/signup`, `/skeleton`).
+- **Lazy-loading request proof (`reports/perf/landing-requests.json`):**
+  - Tool: Playwright request listener (`next start`, snapshot mode, `1440×900`).
+  - Initial landing scripts (before intent/scroll): **17** chunks.
+  - After moving pointer toward Command Palette trigger (`160 px`): **18** chunks (+1).
+  - After moving pointer toward Signal Chart trigger (`160 px`): **21** chunks (+3, ECharts loaded on intent).
+  - Acts 2–8 confirmed `data-lazy-mounted="false"` initially and `"true"` after scrolling near each act.
+- **Emulated mobile performance (`reports/perf/f1-mobile-perf.json`):**
+  - Tool: Playwright `PerformanceObserver` (`390×844` emulated mobile, production `next start`, snapshot mode).
+  - `/`: `LCP = 112 ms`, `CLS = 0`, `roughINP = 0 ms`.
+  - `/app`: `LCP = 108 ms`, `CLS = 0.0025`, `roughINP = 0 ms`.
+  - *Real-device smoothness unverified until tested on a physical phone.*
+- **Accessibility & E2E (`web/tests/e2e/`):**
+  - Playwright: `15 passed (42.7s)` against production `next start` (local `chromium_headless_shell-1255`, port `3017`).
+  - `@axe-core/playwright`: **0 serious or critical violations** on `/`, `/login`, `/signup`, `/app` in both light and dark themes.
+- **Design review (`reports/screens/F1/`):**
+  - Captured `landing`, `login`, `signup`, `app`, `app_palette` × `1440x900` / `390x844` × `light` / `dark`.
+  - Checked against `RULES.md` §F2: bright warm paper `#FFF7E8` light and `#14171F` stockroom dark bases, flat retail motifs (price tags, stamps, die-cut stickers, barcode dividers), zero purple, zero gradients, zero glows, zero glassmorphism, zero emoji.
+  - Bugs caught and fixed during review: `SplitReveal` inline-block word spacing, `LandingPaletteTrigger` mobile visibility + compact landing `ThemeToggle`, closed `<dialog>` UA `display: flex` override, WAI-ARIA `aria-controls` panel IDs on `Tabs`, `label-content-name-mismatch` on `HeroShelfGrid` & `/app` header controls, and dark-mode contrast on `HeroShelfGrid` phantom tile and shelf-edge strip.
+
 ## Backtest Run — 2026-12-17T23:53:07Z (`bd9fe52`)
 
 - **Dataset:** `R1 official synthetic pack, dev labels` (`sha256:23f05dbbad1a`, truth `sha256:8ee202a3faa6`)
