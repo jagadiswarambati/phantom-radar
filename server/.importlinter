@@ -2,6 +2,7 @@
 root_packages =
     app
     engine
+include_external_packages = True
 
 [importlinter:contract:backend-layers]
 name = Backend layering (routers -> services -> repositories -> domain)

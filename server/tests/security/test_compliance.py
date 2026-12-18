@@ -20,6 +20,7 @@ from app.services.access_service import AccessService
 from app.services.ingest.safety import UploadSafetyError, resolve_safe_data_path
 from app.settings import Settings
 from cli.create_admin import create_admin_interactive
+from fastapi import FastAPI
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
@@ -44,7 +45,7 @@ CSRF_HEADERS = {
 
 def _make_app_and_users(
     tmp_path: Path,
-) -> tuple[TestClient, TestClient, TestClient]:
+) -> tuple[FastAPI, TestClient, TestClient, TestClient]:
     db_path = tmp_path / "compliance.db"
     db_url = f"sqlite:///{db_path.as_posix()}"
     server_dir = Path(__file__).resolve().parents[2]
@@ -145,7 +146,7 @@ def _make_app_and_users(
         ).status_code
         == 200
     )
-    return anon_client, admin_client, mgr_client
+    return app, anon_client, admin_client, mgr_client
 
 
 def _render_route_path(path: str) -> str:
@@ -154,8 +155,8 @@ def _render_route_path(path: str) -> str:
 
 def test_every_route_server_authorized_no_ui_dependency(tmp_path: Path) -> None:
     """R5: Enumerate every FastAPI route; verify anon gets 401 and wrong role/store gets 403."""
-    anon, _admin, mgr = _make_app_and_users(tmp_path)
-    api_routes = [r for r in anon.app.routes if isinstance(r, APIRoute)]  # type: ignore[union-attr]
+    app, anon, _admin, mgr = _make_app_and_users(tmp_path)
+    api_routes = [r for r in app.routes if isinstance(r, APIRoute)]
     assert api_routes, "Expected registered API routes."
 
     for route in api_routes:
@@ -187,7 +188,7 @@ def test_every_route_server_authorized_no_ui_dependency(tmp_path: Path) -> None:
 
 def test_cors_restricted_and_foreign_origin_blocked(tmp_path: Path) -> None:
     """R6: Foreign origins get no allow-origin header and fail state-changing CSRF checks."""
-    anon, _, _ = _make_app_and_users(tmp_path)
+    _app, anon, _, _ = _make_app_and_users(tmp_path)
     preflight_bad = anon.options(
         "/v1/stores",
         headers={
@@ -253,8 +254,8 @@ def test_production_config_rejects_debug_reload_wildcard_and_weak_secret(tmp_pat
 
 
 def test_hostile_inputs_validated_and_path_traversal_blocked(tmp_path: Path) -> None:
-    """R9/R10: Hostile types, extra fields, SQL metacharacters, path traversal, and long headers fail safely."""
-    anon, admin, _ = _make_app_and_users(tmp_path)
+    """R9/R10: Hostile types, extra fields, SQL payloads, path traversal, and long headers fail."""
+    _app, anon, admin, _ = _make_app_and_users(tmp_path)
 
     # Extra unknown field rejected
     assert (
@@ -333,8 +334,6 @@ def test_engine_runs_on_synthetic_sample_without_web_framework() -> None:
             "s0 = con.execute("
             "'SELECT DISTINCT store_id FROM read_csv_auto(?) ORDER BY 1 LIMIT 1', "
             "[obs_csv]).fetchone()[0]",
-            "dates_d64 = np.array([np.datetime64(d.isoformat(), 'D') for d in dates])",
-            "skus_arr = np.array(skus)",
             "d_idx = {d: i for i, d in enumerate(dates)}",
             "k_idx = {k: i for i, k in enumerate(skus)}",
             "sales = np.full((len(skus), len(dates)), np.nan)",
@@ -349,17 +348,16 @@ def test_engine_runs_on_synthetic_sample_without_web_framework() -> None:
             "    sales[i, j], stock[i, j], promo[i, j], rec[i, j] = ("
             "float(u), float(oh), bool(p), True)",
             "cfg = EngineConfig()",
-            "chain = ChainSignalAccumulator(n_days=len(dates), "
-            "lookback_days=cfg.demand.lookback_days)",
-            "chain.add_store(units_sold=sales, on_hand=stock, recorded=rec)",
-            "cands = run_store_pipeline(store_id=s0, store_format='Market', dates=dates_d64, "
-            "sku_ids=skus_arr, units_sold=sales, on_hand=stock, on_promo=promo, "
-            "recorded=rec, chain=chain, config=cfg)",
-            "assert len(cands) > 0",
+            "chain = ChainSignalAccumulator(dates=dates, sku_ids=skus, config=cfg)",
+            "chain.add_store(store_format='Market', units_sold=sales, on_hand=stock, recorded=rec)",
+            "res = run_store_pipeline(store_id=s0, store_format='Market', dates=dates, "
+            "sku_ids=skus, units_sold=sales, on_hand=stock, on_promo=promo, "
+            "recorded=rec, chain_signals=chain.build(), config=cfg)",
+            "assert len(res.candidates) > 0",
             "forbidden = {'fastapi', 'starlette', 'uvicorn', 'sqlalchemy', 'app'}",
             "loaded = forbidden.intersection(sys.modules.keys())",
             "assert not loaded, f'Forbidden frameworks imported: {loaded}'",
-            "print(f'pure_engine_ok candidates={len(cands)}')",
+            "print(f'pure_engine_ok candidates={len(res.candidates)}')",
         ]
     )
     proc = subprocess.run(  # noqa: S603 - fixed python executable running static script
