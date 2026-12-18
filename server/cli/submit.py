@@ -19,15 +19,6 @@ import duckdb
 import numpy as np
 import yaml
 from app.settings import resolve_r1_data_dir
-from cli._r1_io import (
-    load_master_metadata as _load_master_metadata,
-)
-from cli._r1_io import (
-    load_sku_margins as _load_sku_margins,
-)
-from cli._r1_io import (
-    load_store_arrays as _load_store_arrays,
-)
 from engine.config import EngineConfig
 from engine.demand import ChainSignalAccumulator
 from engine.evaluation.local_scorer import (
