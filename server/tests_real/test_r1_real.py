@@ -169,3 +169,22 @@ def test_real_learned_ranker_validation_report_and_dev_parity() -> None:
     assert rep["dataset_name"] == OFFICIAL_DATASET_NAME
     assert rep["pool_positive_recall"] >= 0.90
     assert rep["learned_heldout"]["precision_at_20"] >= rep["rules_heldout"]["precision_at_20"]
+
+
+def test_real_impact_report_and_json_match_pack_measurements() -> None:
+    """`reports/impact.json` and `docs/IMPACT.md` reflect real R1 dev measurements & tags."""
+    repo_root = Path(__file__).resolve().parents[2]
+    impact_json = repo_root / "reports" / "impact.json"
+    impact_md = repo_root / "docs" / "IMPACT.md"
+    assert impact_json.is_file(), f"Missing {impact_json}; run make impact first"
+    assert impact_md.is_file(), f"Missing {impact_md}; run make impact first"
+
+    payload = json.loads(impact_json.read_text(encoding="utf-8"))
+    assert payload["dataset_name"] == OFFICIAL_DATASET_NAME
+    assert payload["dev_stores_summary"]["n_stores"] == 13
+    assert payload["chain_scaled_summary"]["n_stores"] == 25
+    assert payload["chain_scaled_summary"]["uses_store_similarity_assumption"] is True
+    tags = {row["name"]: row["tag"] for row in payload["tagged_inputs"]}
+    assert tags["precision_at_20"] == "DATA"
+    assert tags["recovery_rate"] == "ASSUMPTION"
+    assert payload["chain_monte_carlo"]["net_p5_inr"] <= payload["chain_monte_carlo"]["net_p95_inr"]

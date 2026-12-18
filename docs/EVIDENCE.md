@@ -19,3 +19,10 @@ Every metric reported in this repository is traced directly to a reproducible co
 - **Result:** ADOPTED `ranker=learned` (diff=+0.0598 >= max(0.01, half_ci=0.0563)=0.0563 and worst_format_delta=+0.0000 >= -0.01)
 - **Held-Out Rules `p@20` [95% CI]:** `0.4466 [0.3949, 0.4975]`
 - **Held-Out Learned `p@20` [95% CI]:** `0.5064 [0.4523, 0.5649]` (pool recall `0.9290` @ top 400)
+
+## Rupee-Impact Estimate (Prompt 10) — 2026-12-18T00:25:49Z
+
+- **Dataset:** `R1 official synthetic pack, dev labels` (`sha256:23f05dbbad1a`)
+- **Command:** `uv run python -m cli.impact`
+- **13 Dev Stores (Measured):** Gross `INR 893,109/yr`, Cost `INR 427,050/yr`, Net `INR 466,059/yr`
+- **25-Store Chain (ASSUMPTION similar stores):** Gross `INR 1,717,518/yr`, Cost `INR 821,250/yr`, Net `INR 896,268/yr` (Monte-Carlo p5..p95: `INR -26,391`..`INR 1,135,694`)

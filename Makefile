@@ -4,7 +4,7 @@
 	test test-server test-web \
 	e2e audit audit-server audit-web \
 	ci ci-full \
-	profile migrate seed-synthetic seed-real train submit submit-sample verify-real backtest
+	profile migrate seed-synthetic seed-real train impact submit submit-sample verify-real backtest
 
 setup: setup-server setup-web
 
@@ -73,6 +73,9 @@ seed-real:
 
 train:
 	cd server && uv run python -m cli.train
+
+impact:
+	cd server && uv run python -m cli.impact
 
 submit:
 	cd server && uv run python -m cli.submit

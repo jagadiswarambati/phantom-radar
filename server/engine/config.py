@@ -121,3 +121,25 @@ class EngineConfig:
     learned_holiday_cap_days: int = 30
     learned_type_confidence_min: float = 0.40
     learned_model_filename: str = "learned_ranker.json"
+
+    # Rupee-impact calculator defaults & assumption bands (Prompt 10)
+    impact_checks_per_store_per_year: float = 7300.0
+    impact_checks_low: float = 5200.0
+    impact_checks_high: float = 7300.0
+    impact_minutes_per_check: float = 1.5
+    impact_minutes_low: float = 1.0
+    impact_minutes_high: float = 3.0
+    impact_wage_per_hour_inr: float = 180.0
+    impact_wage_low: float = 120.0
+    impact_wage_high: float = 260.0
+    impact_substitution_rate: float = 0.25
+    impact_substitution_low: float = 0.10
+    impact_substitution_high: float = 0.45
+    impact_recovery_rate: float = 0.70
+    impact_recovery_low: float = 0.50
+    impact_recovery_high: float = 0.90
+    impact_store_similarity_scale: float = 1.0
+    impact_store_similarity_low: float = 0.80
+    impact_store_similarity_high: float = 1.15
+    impact_mc_simulations: int = 5000
+    impact_mc_seed: int = 20260903
