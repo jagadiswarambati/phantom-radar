@@ -19,6 +19,7 @@ CI only calls `make` targets, so the laptop and CI run the same commands (RULES 
 | `e2e` | `make setup`, Chromium install, `make e2e` (Playwright against the production build and the API on sample data) | none | Prompt 1 (trivial test), grows with Prompts 4B, 15 onward |
 | `audit` | `make setup`, `make audit` | none | Prompt 1 |
 | `secrets` | gitleaks over the full git history | none | Prompt 1 |
+| `compliance` | `make compliance` (`check_forbidden_constructs.py`, `check_repo_hygiene.py`, `scan_secrets.py`) | none | Prompt 11B |
 | `asof-sample` | `make setup-server`, `make verify-asof-sample` (no-look-ahead sample parity check) | none | Prompt 10B |
 | `ci-green` | verifies every job above (and every later required job) succeeded | all required jobs | Prompt 1 |
 | `docker` | build both images, start Compose, smoke-test `/healthz` | none | Prompt 14B |
@@ -37,8 +38,9 @@ Makefile targets that must exist after Prompt 1 (each exits non-zero on failure)
 | `test-server`, `test-web` | `pytest`; `vitest run` |
 | `e2e` | Playwright (starts API and web through its `webServer` config) |
 | `audit` | `audit-server` (pip-audit on the locked versions) and `audit-web` (`pnpm audit --audit-level high --prod`), exceptions only via `docs/security/audit-exceptions.md` |
+| `compliance` | `compliance-forbidden`, `compliance-hygiene`, `compliance-secrets` AST/hygiene/history checks |
 | `lint`, `typecheck`, `test` | server + web versions of each |
-| **`ci`** | `lint typecheck test audit` (fast, no browser). Backend prompts run this |
+| **`ci`** | `lint typecheck test audit compliance` (fast, no browser). Backend prompts run this |
 | **`ci-full`** | `ci` + `e2e`. Frontend prompts and every later prompt run this |
 
 ## 3. Reference workflow (Prompt 1 implements this, changing only what the repository layout forces)

@@ -11,14 +11,16 @@ CUSTOM_CSRF_HEADERS: tuple[str, ...] = ("x-requested-with", "x-csrf-token")
 
 
 def parse_allowed_origins(raw_origins: str) -> frozenset[str]:
-    """Parse comma-separated origins normalized to `scheme://netloc`."""
+    """Parse comma-separated origins normalized to `scheme://netloc` (wildcards rejected)."""
     out: set[str] = set()
     for part in raw_origins.split(","):
         cleaned = part.strip().rstrip("/")
         if not cleaned:
             continue
+        if "*" in cleaned:
+            raise ValueError("Wildcard origins are forbidden in ALLOWED_ORIGINS.")
         parsed = urlparse(cleaned)
-        if parsed.scheme and parsed.netloc:
+        if parsed.scheme in {"http", "https"} and parsed.netloc:
             out.add(f"{parsed.scheme.lower()}://{parsed.netloc.lower()}")
     return frozenset(out)
 

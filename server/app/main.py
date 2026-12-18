@@ -3,7 +3,9 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Response
+from fastapi import FastAPI, Request, Response, status
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.repositories.sqlite import create_session_factory
@@ -47,11 +49,13 @@ def create_app(
             )
         yield
 
+    is_prod = settings is not None and settings.app_env == "production"
     application = FastAPI(
         title="Phantom Radar API",
         version="0.1.0",
         docs_url=None,
         redoc_url=None,
+        openapi_url=None if (settings is None or is_prod) else "/openapi.json",
         lifespan=lifespan,
     )
     if session_factory is not None:
@@ -66,9 +70,10 @@ def create_app(
     absolute_hours = settings.session_absolute_hours if settings is not None else 12
     cookie_secure = settings.cookie_secure if settings is not None else False
     max_body_bytes = settings.request_max_body_bytes if settings is not None else 10 * 1024 * 1024
-    force_hsts = cookie_secure or (settings is not None and settings.app_env == "production")
+    force_hsts = cookie_secure or is_prod
+    allowed_origins = parse_allowed_origins(allowed_origins_raw)
 
-    application.state.allowed_origins = parse_allowed_origins(allowed_origins_raw)
+    application.state.allowed_origins = allowed_origins
     application.state.session_manager = SessionManager(
         idle_minutes=idle_minutes,
         absolute_hours=absolute_hours,
@@ -80,6 +85,21 @@ def create_app(
     application.add_middleware(DenyByDefaultPolicyMiddleware)
     application.add_middleware(RequestSizeLimitMiddleware, max_body_bytes=max_body_bytes)
     application.add_middleware(SecurityHeadersMiddleware, force_hsts=force_hsts)
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=sorted(allowed_origins),
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type", "X-Requested-With", "X-CSRF-Token"],
+    )
+
+    @application.exception_handler(Exception)
+    async def unhandled_exception_handler(_request: Request, _exc: Exception) -> JSONResponse:
+        """Return generic 500 response without stack traces or internal file paths."""
+        return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content={"detail": "Internal server error."},
+        )
 
     @application.get("/healthz", status_code=204, response_class=Response)
     async def healthz() -> Response:

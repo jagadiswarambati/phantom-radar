@@ -30,3 +30,15 @@ source_modules =
     engine
 forbidden_modules =
     app
+
+[importlinter:contract:engine-no-frameworks]
+name = Engine imports no web or ORM frameworks
+type = forbidden
+source_modules =
+    engine
+forbidden_modules =
+    fastapi
+    starlette
+    uvicorn
+    sqlalchemy
+allow_indirect_imports = True

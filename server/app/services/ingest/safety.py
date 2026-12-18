@@ -37,6 +37,18 @@ _DANGEROUS_MAGIC_PREFIXES: tuple[tuple[bytes, str], ...] = (
 )
 
 
+def resolve_safe_data_path(base_dir: Path, user_path: str | Path) -> Path:
+    """Resolve `user_path` strictly inside `base_dir`, blocking `..` traversal or escapes."""
+    root = base_dir.resolve()
+    raw = Path(user_path)
+    if raw.is_absolute():
+        raise UploadSafetyError("Absolute path is not permitted inside data directory.")
+    candidate = (root / raw).resolve()
+    if candidate != root and not candidate.is_relative_to(root):
+        raise UploadSafetyError("Path traversal outside allowed data directory.")
+    return candidate
+
+
 def check_file_size(path: Path, max_file_bytes: int) -> int:
     """Verify file exists and does not exceed `max_file_bytes`, returning its byte size."""
     if not path.is_file():

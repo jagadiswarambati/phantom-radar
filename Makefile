@@ -3,6 +3,7 @@
 	typecheck typecheck-server typecheck-web \
 	test test-server test-web \
 	e2e audit audit-server audit-web \
+	compliance compliance-forbidden compliance-hygiene compliance-secrets \
 	ci ci-full \
 	profile migrate seed-synthetic seed-real train impact submit submit-sample verify-asof-sample verify-real backtest
 
@@ -53,7 +54,18 @@ audit-server:
 audit-web:
 	cd web && pnpm audit --audit-level high --prod
 
-ci: lint typecheck test audit
+compliance-forbidden:
+	cd server && uv run python ../scripts/check_forbidden_constructs.py
+
+compliance-hygiene:
+	cd server && uv run python ../scripts/check_repo_hygiene.py
+
+compliance-secrets:
+	cd server && uv run python ../scripts/scan_secrets.py
+
+compliance: compliance-forbidden compliance-hygiene compliance-secrets
+
+ci: lint typecheck test audit compliance
 
 ci-full: ci e2e
 

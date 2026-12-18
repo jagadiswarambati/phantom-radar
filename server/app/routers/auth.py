@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.domain.models import SourceKind
@@ -54,13 +54,16 @@ class UserProfileSchema(BaseModel):
     store_ids: list[str]
 
 
+StoreIdStr = Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")]
+
+
 class InviteCreateRequestSchema(BaseModel):
     """Admin-only invite creation payload."""
 
     model_config = ConfigDict(extra="forbid")
 
     role: Role
-    store_ids: list[str] = Field(default_factory=list)
+    store_ids: list[StoreIdStr] = Field(default_factory=list, max_length=200)
     ttl_hours: int = Field(default=48, ge=1, le=720)
 
 
@@ -111,7 +114,7 @@ class AccessRequestApproveSchema(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     role: Role
-    store_ids: list[str] = Field(default_factory=list)
+    store_ids: list[StoreIdStr] = Field(default_factory=list, max_length=200)
 
 
 class AccessRequestApprovedResponseSchema(BaseModel):
@@ -373,7 +376,7 @@ async def submit_access_request(
     response_model=AccessRequestApprovedResponseSchema,
 )
 async def approve_access_request(
-    request_id: str,
+    request_id: Annotated[str, Path(min_length=4, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")],
     payload: AccessRequestApproveSchema,
     request: Request,
     ctx: Annotated[
@@ -412,7 +415,7 @@ async def approve_access_request(
     response_model=AccessRequestResponseSchema,
 )
 async def deny_access_request(
-    request_id: str,
+    request_id: Annotated[str, Path(min_length=4, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")],
     request: Request,
     ctx: Annotated[
         AuthContext,

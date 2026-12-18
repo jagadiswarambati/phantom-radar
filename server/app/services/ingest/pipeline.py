@@ -777,6 +777,8 @@ def ingest_r1_observations_vectorised(
         raise UploadSafetyError(f"Parquet '{parquet_file.name}' missing required R1 columns.")
 
     def _qid(name: str) -> str:
+        if "\x00" in name or not name.strip():
+            raise UploadSafetyError("Invalid column identifier in Parquet header.")
         return '"' + name.replace('"', '""') + '"'
 
     promo_expr = f"CAST({_qid(c_promo)} AS BOOLEAN)" if c_promo is not None else "FALSE"

@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime as dt
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Path, Query, Request
 from pydantic import BaseModel, ConfigDict
 
 from app.domain.scope import Scope
@@ -88,10 +88,16 @@ async def list_stores(
 
 @router.get("/stores/{store_id}/daily-list", response_model=DailyListResponseSchema)
 async def get_daily_list(
-    store_id: str,
+    store_id: Annotated[
+        str,
+        Path(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$"),
+    ],
     scope: Annotated[Scope, Depends(require_scope("GET", "/v1/stores/{store_id}/daily-list"))],
     service: Annotated[DailyListService, Depends(_get_service)],
-    target_date: Annotated[dt.date | None, Query(alias="date")] = None,
+    target_date: Annotated[
+        dt.date | None,
+        Query(alias="date", ge=dt.date(2000, 1, 1), le=dt.date(2100, 1, 1)),
+    ] = None,
 ) -> DailyListResponseSchema:
     """Return up to 20 ranked candidates for `store_id` on `date`."""
     result = service.get_daily_list(scope, store_id=store_id, target_date=target_date)

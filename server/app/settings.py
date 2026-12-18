@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr, ValidationError
+from pydantic import Field, SecretStr, ValidationError, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     )
 
     app_env: Literal["development", "test", "production"] = Field(alias="APP_ENV")
+    debug: bool = Field(default=False, alias="DEBUG")
+    uvicorn_reload: bool = Field(default=False, alias="UVICORN_RELOAD")
     database_url: str = Field(min_length=1, alias="DATABASE_URL")
     session_secret: SecretStr = Field(min_length=32, alias="SESSION_SECRET")
     data_dir: str = Field(default="./data/parquet", min_length=1, alias="DATA_DIR")
@@ -47,6 +49,29 @@ class Settings(BaseSettings):
         ge=1024,
         alias="REQUEST_MAX_BODY_BYTES",
     )
+
+    @model_validator(mode="after")
+    def _validate_environment_safety(self) -> "Settings":
+        if "*" in self.allowed_origins:
+            raise ValueError("ALLOWED_ORIGINS must list explicit origins; wildcards are forbidden.")
+        if self.app_env != "development" and (self.debug or self.uvicorn_reload):
+            raise ValueError("DEBUG and UVICORN_RELOAD must be false outside development.")
+        if self.app_env == "production":
+            if not self.cookie_secure:
+                raise ValueError("COOKIE_SECURE must be true when APP_ENV=production.")
+            raw_secret = self.session_secret.get_secret_value()
+            lower_secret = raw_secret.lower()
+            weak_markers = (
+                "replace-with",
+                "changeme",
+                "dummy",
+                "example",
+                "test-key",
+                "placeholder",
+            )
+            if any(marker in lower_secret for marker in weak_markers) or len(set(raw_secret)) < 12:
+                raise ValueError("SESSION_SECRET is too weak or uses a placeholder in production.")
+        return self
 
 
 @lru_cache(maxsize=1)

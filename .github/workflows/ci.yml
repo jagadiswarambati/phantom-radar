@@ -154,10 +154,27 @@ jobs:
       - run: make setup-server
       - run: make verify-asof-sample
 
+  compliance:
+    name: compliance (hygiene, forbidden constructs, secret history)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: server/uv.lock
+      - run: make setup-server
+      - run: make compliance
+
   ci-green:
     name: ci-green
     if: always()
-    needs: [server, web, e2e, audit, secrets, asof-sample]
+    needs: [server, web, e2e, audit, secrets, asof-sample, compliance]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

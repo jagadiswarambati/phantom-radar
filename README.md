@@ -4,138 +4,148 @@
 
 TalentAP Mega Hackathon 2026 · Retail R1 ("The Phantom Stock-Out Detector") · **Team Trailblazers, MLRIT Hyderabad**
 
-> **Notice on guidelines & data:** All reported evaluation metrics come from public `dev_labels.csv` / `dev_truth.csv` on the official **synthetic** R1 pack (`dev labels, synthetic pack`). The 12 `test_hidden` evaluation labels (`2026-09-03..2026-09-30`) are hidden and never accessed or estimated. The standalone external `docs/participant_guidelines.md` file was not provided in this workspace; this README follows `data/raw/README.md` rules 6–8, rule 12 topics, and [RULES.md](FULL_CODE/RULES.md).
+> **Notice on guidelines & data:** All reported evaluation metrics come from public `dev_labels.csv` / `dev_truth.csv` on the official **synthetic** R1 pack (`dev labels, synthetic pack`). The 12 `test_hidden` evaluation labels (`2026-09-03..2026-09-30`) are hidden and never accessed or estimated.
 
 ---
 
-## 1. What Phantom Radar Does
+## What it does and the problem it solves
 
-A store's ERP says SKU X has 6 units in stock, so the system stops reordering and keeps the item listed online — yet the shelf is physically empty (lost, stolen, damaged, or misplaced). Phantom Radar ranks at most **20 SKUs per store per day** before opening using strictly causal (`<= D - 1`) daily sales, on-hand stock, promotions, holidays, and master attributes, outputting:
+A store's ERP says SKU X has 6 units in stock, so the system stops reordering and keeps the item listed online — yet the shelf is physically empty (lost, stolen, damaged, or misplaced). Phantom Radar ranks at most **20 SKUs per store per day** before store opening using strictly causal (`<= D - 1`) daily sales, on-hand stock, promotions, holidays, and master attributes, outputting:
 
 1. **Official Ranked List (`submission/R1_predictions.csv`):** `date, store_id, sku_id, rank, confidence, reason, predicted_type` covering all 25 stores across `2026-09-03..2026-09-30`.
-2. **Evidence-Based Reasons & Stretch Typing:** Pure template-rendered plain-English reasons plus `predicted_type` (`phantom`, `misplaced`, `delisted`, or blank) with delisted decoy demotion.
-3. **Assumption-Tagged Rupee Impact ([docs/IMPACT.md](FULL_CODE/docs/IMPACT.md)):** Transparent financial formula, Monte-Carlo range over assumptions only, and sensitivity table.
-4. **Demo Web Skeleton & API:** FastAPI service (`/healthz`, `/v1/stores/{store_id}/daily-list`) behind a Next.js App Router frontend (`/skeleton`).
+2. **Evidence-Based Reasons & Stretch Typing:** Template-rendered plain-English reasons plus `predicted_type` (`phantom`, `misplaced`, `delisted`, or blank) with delisted decoy demotion.
+3. **Assumption-Tagged Rupee Impact ([docs/IMPACT.md](docs/IMPACT.md)):** Transparent financial arithmetic, Monte-Carlo range over assumptions only, and sensitivity table.
+4. **Scoped Web App & API:** FastAPI service (`/healthz`, `/v1/auth/*`, `/v1/stores`, `/v1/stores/{store_id}/daily-list`) with Argon2id sessions, RBAC + store scoping, CSRF, and tamper-evident audit chain behind a Next.js App Router frontend (`/skeleton`).
 
 ---
 
-## 2. Official Submission Zip Layout
+## Official Submission Zip Layout
 
 Inside the submitted `Trailblazers_R1.zip`:
 
 ```text
 <teamID>_R1.zip
-├── README.md                        # This setup, methodology, and evidence guide
+├── README.md                        # Setup, methodology, compliance & evidence guide
 ├── .gitignore                       # Ignores data/raw/*, data/parquet/*, models/, .env, .venv/, node_modules/, dist/
 ├── submission/
 │   └── R1_predictions.csv           # Submitted predictions (25 stores x 28 days x 20 = 14,000 rows)
 └── FULL_CODE/                       # Complete codebase and documentation
-    ├── Makefile
-    ├── CI.md / PROMPT.md / RULES.md
-    ├── server/                      # Python 3.12+ engine, FastAPI app, CLIs, Alembic migrations, tests
-    ├── web/                         # Next.js TypeScript frontend + Vitest + Playwright
-    ├── scripts/                     # validate_submission.py, verify_asof.py, package_submission.py, check_ci.py
-    ├── data/
-    │   ├── raw/.gitkeep             # Place official pack files here locally (git-ignored)
-    │   ├── parquet/.gitkeep
-    │   └── samples/                 # Committed small synthetic CI fixtures (3 stores x 40 SKUs x 120 days)
-    ├── docs/                        # DATA_CONTRACT.md, SCORER.md, ENGINE.md, IMPACT.md, LIST_BEHAVIOUR.md, EVIDENCE.md, adr/
-    └── reports/                     # Committed validation, backtest, as-of, and impact reports
 ```
 
-*(When running directly inside a raw git checkout without the `FULL_CODE/` wrapper, omit the `FULL_CODE/` prefix in the paths below.)*
+*(When running from inside the zip's `FULL_CODE/` folder, prefix relative paths accordingly.)*
 
 ---
 
-## 3. Data Placement & One-Line Reproduction
+## How to run
 
 ### Prerequisites
+
 - Python `>= 3.12` (tested on `3.13.7`) + [`uv`](https://docs.astral.sh/uv/)
-- Optional for web demo: Node.js `>= 22` + `corepack pnpm`
+- Node.js `>= 22` + `corepack pnpm` (for the web app & CI web checks)
 
-### Step 1: Place or Point to the Official R1 Pack Data
-Place the unpacked R1 data files (`daily_sales_inventory.parquet`, `store_master.csv`, `sku_master.csv`, `promotion_calendar.csv`, `holiday_calendar.csv`, `dev_labels.csv`, `dev_truth.csv`) either anywhere on disk and pass `--data-dir <path>` directly, or under `FULL_CODE/data/raw/data/` (which is git-ignored).
+### Environment Variables (`.env.example`)
 
-### Step 2: One-Line Reproduce Command (from the code folder inside the zip)
+Copy `.env.example` to `.env` before running the web server locally (never commit `.env`).
+
+| Variable | Purpose | Default / Dummy in `.env.example` |
+|---|---|---|
+| `APP_ENV` | Runtime mode (`development`, `test`, `production`) | `development` |
+| `DEBUG` | Debug flag (rejected if `true` outside `development`) | `false` |
+| `UVICORN_RELOAD` | Auto-reload flag (rejected if `true` outside `development`) | `false` |
+| `DATABASE_URL` | SQLAlchemy DB URL (Phase A SQLite, Phase B Postgres) | `sqlite:///./phantom_radar.db` |
+| `SESSION_SECRET` | Random 32+ byte secret (`python -c "import secrets; print(secrets.token_urlsafe(32))"`) | Dummy placeholder (`replace-with-...`) |
+| `DATA_DIR` | Directory holding canonical Parquet history files | `./data/parquet` |
+| `RAW_DATA_DIR` | Directory holding git-ignored official R1 pack (`data/raw/`) | `./data/raw` |
+| `ALLOWED_ORIGINS` | Exact comma-separated CORS & CSRF allowed web origins | `http://localhost:3000` |
+| `COOKIE_SECURE` | Require `Secure` cookie flag (must be `true` in `production`) | `false` |
+| `SESSION_IDLE_MINUTES` | Sliding idle session timeout in minutes | `30` |
+| `SESSION_ABSOLUTE_HOURS` | Absolute session lifetime in hours | `12` |
+| `REQUEST_MAX_BODY_BYTES` | Request payload size limit in bytes | `10485760` |
+| `BACKEND_URL` | Origin to which Next.js forwards `/api/*` rewrites | `http://localhost:8000` |
+
+### Data Location (`RAW_DATA_DIR`)
+
+Place the unpacked official R1 pack (`daily_sales_inventory.parquet`, `store_master.csv`, `sku_master.csv`, `promotion_calendar.csv`, `holiday_calendar.csv`, `dev_labels.csv`, `dev_truth.csv`) under `data/raw/data/` (git-ignored) or point `--data-dir` / `RAW_DATA_DIR` to the folder on disk.
+
+### Generate Submission CSV (Offline Pipeline)
 
 **Linux / macOS (`bash`):**
 ```bash
-cd FULL_CODE/server && uv sync --locked && uv run python -m cli.submit --data-dir /path/to/R1_pack/data --out-dir ../../submission
+cd server && uv sync --locked && uv run python -m cli.submit --data-dir /path/to/R1_pack/data --out-dir ../submission
 ```
 
 **Windows (`PowerShell`):**
 ```powershell
-cd FULL_CODE\server; uv sync --locked; uv run python -m cli.submit --data-dir C:\path\to\R1_pack\data --out-dir ..\..\submission
+cd server; uv sync --locked; uv run python -m cli.submit --data-dir C:\path\to\R1_pack\data --out-dir ..\submission
 ```
 
-What this single command does on a clean clone:
-1. Installs pinned dependencies cleanly from `uv.lock`.
-2. If `FULL_CODE/models/learned_ranker.json` is absent, deterministically trains the LightGBM + Platt ranker using strictly `dev_truth.csv` from `dev_labelled` stores (`seed=42`, ~87s) — never reading `test_hidden` stores.
-3. Reads `daily_sales_inventory.parquet` via DuckDB using data strictly `<= D - 1` for each target date `D`, carries forward missing `on_hand_eod` across feed outages, treats store-wide zero-sales days as closed, excludes `on_hand <= 0`, and writes `R1_predictions.csv` into `--out-dir`.
-
-### Step 3: Validate Format & Official Scorer
-
-**Linux / macOS:**
-```bash
-python FULL_CODE/scripts/validate_submission.py submission/R1_predictions.csv --store-master /path/to/R1_pack/data/store_master.csv
-python /path/to/R1_pack/evaluate.py --submission FULL_CODE/reports/R1_predictions_dev.csv --truth /path/to/R1_pack/data/dev_truth.csv --out FULL_CODE/reports/r1_dev_score.json
-```
-
-**Windows (`PowerShell`):**
-```powershell
-FULL_CODE\server\.venv\Scripts\python.exe FULL_CODE\scripts\validate_submission.py submission\R1_predictions.csv --store-master C:\path\to\R1_pack\data\store_master.csv
-FULL_CODE\server\.venv\Scripts\python.exe C:\path\to\R1_pack\evaluate.py --submission FULL_CODE\reports\R1_predictions_dev.csv --truth C:\path\to\R1_pack\data\dev_truth.csv --out FULL_CODE\reports\r1_dev_score.json
-```
-
----
-
-## 4. As-Of Check Commands (No-Look-Ahead Proof, Rules 6–8)
-
-To run the submission generator against any **earlier-ending** copy of `daily_sales_inventory.parquet`:
-
-**Linux / macOS:**
-```bash
-cd FULL_CODE/server && uv run python -m cli.submit --data-dir /path/to/truncated_data --out-dir /tmp/asof_out --no-eval
-```
-
-**Windows (`PowerShell`):**
-```powershell
-cd FULL_CODE\server; uv run python -m cli.submit --data-dir C:\path\to\truncated_data --out-dir $env:TEMP\asof_out --no-eval
-```
-
-To run the automated multi-cutoff as-of verification (`2026-09-10`, `2026-09-17`, `2026-09-24` + dev cutoff `2026-07-15`, writing `FULL_CODE/reports/asof_check.json`):
+Verify submission schema & no-look-ahead (`verify_asof.py`):
 
 ```bash
-cd FULL_CODE && server/.venv/Scripts/python.exe scripts/verify_asof.py --data-dir /path/to/R1_pack/data   # Windows
-cd FULL_CODE && server/.venv/bin/python scripts/verify_asof.py --data-dir /path/to/R1_pack/data          # Linux/macOS
+python scripts/validate_submission.py submission/R1_predictions.csv --store-master /path/to/R1_pack/data/store_master.csv
+python scripts/verify_asof.py --data-dir /path/to/R1_pack/data
 ```
 
-When the data table ends on day `T`, `cli.submit` automatically emits every window date `D` for which `D - 1 <= T` exists and skips dates whose `D - 1` is absent, producing **0 differing rows** relative to the full submission.
+### Run the Backend API & Web App Locally
 
----
-
-## 5. Running the Demo Web App & Backend API
-
-1. Seed local synthetic database (or ingest data) and start API on `:8000`:
+1. Create `.env` from `.env.example` and replace `SESSION_SECRET` with a fresh random secret.
+2. Migrate the database, create the first admin interactively, seed synthetic data, and launch FastAPI on `:8000`:
    ```bash
-   cd FULL_CODE/server
+   cd server
    uv sync --locked
    uv run alembic upgrade head
+   uv run python -m cli.create_admin
    uv run python -m cli.seed_synthetic
    uv run python -m cli.detect_basic
    uv run uvicorn app.main:app --port 8000
    ```
-2. In a second terminal, start Next.js on `:3000`:
+3. In a second terminal, start Next.js on `:3000`:
    ```bash
-   cd FULL_CODE/web
+   cd web
    corepack pnpm install --frozen-lockfile
    corepack pnpm dev --port 3000
    ```
-3. Open `http://localhost:3000/skeleton` (proxies `/api/*` to FastAPI; note `/v1/stores/{store_id}/daily-list` currently uses a temporary dev stub user until the auth layer prompts are applied).
+4. Open `http://localhost:3000/skeleton` and sign in with the admin account (or an admin-issued single-use invite).
 
 ---
 
-## 6. Architecture Summary
+## How to run the tests
+
+### Standard CI Gate (No Official Data Required)
+
+**Linux / macOS (`make`):**
+```bash
+make ci
+```
+
+**Windows (`PowerShell`, without `make`):**
+```powershell
+uv --directory server sync --locked
+uv --directory server run ruff check . ../scripts
+uv --directory server run ruff format --check . ../scripts
+uv --directory server run lint-imports
+uv --directory server run python ../scripts/check_ci.py
+uv --directory server run python ../scripts/check_forbidden_constructs.py
+uv --directory server run python ../scripts/check_repo_hygiene.py
+uv --directory server run python ../scripts/scan_secrets.py
+uv --directory server run mypy app cli engine tests
+uv --directory server run pytest
+uv --directory server run python -m cli.submit --sample
+uv --directory server run python ../scripts/verify_asof.py --sample
+uv --directory server run pip-audit
+Push-Location web; corepack pnpm install --frozen-lockfile; corepack pnpm lint; corepack pnpm exec prettier --check .; corepack pnpm exec next typegen; corepack pnpm exec tsc --noEmit; corepack pnpm test; corepack pnpm audit --audit-level high --prod; Pop-Location
+```
+
+### Real R1 Pack Evaluation (Local Only)
+
+```bash
+make verify-real
+```
+(Runs `cli.profile`, `pytest tests_real/test_r1_real.py -v`, official `data/raw/evaluate.py` on `reports/R1_predictions_dev.csv`, `scripts/validate_submission.py`, and `scripts/verify_asof.py` against `RAW_DATA_DIR`.)
+
+---
+
+## Architecture and main components
 
 ```mermaid
 flowchart LR
@@ -146,53 +156,61 @@ flowchart LR
     Rules -->|Top-400 candidates| Learned[learned.py: Gated LightGBM + OOF Platt Calibrator]
     Learned --> Reasons[reasons.py: Template Reasons + Slot Fill to 20]
     Reasons --> CSV[submission/R1_predictions.csv]
-    Reasons --> API[FastAPI Scoped Repository -> Next.js Web UI]
+    Reasons --> API[FastAPI Scoped Repository + Auth -> Next.js Web UI]
 ```
 
-- **Strict layer isolation (`engine/` imports nothing from `app/`):** enforced by `import-linter` in CI.
-- **Zero future data leakage:** verified by perturbation tests (`tests/causality/`), `as_of` equality tests, and `verify_asof.py`.
+Responsibilities are separated and enforced by `import-linter` ([server/.importlinter](server/.importlinter)):
+- **Interface:** `web/` (Next.js UI & `/api` proxy) and `server/app/routers/` (thin Pydantic-validated HTTP routes + `auth` / `daily_list`, forbidden from importing `repositories`).
+- **Core logic:** `server/engine/` (pure deterministic causal demand, log-odds HMM filter, evidence, typology, optimiser, LightGBM/Platt learned re-ranker, closure math, impact math — imports nothing from `app/`, FastAPI, or SQLAlchemy) and `server/app/services/` (access, closure, daily-list orchestration).
+- **Data and AI:** `server/app/repositories/` (`Scope`-enforced SQLAlchemy ORM repositories + read-only DuckDB Parquet reader) and `server/app/services/ingest/` (safe validated ingest pipeline) plus `server/migrations/` (Alembic migrations).
+- **Tests:** `server/tests/` (unit, Hypothesis property tests, integration, causality, security, Participant Guide compliance) and `web/tests/`.
+
+### Measured Scores (`dev labels, synthetic pack`)
+
+| Variant | Evaluation Scope | `precision@20` [95% Store Cluster CI] | Row Recall | Episode Recall | Delisted Share |
+|---|---|---:|---:|---:|---:|
+| Official `baseline.py` (`N=7`) | Full dev window (1,183 store-days) | `0.3965` [0.3527, 0.4399] | `0.4051` | `0.1991` | `0.0520` |
+| Phantom Radar Rules (Prompt 8) | Full dev window (1,183 store-days) | `0.4327` [0.3905, 0.4738] | `0.4421` | `0.2305` | `0.0038` |
+| **Phantom Radar Learned (Prompt 9B)** | **Held-out 5-fold unseen-store CV (`>= 2026-07-26`, 507 store-days)** | **`0.5064`** [0.4523, 0.5649] | **`0.5043`** | **`0.3361`** | **`0.0005`** |
+| Phantom Radar Learned (final dev export) | Full dev window (`evaluate.py`) | `0.5877` (ceiling `0.8656`) | `0.6005` | `0.3361` | `0.0003` |
+
+- Rupee-impact arithmetic (`python -m cli.impact`, [docs/IMPACT.md](docs/IMPACT.md)): **INR 466,059/yr net** across 13 dev stores (`INR 896,268/yr net` scaled to 25 stores).
 
 ---
 
-## 7. Method in Plain Words
+## AI usage
 
-1. **Causal Expected Demand (`server/engine/demand.py`):** Estimates how many units each `(store, SKU)` should sell on day `D` using only `<= D - 1` data. Thin histories shrink toward peer stores in the same format and chain, with weekday factors by store format (`Hyper`, `Market`, `Express`), damped trends, and Negative Binomial dispersion. Closed store-days (`>= 10` active SKUs all selling `0`) and zero-stock days (`on_hand_eod <= 0`) are excluded. Missing `on_hand_eod` values (including whole-store feed outages) are carried forward causally.
-2. **Two-State Log-Odds Filter (`server/engine/filter.py`):** Updates each shelf's suspicion odds daily in log-odds space. Any positive sale (`units_sold > 0`) or genuine stock-out (`on_hand <= 0`) resets suspicion; missing rows add no sales evidence. An **unclipped log-odds** score prevents fast sellers from saturating at `1.0000` ties.
-3. **Decoy Control & Typology (`server/engine/typology.py`, `optimise.py`):** Separates chronic chain-wide flat-stock silences (`delisted`, median 37 days in dev) from active `phantom` / `misplaced` shelf errors and demotes predicted delisted decoys behind all eligible non-delisted candidates so they do not waste top-20 slots.
-4. **Gated Learned Re-Ranker (`server/engine/learned.py`, `cli/train.py`):** Selects top-400 positive-stock candidates per store-day (`92.90%` recall of positive rows on dev) and scores 40 strictly `<= D - 1` features (never using `store_id`, `sku_id`, `label_split`, or target-day promos) via a deterministic LightGBM binary ranker + 3-class type head (`phantom`, `misplaced`, `delisted`). Out-of-fold Platt scaling calibrates `confidence` as *"estimated hit chance (calibrated on dev stores)"*. Plain-English `reason` text is built purely from deterministic evidence templates (`reasons.py`).
-   - **Organiser Gate Note (M31):** Adopted (`EngineConfig.ranker = "learned"`) only because held-out store CV beat the rule ranker cleanly across every store format. Confirm with the R1 organisers that training on public `dev_truth.csv` is allowed; if disallowed, switching back to `EngineConfig.ranker = "rules"` restores the zero-label rule ranker instantly.
-5. **Day-to-Day List Behaviour (`docs/LIST_BEHAVIOUR.md`):**
-   - Under `repeat_policy: official` (required by non-reactive `evaluate.py`), persistent unfixed shelves stay ranked until data shows stock corrected or sales resume: **`85.03%`** yesterday-to-today overlap, median **`3.0`** consecutive days listed (`p75=7.0`, `p90=16.0`), **`34.80`** distinct shelves checked per store/week, and **`47.94%`** hit rate on repeats vs **`18.57%`** on first-time flags.
-   - Under `repeat_policy: product` (`recheck_days=7` after a manager verifies clean/fixed), daily overlap drops to **`54.94%`**, median consecutive days drops to **`1.0`**, distinct shelves checked per store/week doubles to **`69.09`**, and dev `precision@20` increases from `0.4327` to **`0.5507`** (`row recall 0.5627`).
+- **Coding Assistant:** Development of Phantom Radar (specifications, Python detection engine, evaluation harness, CLI tools, FastAPI security & repositories, Next.js skeleton UI, tests, documentation, and compliance/packaging scripts) was AI-assisted using **Google Antigravity** (agentic coding assistant), with architecture decisions, data contracts, security controls, and local verification reviewed by **Team Trailblazers, MLRIT Hyderabad**.
+- **Runtime Models / External APIs:** **None.** Confirmed by AST scan across `server/` and `scripts/`, Phantom Radar makes **zero** runtime LLM, generative AI, or external network API calls. Its predictor combines a statistical Negative-Binomial/log-odds HMM detector with an offline deterministic **LightGBM + Platt scaling** model trained strictly on local `dev_truth.csv`.
 
 ---
 
-## 8. Measured Scores (`dev labels, synthetic pack`)
+## Pre-built code, templates, snippets and licences
 
-All numbers below come strictly from the public 13-store `dev_labelled` subset (`2026-06-04..2026-09-02`) of the **synthetic R1 pack**. Hidden test-store performance is unknown.
-
-| Variant | Evaluation Scope | `precision@20` [95% Store Cluster CI] | Row Recall | Episode Recall | Delisted Share | Command |
-|---|---|---:|---:|---:|---:|---|
-| Official `baseline.py` (`N=7`) | Full dev window (1,183 store-days) | `0.3965` [0.3527, 0.4399] | `0.4051` | `0.1991` | `0.0520` | `uv run python -m cli.backtest` |
-| Phantom Radar Rules (Prompt 8) | Full dev window (1,183 store-days) | `0.4327` [0.3905, 0.4738] | `0.4421` | `0.2305` | `0.0038` | `uv run python -m cli.backtest` |
-| Phantom Radar Rules (Prompt 8) | Held-out 5-fold unseen-store CV (`>= 2026-07-26`, 507 store-days) | `0.4466` [0.3949, 0.4975] | `0.4448` | `0.2597` | `0.0000` | `uv run python -m cli.train` |
-| **Phantom Radar Learned (Prompt 9B)** | **Held-out 5-fold unseen-store CV (`>= 2026-07-26`, 507 store-days)** | **`0.5064`** [0.4523, 0.5649] | **`0.5043`** | **`0.3361`** | **`0.0005`** | `uv run python -m cli.train` |
-| Phantom Radar Learned (final dev export) | Full dev window (`evaluate.py` — includes training dates `<= 2026-09-02`) | `0.5877` (ceiling `0.8656`) | `0.6005` | `0.3361` | `0.0003` | `evaluate.py --submission reports/R1_predictions_dev.csv` |
-
-- Per-format held-out unseen-store CV gains (Rules -> Learned): `Express` `0.3955 -> 0.4670` (`+0.0715`), `Hyper` `0.4849 -> 0.5256` (`+0.0408`), `Market` `0.4500 -> 0.5218` (`+0.0718`).
-- Rupee-impact arithmetic (`uv run python -m cli.impact`, [docs/IMPACT.md](FULL_CODE/docs/IMPACT.md)): **INR 466,059/yr net** across the 13 measured dev stores (`INR 893,109` gross minus `INR 427,050` check labour); scaled to 25 stores under the stated `store_similarity_scale = 1.0` assumption, **INR 896,268/yr net** (5,000-draw assumption-only Monte-Carlo p5..p95: `INR -26,391 .. INR 1,135,694`).
+- **Starter templates & fonts:** `web/` started from the `create-next-app` App Router + Tailwind template (MIT) using Google `Geist` / `Geist_Mono` fonts (`OFL-1.1`).
+- **Complete dependency inventory:** Generated directly from `server/uv.lock` and `web/pnpm-lock.yaml` in [docs/THIRD_PARTY_LICENSES.md](docs/THIRD_PARTY_LICENSES.md).
+- **Licences flagged for human review:** Runtime dependencies are permissive (`MIT`, `BSD-2/3-Clause`, `Apache-2.0`). Dev/optional packages include `hypothesis` / `axe-core` / `lightningcss` (`MPL-2.0`) and `@img/sharp-win32-x64` (`Apache-2.0 AND LGPL-3.0-or-later`). Confirm before external redistribution.
 
 ---
 
-## 9. Limits, Responsible Use & AI Declaration
+## Limitations and known issues
 
-- **Limits:** `misplaced` is inferred without physical shelf/planogram/RFID sensors and treated as an operational hypothesis. Cross-store scaling from 13 dev stores to 25 chain stores assumes store similarity. Verification labour cost is charged across every top-20 check including false alarms and delisted decoys. The `R1_predictions_dev.csv` `0.5877` score reflects in-sample fit on dev dates; `0.5064` is the honest unseen-store estimate.
-- **Responsible Use & Security:** No hidden test labels are ever read or estimated (`train.py` rejects any non-`dev_labelled` truth rows). CSV `reason` fields are neutralised against spreadsheet formula injection (`= + - @`), while IDs stay untouched. Raw data, models, credentials, and build artifacts remain excluded from git and submission archives.
-- **AI-Use Declaration:** This project (specifications, Python engine, evaluation harness, CLI tools, tests, documentation, and packaging scripts) was built with **Gemini Antigravity** (agentic coding assistant), with architecture, data contracts, numerical validation, and all verification commands reviewed and executed by **Team Trailblazers, MLRIT Hyderabad**.
+- **Synthetic dev labels & hidden test score:** All local evaluation metrics come from the synthetic R1 `dev_labelled` split; `test_hidden` performance is unknown to the team.
+- **Organiser training gate (M31):** Confirm with the R1 organisers that training on public `dev_truth.csv` is allowed; setting `EngineConfig.ranker = "rules"` reverts cleanly to the zero-label statistical ranker.
+- **Operational & architectural limits:** `misplaced` is inferred without physical shelf/RFID sensors (`is_hypothesis = True`). Store isolation is application-level (`Scope`) in Phase A (SQLite) until Phase B Postgres RLS. Login lockout and rate limiters are single-instance in-memory stores.
+- **Tooling gaps on Windows dev host:** GNU `make` and `gitleaks` are not installed locally (`scripts/scan_secrets.py` provides local git-history scanning; `gitleaks` runs in GitHub Actions); Playwright E2E requires local Chromium setup (`make e2e`).
 
 ---
 
-## 10. Team & Licence
+## Originality declaration
 
-- **Team Trailblazers**, MLRIT Hyderabad.
-- Choose or add an explicit open-source `LICENSE` file before publishing externally.
+*(To be ticked, verified, and signed manually by the human team members before submission — the coding agent must not assert this on the team's behalf.)*
+
+- [ ] All application code was written during this hackathon with the declared tools and AI coding assistant (`Google Antigravity`).
+- [ ] No application code from past projects or other hackathons was used.
+- [ ] No code was copied from another team.
+- [ ] Third-party code is limited to the open-source libraries, fonts, and starter templates listed with licences in [docs/THIRD_PARTY_LICENSES.md](docs/THIRD_PARTY_LICENSES.md).
+
+**Signed by Team Trailblazers, MLRIT Hyderabad:**
+- Team Member Name(s): \_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_
+- Date: \_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_

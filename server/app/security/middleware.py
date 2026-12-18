@@ -69,6 +69,12 @@ class RequestSizeLimitMiddleware(BaseHTTPMiddleware):
         request: Request,
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
+        for hdr_name, hdr_value in request.headers.raw:
+            if len(hdr_name) > 256 or len(hdr_value) > 8192:
+                return JSONResponse(
+                    status_code=431,
+                    content={"detail": "Request header fields too large."},
+                )
         raw_len = request.headers.get("content-length")
         if raw_len is not None:
             try:
