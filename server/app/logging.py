@@ -8,10 +8,10 @@ import re
 import threading
 import time
 import uuid
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextvars import ContextVar
 from datetime import UTC, datetime
-from typing import Any, TypedDict
+from typing import Any, TypedDict, cast
 
 from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -128,15 +128,19 @@ def redact_sensitive(text: str) -> str:
     return cleaned
 
 
-def _sanitize_value(val: Any, *, key_hint: str | None = None) -> Any:
+def _sanitize_value(val: object, *, key_hint: str | None = None) -> Any:
     if key_hint is not None and key_hint.strip().lower() in _SENSITIVE_KEY_NAMES:
         return "[REDACTED]"
-    if val is None or isinstance(val, bool | int | float):
+    if val is None or isinstance(val, (bool, int, float)):
         return val
     if isinstance(val, Mapping):
-        return {str(k): _sanitize_value(v, key_hint=str(k)) for k, v in val.items()}
-    if isinstance(val, list | tuple):
-        return [_sanitize_value(item) for item in val]
+        sanitized_map: dict[str, Any] = {}
+        for k, v in cast(Mapping[object, object], val).items():
+            key_str = str(k)
+            sanitized_map[key_str] = _sanitize_value(v, key_hint=key_str)
+        return sanitized_map
+    if isinstance(val, (list, tuple)):
+        return [_sanitize_value(item) for item in cast(Sequence[object], val)]
     return redact_sensitive(str(val))
 
 

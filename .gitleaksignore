@@ -1,0 +1,6 @@
+# Verified false positives from historical commit 88ade3a62c88:
+# synthetic verdict test fixture idempotency_key literal "key-phantom-001"
+# (zero real secrets or credentials).
+88ade3a62c88c655e7430d124076c1e27d04e99b:server/tests/integration/test_api_endpoints.py:generic-api-key:450
+88ade3a62c88c655e7430d124076c1e27d04e99b:server/tests/integration/test_api_endpoints.py:generic-api-key:484
+88ade3a62c88c655e7430d124076c1e27d04e99b:server/tests/integration/test_api_endpoints.py:generic-api-key:502
