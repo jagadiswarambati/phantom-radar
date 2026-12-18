@@ -370,3 +370,17 @@ class SessionRecord:
     source: SourceKind
     created_at: datetime
     metadata: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class PasswordResetToken:
+    """Admin-issued single-use password reset token (stored strictly as SHA-256 hash)."""
+
+    reset_id: str
+    user_id: str
+    token_hash: str
+    expires_at: datetime
+    used_at: datetime | None
+    issued_by: str
+    source: SourceKind
+    created_at: datetime

@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.domain.models import (
     AccessRequest,
+    AccessRequestStatus,
     AuditEntry,
     Candidate,
     CandidateScopeFlag,
@@ -19,6 +20,7 @@ from app.domain.models import (
     FilterState,
     IngestRun,
     Invite,
+    PasswordResetToken,
     QuarantineRow,
     RecoveryTracking,
     ReorderSuggestion,
@@ -45,6 +47,7 @@ from app.repositories.orm import (
     FilterStateORM,
     IngestRunORM,
     InviteORM,
+    PasswordResetTokenORM,
     QuarantineRowORM,
     RecoveryTrackingORM,
     ReorderSuggestionORM,
@@ -848,12 +851,35 @@ class SQLAlchemyAuthRepository:
                 metadata=dict(row.metadata_json),
             )
 
+    def touch_session_idle(self, session_hash: str, *, idle_expires_at: datetime) -> None:
+        """Advance sliding idle expiration for an active session."""
+        with self._session_factory() as db:
+            db.execute(
+                update(SessionORM)
+                .where(
+                    SessionORM.session_hash == session_hash,
+                    SessionORM.revoked_at.is_(None),
+                )
+                .values(idle_expires_at=idle_expires_at)
+            )
+            db.commit()
+
     def revoke_session(self, session_hash: str) -> None:
         """Revoke an existing session by hash."""
         with self._session_factory() as db:
             db.execute(
                 update(SessionORM)
                 .where(SessionORM.session_hash == session_hash)
+                .values(revoked_at=datetime.now(UTC))
+            )
+            db.commit()
+
+    def revoke_user_sessions(self, user_id: str) -> None:
+        """Revoke all active sessions for `user_id`."""
+        with self._session_factory() as db:
+            db.execute(
+                update(SessionORM)
+                .where(SessionORM.user_id == user_id, SessionORM.revoked_at.is_(None))
                 .values(revoked_at=datetime.now(UTC))
             )
             db.commit()
@@ -896,6 +922,17 @@ class SQLAlchemyAuthRepository:
                 created_at=_as_utc(row.created_at),
             )
 
+    def mark_invite_used(self, invite_id: str, *, used_at: datetime) -> bool:
+        """Atomically mark a single-use invite as consumed; returns False if already used."""
+        with self._session_factory() as db:
+            res = db.execute(
+                update(InviteORM)
+                .where(InviteORM.invite_id == invite_id, InviteORM.is_used.is_(False))
+                .values(is_used=True, used_at=used_at)
+            )
+            db.commit()
+            return bool(getattr(res, "rowcount", 0) == 1)
+
     def create_access_request(self, request: AccessRequest) -> AccessRequest:
         """Persist an uninvited access request in pending state."""
         with self._session_factory() as db:
@@ -917,6 +954,126 @@ class SQLAlchemyAuthRepository:
             )
             db.commit()
             return request
+
+    def get_access_request(self, request_id: str) -> AccessRequest | None:
+        """Fetch an access request by ID."""
+        with self._session_factory() as db:
+            row = db.get(AccessRequestORM, request_id)
+            if row is None:
+                return None
+            return AccessRequest(
+                request_id=row.request_id,
+                username=row.username,
+                note=row.note,
+                status=AccessRequestStatus(row.status),
+                assigned_role=Role(row.assigned_role) if row.assigned_role is not None else None,
+                assigned_store_ids=tuple(row.assigned_store_scope_json),
+                reviewed_by=row.reviewed_by,
+                reviewed_at=_as_utc_opt(row.reviewed_at),
+                source=SourceKind(row.source),
+                created_at=_as_utc(row.created_at),
+            )
+
+    def resolve_access_request(
+        self,
+        request_id: str,
+        *,
+        status: AccessRequestStatus,
+        assigned_role: Role | None,
+        assigned_store_ids: tuple[str, ...],
+        reviewed_by: str,
+        reviewed_at: datetime,
+    ) -> AccessRequest | None:
+        """Resolve a pending access request to approved/denied."""
+        with self._session_factory() as db:
+            row = db.get(AccessRequestORM, request_id)
+            if row is None or row.status != AccessRequestStatus.PENDING:
+                return None
+            row.status = str(status)
+            row.assigned_role = str(assigned_role) if assigned_role is not None else None
+            row.assigned_store_scope_json = list(assigned_store_ids)
+            row.reviewed_by = reviewed_by
+            row.reviewed_at = reviewed_at
+            db.commit()
+            db.refresh(row)
+            return AccessRequest(
+                request_id=row.request_id,
+                username=row.username,
+                note=row.note,
+                status=AccessRequestStatus(row.status),
+                assigned_role=Role(row.assigned_role) if row.assigned_role is not None else None,
+                assigned_store_ids=tuple(row.assigned_store_scope_json),
+                reviewed_by=row.reviewed_by,
+                reviewed_at=_as_utc_opt(row.reviewed_at),
+                source=SourceKind(row.source),
+                created_at=_as_utc(row.created_at),
+            )
+
+    def create_password_reset(self, token: PasswordResetToken) -> PasswordResetToken:
+        """Persist a hashed single-use password reset token."""
+        with self._session_factory() as db:
+            db.add(
+                PasswordResetTokenORM(
+                    reset_id=token.reset_id,
+                    user_id=token.user_id,
+                    token_hash=token.token_hash,
+                    expires_at=token.expires_at,
+                    used_at=token.used_at,
+                    issued_by=token.issued_by,
+                    source=str(token.source),
+                    created_at=token.created_at,
+                )
+            )
+            db.commit()
+            return token
+
+    def get_password_reset_by_hash(self, token_hash: str) -> PasswordResetToken | None:
+        """Fetch a password reset token by its SHA-256 hash."""
+        with self._session_factory() as db:
+            row = db.scalars(
+                select(PasswordResetTokenORM).where(PasswordResetTokenORM.token_hash == token_hash)
+            ).first()
+            if row is None:
+                return None
+            return PasswordResetToken(
+                reset_id=row.reset_id,
+                user_id=row.user_id,
+                token_hash=row.token_hash,
+                expires_at=_as_utc(row.expires_at),
+                used_at=_as_utc_opt(row.used_at),
+                issued_by=row.issued_by,
+                source=SourceKind(row.source),
+                created_at=_as_utc(row.created_at),
+            )
+
+    def consume_password_reset(
+        self,
+        reset_id: str,
+        *,
+        used_at: datetime,
+    ) -> bool:
+        """Atomically consume a single-use password reset token."""
+        with self._session_factory() as db:
+            res = db.execute(
+                update(PasswordResetTokenORM)
+                .where(
+                    PasswordResetTokenORM.reset_id == reset_id,
+                    PasswordResetTokenORM.used_at.is_(None),
+                )
+                .values(used_at=used_at)
+            )
+            db.commit()
+            return bool(getattr(res, "rowcount", 0) == 1)
+
+    def set_user_password_hash(self, user_id: str, *, new_password_hash: str) -> None:
+        """Replace a user's stored Argon2id password hash."""
+        with self._session_factory() as db:
+            db.execute(
+                update(UserORM)
+                .where(UserORM.user_id == user_id)
+                .values(password_hash=new_password_hash)
+            )
+            db.commit()
 
     @staticmethod
     def _to_user(row: UserORM) -> User:

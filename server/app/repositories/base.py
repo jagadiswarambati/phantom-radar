@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from typing import Protocol
 
 from app.domain.models import (
     AccessRequest,
+    AccessRequestStatus,
     AuditEntry,
     Candidate,
     ChartSeriesPoint,
@@ -15,6 +16,7 @@ from app.domain.models import (
     FilterState,
     IngestRun,
     Invite,
+    PasswordResetToken,
     QuarantineRow,
     RecoveryTracking,
     ReorderSuggestion,
@@ -27,7 +29,7 @@ from app.domain.models import (
     User,
     Verdict,
 )
-from app.domain.scope import Scope
+from app.domain.scope import Role, Scope
 
 
 class ScopeError(PermissionError):
@@ -168,7 +170,7 @@ class AuditRepository(Protocol):
 
 
 class AuthRepository(Protocol):
-    """Authentication, session, invite, and access-request repository."""
+    """Authentication, session, invite, reset-token, and access-request repository."""
 
     def get_user_by_id(self, user_id: str) -> User | None: ...
 
@@ -178,17 +180,44 @@ class AuthRepository(Protocol):
 
     def create_user(self, user: User, store_ids: tuple[str, ...]) -> User: ...
 
+    def set_user_password_hash(self, user_id: str, *, new_password_hash: str) -> None: ...
+
     def create_session(self, session: SessionRecord) -> SessionRecord: ...
 
     def get_session_by_hash(self, session_hash: str) -> SessionRecord | None: ...
 
+    def touch_session_idle(self, session_hash: str, *, idle_expires_at: datetime) -> None: ...
+
     def revoke_session(self, session_hash: str) -> None: ...
+
+    def revoke_user_sessions(self, user_id: str) -> None: ...
 
     def create_invite(self, invite: Invite) -> Invite: ...
 
     def get_invite_by_code_hash(self, code_hash: str) -> Invite | None: ...
 
+    def mark_invite_used(self, invite_id: str, *, used_at: datetime) -> bool: ...
+
     def create_access_request(self, request: AccessRequest) -> AccessRequest: ...
+
+    def get_access_request(self, request_id: str) -> AccessRequest | None: ...
+
+    def resolve_access_request(
+        self,
+        request_id: str,
+        *,
+        status: AccessRequestStatus,
+        assigned_role: Role | None,
+        assigned_store_ids: tuple[str, ...],
+        reviewed_by: str,
+        reviewed_at: datetime,
+    ) -> AccessRequest | None: ...
+
+    def create_password_reset(self, token: PasswordResetToken) -> PasswordResetToken: ...
+
+    def get_password_reset_by_hash(self, token_hash: str) -> PasswordResetToken | None: ...
+
+    def consume_password_reset(self, reset_id: str, *, used_at: datetime) -> bool: ...
 
 
 class SystemMetadataRepository(Protocol):

@@ -40,6 +40,13 @@ class Settings(BaseSettings):
     raw_data_dir: str = Field(default="./data/raw", min_length=1, alias="RAW_DATA_DIR")
     allowed_origins: str = Field(default="http://localhost:3000", alias="ALLOWED_ORIGINS")
     cookie_secure: bool = Field(default=False, alias="COOKIE_SECURE")
+    session_idle_minutes: int = Field(default=30, ge=1, alias="SESSION_IDLE_MINUTES")
+    session_absolute_hours: int = Field(default=12, ge=1, alias="SESSION_ABSOLUTE_HOURS")
+    request_max_body_bytes: int = Field(
+        default=10 * 1024 * 1024,
+        ge=1024,
+        alias="REQUEST_MAX_BODY_BYTES",
+    )
 
 
 @lru_cache(maxsize=1)

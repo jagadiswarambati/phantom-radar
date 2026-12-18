@@ -1,4 +1,4 @@
-"""Thin API router for stores and daily ranked lists (Prompt 4B skeleton)."""
+"""API router for stores and ranked daily phantom-stockout candidate lists."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict
 
 from app.domain.scope import Scope
-from app.security.stub_auth import get_session_factory_from_app, get_stub_scope
+from app.security.policy import get_session_factory_from_app, require_scope
 from app.services.daily_list_service import DailyListService
 
 router = APIRouter(prefix="/v1", tags=["daily-list"])
@@ -67,10 +67,10 @@ def _get_service(request: Request) -> DailyListService:
 
 @router.get("/stores", response_model=StoresResponseSchema)
 async def list_stores(
-    scope: Annotated[Scope, Depends(get_stub_scope)],
+    scope: Annotated[Scope, Depends(require_scope("GET", "/v1/stores"))],
     service: Annotated[DailyListService, Depends(_get_service)],
 ) -> StoresResponseSchema:
-    """List stores visible to the current scope (STUB auth in Prompt 4B)."""
+    """List stores visible to the authenticated user's database-derived scope."""
     stores = service.list_stores(scope)
     return StoresResponseSchema(
         stores=[
@@ -89,11 +89,11 @@ async def list_stores(
 @router.get("/stores/{store_id}/daily-list", response_model=DailyListResponseSchema)
 async def get_daily_list(
     store_id: str,
-    scope: Annotated[Scope, Depends(get_stub_scope)],
+    scope: Annotated[Scope, Depends(require_scope("GET", "/v1/stores/{store_id}/daily-list"))],
     service: Annotated[DailyListService, Depends(_get_service)],
     target_date: Annotated[dt.date | None, Query(alias="date")] = None,
 ) -> DailyListResponseSchema:
-    """Return up to 20 ranked candidates for `store_id` on `date` (STUB auth in Prompt 4B)."""
+    """Return up to 20 ranked candidates for `store_id` on `date`."""
     result = service.get_daily_list(scope, store_id=store_id, target_date=target_date)
     return DailyListResponseSchema(
         store_id=result.store_id,

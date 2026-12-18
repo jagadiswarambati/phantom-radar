@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import csv
 import hashlib
-import json
 import math
 import shutil
 import uuid
@@ -16,11 +15,12 @@ from typing import Any
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from app.domain.models import AuditEntry, IngestRun, QuarantineRow, Sku, SourceKind, Store
+from app.domain.models import IngestRun, QuarantineRow, Sku, SourceKind, Store
 from app.repositories.sqlite import (
     SQLAlchemyAuditRepository,
     SQLAlchemySystemMetadataRepository,
 )
+from app.security.audit import append_audit_event
 from app.services.ingest.registry import (
     AdapterRegistry,
     SchemaMap,
@@ -238,26 +238,6 @@ def _write_ingest_report(
             lines.append(f"| {q.row_number} | {q.reason} |")
     lines.append("")
     report_path.write_text("\n".join(lines), encoding="utf-8")
-
-
-def _compute_audit_hash(
-    seq: int,
-    prev_hash: str,
-    action: str,
-    target_id: str,
-    details: dict[str, Any],
-) -> str:
-    payload = json.dumps(
-        {
-            "seq": seq,
-            "prev_hash": prev_hash,
-            "action": action,
-            "target_id": target_id,
-            "details": details,
-        },
-        sort_keys=True,
-    )
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 def ingest_file(
@@ -576,27 +556,16 @@ def ingest_file(
             raise QualityGateError(
                 "Admin quality-gate override requires an audit repository and actor user id."
             )
-        latest = audit_repo.get_latest_entry()
-        next_seq = 1 if latest is None else latest.seq + 1
-        prev_hash = "0" * 64 if latest is None else latest.entry_hash
         details = {"run_id": run_id, "violations": gate_violations, "file_sha256": file_sha256}
-        entry_hash = _compute_audit_hash(
-            next_seq, prev_hash, "ingest.quality_gate_override", run_id, details
-        )
-        audit_repo.append_entry(
-            AuditEntry(
-                audit_id=f"aud_{uuid.uuid4().hex[:12]}",
-                seq=next_seq,
-                actor_user_id=override_actor_user_id,
-                action="ingest.quality_gate_override",
-                target_type="ingest_run",
-                target_id=run_id,
-                details=details,
-                prev_hash=prev_hash,
-                entry_hash=entry_hash,
-                source=source_kind,
-                created_at=now,
-            )
+        append_audit_event(
+            audit_repo,
+            actor_user_id=override_actor_user_id,
+            action="ingest.quality_gate_override",
+            target_type="ingest_run",
+            target_id=run_id,
+            details=details,
+            source=source_kind,
+            now=now,
         )
 
     parquet_dir.mkdir(parents=True, exist_ok=True)
@@ -995,27 +964,16 @@ def ingest_r1_observations_vectorised(
                 raise QualityGateError(
                     "Admin quality-gate override requires an audit repository and actor user id."
                 )
-            latest = audit_repo.get_latest_entry()
-            next_seq = 1 if latest is None else latest.seq + 1
-            prev_hash = "0" * 64 if latest is None else latest.entry_hash
             details = {"run_id": run_id, "violations": gate_violations, "file_sha256": file_sha256}
-            entry_hash = _compute_audit_hash(
-                next_seq, prev_hash, "ingest.quality_gate_override", run_id, details
-            )
-            audit_repo.append_entry(
-                AuditEntry(
-                    audit_id=f"aud_{uuid.uuid4().hex[:12]}",
-                    seq=next_seq,
-                    actor_user_id=override_actor_user_id,
-                    action="ingest.quality_gate_override",
-                    target_type="ingest_run",
-                    target_id=run_id,
-                    details=details,
-                    prev_hash=prev_hash,
-                    entry_hash=entry_hash,
-                    source=source_kind,
-                    created_at=now,
-                )
+            append_audit_event(
+                audit_repo,
+                actor_user_id=override_actor_user_id,
+                action="ingest.quality_gate_override",
+                target_type="ingest_run",
+                target_id=run_id,
+                details=details,
+                source=source_kind,
+                now=now,
             )
 
         # Write canonical Parquet via DuckDB Relation -> Arrow table (zero extra copy)

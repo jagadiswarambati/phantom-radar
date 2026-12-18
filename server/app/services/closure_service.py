@@ -2,14 +2,11 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 import uuid
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
-from typing import Any
 
 from engine.closure import (
     RecoveryObservation,
@@ -35,6 +32,7 @@ from app.domain.models import (
 )
 from app.domain.scope import Scope
 from app.repositories.base import AuditRepository, StoreScopedRepository
+from app.security.audit import append_audit_event as _append_audit
 
 
 class UndoWindowExpiredError(ValueError):
@@ -76,72 +74,6 @@ class WeeklyHealthResult:
 
     record: StoreHealthWeekly
     digest: StoreHealthDigest
-
-
-def _compute_audit_hash(
-    *,
-    seq: int,
-    prev_hash: str,
-    action: str,
-    target_type: str,
-    target_id: str,
-    details: dict[str, Any],
-    created_at: datetime,
-) -> str:
-    body = json.dumps(
-        {
-            "seq": seq,
-            "prev_hash": prev_hash,
-            "action": action,
-            "target_type": target_type,
-            "target_id": target_id,
-            "details": details,
-            "created_at": created_at.isoformat(),
-        },
-        sort_keys=True,
-        separators=(",", ":"),
-    )
-    return hashlib.sha256(body.encode("utf-8")).hexdigest()
-
-
-def _append_audit(
-    audit_repo: AuditRepository,
-    *,
-    actor_user_id: str | None,
-    action: str,
-    target_type: str,
-    target_id: str,
-    details: dict[str, Any],
-    source: SourceKind,
-    now: datetime,
-) -> AuditEntry:
-    latest = audit_repo.get_latest_entry()
-    seq = 1 if latest is None else latest.seq + 1
-    prev_hash = ("0" * 64) if latest is None else latest.entry_hash
-    entry_hash = _compute_audit_hash(
-        seq=seq,
-        prev_hash=prev_hash,
-        action=action,
-        target_type=target_type,
-        target_id=target_id,
-        details=details,
-        created_at=now,
-    )
-    return audit_repo.append_entry(
-        AuditEntry(
-            audit_id=f"aud_{uuid.uuid4().hex[:16]}",
-            seq=seq,
-            actor_user_id=actor_user_id,
-            action=action,
-            target_type=target_type,
-            target_id=target_id,
-            details=details,
-            prev_hash=prev_hash,
-            entry_hash=entry_hash,
-            source=source,
-            created_at=now,
-        )
-    )
 
 
 def _reverted_verdict_ids(audit_repo: AuditRepository) -> set[str]:

@@ -563,3 +563,30 @@ class SessionORM(Base):
     metadata_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     source: Mapped[str] = mapped_column(String(16), nullable=False, default="synthetic")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class PasswordResetTokenORM(Base):
+    """Admin-issued single-use password reset tokens (stored strictly as hashes)."""
+
+    __tablename__ = "password_reset_tokens"
+    __table_args__ = (
+        Index("ix_password_reset_user_id", "user_id"),
+        CheckConstraint(SOURCE_CHECK, name="ck_password_reset_tokens_source"),
+    )
+
+    reset_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(
+        String(64),
+        ForeignKey("users.user_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    token_hash: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    issued_by: Mapped[str] = mapped_column(
+        String(64),
+        ForeignKey("users.user_id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    source: Mapped[str] = mapped_column(String(16), nullable=False, default="synthetic")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

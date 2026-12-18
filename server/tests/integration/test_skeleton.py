@@ -9,6 +9,7 @@ from pathlib import Path
 
 from app.main import create_app
 from app.repositories.sqlite import create_session_factory
+from cli.create_admin import create_admin_interactive
 from cli.detect_basic import run_detect_basic
 from cli.submit import run_submit
 from engine.baseline import BaselineConfig, BaselineObservation, score_store_observations
@@ -149,7 +150,24 @@ def test_submit_and_daily_list_api_end_to_end(tmp_path: Path) -> None:
         use_sample=True,
     )
     sf = create_session_factory(db_url)
+    prompts = iter(["skeleton_admin"])
+    secrets = iter(["Skeleton!Admin#2026", "Skeleton!Admin#2026"])
+    create_admin_interactive(
+        sf,
+        prompt_fn=lambda _p: next(prompts),
+        secret_fn=lambda _p: next(secrets),
+    )
     with TestClient(create_app(session_factory=sf)) as client:
+        assert client.get("/v1/stores").status_code == 401
+        login_resp = client.post(
+            "/v1/auth/login",
+            json={"username": "skeleton_admin", "password": "Skeleton!Admin#2026"},
+            headers={
+                "Origin": "http://localhost:3000",
+                "X-Requested-With": "XMLHttpRequest",
+            },
+        )
+        assert login_resp.status_code == 200
         stores_resp = client.get("/v1/stores")
         assert stores_resp.status_code == 200
         stores_data = stores_resp.json()["stores"]
