@@ -15,14 +15,23 @@ import {
 } from "@/lib/data";
 
 export type AppNavPath =
-  "/app" | "/app/analytics" | "/app/about" | "/app/sku" | "/app/architecture";
+  | "/app"
+  | "/app/analytics"
+  | "/app/impact"
+  | "/app/about"
+  | "/app/sku"
+  | "/app/architecture";
 
 interface AppShellProps {
   children: ReactNode;
   activePath?: AppNavPath;
 }
 
-function NavIcon({ kind }: { kind: "today" | "analytics" | "about" | "arch" }) {
+function NavIcon({
+  kind,
+}: {
+  kind: "today" | "analytics" | "impact" | "about" | "arch";
+}) {
   if (kind === "today") {
     return (
       <svg
@@ -56,6 +65,22 @@ function NavIcon({ kind }: { kind: "today" | "analytics" | "about" | "arch" }) {
         <rect x="4.5" y="10" width="2.5" height="6.5" rx="0.5" />
         <rect x="8.75" y="6.5" width="2.5" height="10" rx="0.5" />
         <rect x="13" y="4" width="2.5" height="12.5" rx="0.5" />
+      </svg>
+    );
+  }
+  if (kind === "impact") {
+    return (
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 20 20"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="h-[18px] w-[18px] shrink-0"
+      >
+        <path d="M5.5 4.5h9M5.5 8h9M10 4.5a3.2 3.2 0 0 1 0 6.4H6.5L13.5 16" />
       </svg>
     );
   }
@@ -96,18 +121,20 @@ function NavIcon({ kind }: { kind: "today" | "analytics" | "about" | "arch" }) {
 }
 
 const PRIMARY_NAV: ReadonlyArray<{
-  href: "/app" | "/app/analytics" | "/app/about";
+  href: "/app" | "/app/analytics" | "/app/impact" | "/app/about";
   label: string;
-  icon: "today" | "analytics" | "about";
+  icon: "today" | "analytics" | "impact" | "about";
 }> = [
   { href: "/app", label: "Today's 20", icon: "today" },
   { href: "/app/analytics", label: "Analytics", icon: "analytics" },
+  { href: "/app/impact", label: "Impact (₹)", icon: "impact" },
   { href: "/app/about", label: "How it works & Evidence", icon: "about" },
 ];
 
 const ROUTE_TITLES: Record<AppNavPath, string> = {
   "/app": "Today's 20",
   "/app/analytics": "Analytics",
+  "/app/impact": "Impact (₹)",
   "/app/about": "How it works & Evidence",
   "/app/sku": "SKU Detail",
   "/app/architecture": "Architecture",
