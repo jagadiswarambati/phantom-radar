@@ -121,7 +121,15 @@ export function useTheme(): ThemeContextValue {
   return useContext(ThemeContext);
 }
 
-export function ThemeToggle({ className = "" }: { className?: string }) {
+export function ThemeToggle({
+  className = "",
+  compact = false,
+  testId = "theme-toggle",
+}: {
+  className?: string;
+  compact?: boolean;
+  testId?: string;
+}) {
   const { preference, resolvedTheme, cyclePreference } = useTheme();
 
   const nextLabel =
@@ -140,21 +148,26 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
         ? "Dark"
         : "Light";
 
+  const ariaLabel = `Color theme: ${preference} (currently ${resolvedTheme}). Switch to ${nextLabel} mode.`;
+
   return (
     <button
       type="button"
-      data-testid="theme-toggle"
+      data-testid={testId}
       data-theme-mode={preference}
       data-resolved-theme={resolvedTheme}
       onClick={cyclePreference}
-      aria-label={`Color theme: ${preference} (currently ${resolvedTheme}). Switch to ${nextLabel} mode.`}
-      className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--bg-paper-warm)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] ${className}`}
+      title={ariaLabel}
+      aria-label={ariaLabel}
+      className={`inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--bg-paper-warm)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] ${
+        compact ? "px-2.5" : "px-3"
+      } ${className}`}
     >
       {resolvedTheme === "dark" ? (
         <svg
           aria-hidden="true"
           viewBox="0 0 20 20"
-          className="h-4 w-4 text-[var(--sunflower)]"
+          className="h-4 w-4 shrink-0 text-[var(--sunflower)]"
           fill="currentColor"
         >
           <path d="M10 2a1 1 0 0 1 1 1v1.2a1 1 0 1 1-2 0V3a1 1 0 0 1 1-1Zm0 12.8a1 1 0 0 1 1 1V17a1 1 0 1 1-2 0v-1.2a1 1 0 0 1 1-1ZM4.22 4.22a1 1 0 0 1 1.42 0l.85.85a1 1 0 1 1-1.42 1.42l-.85-.85a1 1 0 0 1 0-1.42Zm9.29 9.29a1 1 0 0 1 1.42 0l.85.85a1 1 0 1 1-1.42 1.42l-.85-.85a1 1 0 0 1 0-1.42ZM2 10a1 1 0 0 1 1-1h1.2a1 1 0 1 1 0 2H3a1 1 0 0 1-1-1Zm12.8 0a1 1 0 0 1 1-1H17a1 1 0 1 1 0 2h-1.2a1 1 0 0 1-1-1ZM5.07 13.51a1 1 0 0 1 1.42 1.42l-.85.85a1 1 0 1 1-1.42-1.42l.85-.85Zm8.44-8.44a1 1 0 0 1 1.42-1.42l.85.85a1 1 0 1 1-1.42 1.42l-.85-.85ZM10 6.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7Z" />
@@ -163,13 +176,13 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
         <svg
           aria-hidden="true"
           viewBox="0 0 20 20"
-          className="h-4 w-4 text-[var(--ink)]"
+          className="h-4 w-4 shrink-0 text-[var(--ink)]"
           fill="currentColor"
         >
           <path d="M15.86 12.92A6.5 6.5 0 0 1 7.08 4.14a.75.75 0 0 0-.96-.96A8 8 0 1 0 16.82 13.88a.75.75 0 0 0-.96-.96Z" />
         </svg>
       )}
-      <span>{displayLabel}</span>
+      {!compact ? <span>{displayLabel}</span> : null}
     </button>
   );
 }
