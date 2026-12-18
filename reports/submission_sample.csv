@@ -5728,37 +5728,37 @@ date,store_id,sku_id,rank,confidence,reason,predicted_type
 2026-09-07,S002,SKU0002,7,0.0000,"Insufficient evidence: 63d silent, ~0.00/d expected.",delisted
 2026-09-07,S002,SKU0018,8,0.0000,"Insufficient evidence: 28d silent, ~0.00/d expected.",delisted
 2026-09-07,S002,SKU0027,9,0.0000,"0 sales for 26d with 1 frozen on hand (~0.3/d, ~1.9 lost; 88% score)",delisted
-2026-09-07,S002,SKU0032,10,0.0000,"0 sales for 17d with 1 frozen on hand (~0.3/d, ~1.8 lost; 93% score)",delisted
-2026-09-07,S002,SKU0036,11,0.0000,"Likely delisted/range reset: 0 sales for 13d, 1 on hand; peer ratio 0.00.",delisted
-2026-09-07,S002,SKU0024,12,0.0000,"Insufficient evidence: 18d silent, ~0.00/d expected.",delisted
-2026-09-07,S002,SKU0019,13,0.0000,"0 sales for 7d with 1 frozen on hand (~0.3/d, ~1.2 lost; 27% score)",delisted
-2026-09-07,S002,SKU0022,14,0.0000,"Likely delisted/range reset: 0 sales for 8d, 1 on hand; peer ratio 0.00.",delisted
-2026-09-07,S002,SKU0037,15,0.0000,"Insufficient evidence: 14d silent, ~0.31/d expected.",delisted
-2026-09-07,S002,SKU0016,16,0.0000,"Likely delisted/range reset: 0 sales for 13d, 1 on hand; peer ratio 0.00.",delisted
-2026-09-07,S002,SKU0034,17,0.0000,"Insufficient evidence: 5d silent, ~0.28/d expected.",delisted
-2026-09-07,S002,SKU0039,18,0.0000,"0 sales for 20d with 1 frozen on hand (~0.4/d, ~0.7 lost; 93% score)",delisted
-2026-09-07,S002,SKU0017,19,0.0000,"Insufficient evidence: 16d silent, ~0.26/d expected.",delisted
-2026-09-07,S002,SKU0014,20,0.0000,Demand drop: 0 sales for 2d (~0.4/d); chain trend 0.87.,delisted
-2026-09-07,S003,SKU0032,1,0.0000,"0 sales for 28d with 1 frozen on hand (~0.4/d, ~8.2 lost; 100% score)",delisted
-2026-09-07,S003,SKU0002,2,0.0000,"Insufficient evidence: 57d silent, ~0.18/d expected.",delisted
-2026-09-07,S003,SKU0014,3,0.0000,"Hypothesis (misplaced): 0 sales for 9d, 1 on hand; sibling +39%.",delisted
-2026-09-07,S003,SKU0023,4,0.0000,"0 sales for 27d with 1 frozen on hand (~0.3/d, ~2.2 lost; 90% score)",delisted
-2026-09-07,S003,SKU0036,5,0.0000,"Likely delisted/range reset: 0 sales for 8d, 1 on hand; peer ratio 0.00.",delisted
-2026-09-07,S003,SKU0008,6,0.0000,"Insufficient evidence: 49d silent, ~0.00/d expected.",delisted
-2026-09-07,S003,SKU0013,7,0.0000,Demand drop: 0 sales for 12d (~0.3/d); chain trend 0.87.,delisted
-2026-09-07,S003,SKU0037,8,0.0000,"Likely delisted/range reset: 0 sales for 13d, 1 on hand; peer ratio 0.00.",delisted
-2026-09-07,S003,SKU0022,9,0.0000,"Likely delisted/range reset: 0 sales for 8d, 1 on hand; peer ratio 0.00.",delisted
-2026-09-07,S003,SKU0033,10,0.0000,"Insufficient evidence: 7d silent, ~0.21/d expected.",delisted
-2026-09-07,S003,SKU0011,11,0.0000,"Insufficient evidence: 20d silent, ~0.20/d expected.",delisted
-2026-09-07,S003,SKU0006,12,0.0000,"Insufficient evidence: 6d silent, ~0.29/d expected.",delisted
-2026-09-07,S003,SKU0009,13,0.0000,"Insufficient evidence: 15d silent, ~0.21/d expected.",delisted
-2026-09-07,S003,SKU0031,14,0.0000,"Insufficient evidence: 7d silent, ~0.25/d expected.",delisted
-2026-09-07,S003,SKU0028,15,0.0000,"Insufficient evidence: 3d silent, ~0.00/d expected.",delisted
-2026-09-07,S003,SKU0017,16,0.0000,"Insufficient evidence: 4d silent, ~0.19/d expected.",delisted
-2026-09-07,S003,SKU0030,17,0.0000,"Insufficient evidence: 1d silent, ~0.36/d expected.",delisted
-2026-09-07,S003,SKU0007,18,0.0000,"Insufficient evidence: 7d silent, ~0.16/d expected.",delisted
-2026-09-07,S003,SKU0016,19,0.0000,"Likely delisted/range reset: 0 sales for 7d, 1 on hand; peer ratio 0.00.",delisted
-2026-09-07,S003,SKU0020,20,0.0000,"Insufficient evidence: 7d silent, ~0.17/d expected.",delisted
+2026-09-07,S002,SKU0036,10,0.0000,"Likely delisted/range reset: 0 sales for 13d, 1 on hand; peer ratio 0.00.",delisted
+2026-09-07,S002,SKU0024,11,0.0000,"Insufficient evidence: 18d silent, ~0.00/d expected.",delisted
+2026-09-07,S002,SKU0019,12,0.0000,"0 sales for 7d with 1 frozen on hand (~0.3/d, ~1.2 lost; 27% score)",delisted
+2026-09-07,S002,SKU0022,13,0.0000,"Likely delisted/range reset: 0 sales for 8d, 1 on hand; peer ratio 0.00.",delisted
+2026-09-07,S002,SKU0037,14,0.0000,"Insufficient evidence: 14d silent, ~0.31/d expected.",delisted
+2026-09-07,S002,SKU0016,15,0.0000,"Likely delisted/range reset: 0 sales for 13d, 1 on hand; peer ratio 0.00.",delisted
+2026-09-07,S002,SKU0034,16,0.0000,"Insufficient evidence: 5d silent, ~0.28/d expected.",delisted
+2026-09-07,S002,SKU0039,17,0.0000,"0 sales for 20d with 1 frozen on hand (~0.4/d, ~0.7 lost; 93% score)",delisted
+2026-09-07,S002,SKU0017,18,0.0000,"Insufficient evidence: 16d silent, ~0.26/d expected.",delisted
+2026-09-07,S002,SKU0014,19,0.0000,Demand drop: 0 sales for 2d (~0.4/d); chain trend 0.87.,delisted
+2026-09-07,S002,SKU0013,20,0.0000,"Likely delisted/range reset: 0 sales for 5d, 1 on hand; peer ratio 0.00.",delisted
+2026-09-07,S003,SKU0002,1,0.0000,"Insufficient evidence: 57d silent, ~0.18/d expected.",delisted
+2026-09-07,S003,SKU0014,2,0.0000,"Hypothesis (misplaced): 0 sales for 9d, 1 on hand; sibling +39%.",delisted
+2026-09-07,S003,SKU0023,3,0.0000,"0 sales for 27d with 1 frozen on hand (~0.3/d, ~2.2 lost; 90% score)",delisted
+2026-09-07,S003,SKU0036,4,0.0000,"Likely delisted/range reset: 0 sales for 8d, 1 on hand; peer ratio 0.00.",delisted
+2026-09-07,S003,SKU0008,5,0.0000,"Insufficient evidence: 49d silent, ~0.00/d expected.",delisted
+2026-09-07,S003,SKU0013,6,0.0000,Demand drop: 0 sales for 12d (~0.3/d); chain trend 0.87.,delisted
+2026-09-07,S003,SKU0037,7,0.0000,"Likely delisted/range reset: 0 sales for 13d, 1 on hand; peer ratio 0.00.",delisted
+2026-09-07,S003,SKU0022,8,0.0000,"Likely delisted/range reset: 0 sales for 8d, 1 on hand; peer ratio 0.00.",delisted
+2026-09-07,S003,SKU0033,9,0.0000,"Insufficient evidence: 7d silent, ~0.21/d expected.",delisted
+2026-09-07,S003,SKU0011,10,0.0000,"Insufficient evidence: 20d silent, ~0.20/d expected.",delisted
+2026-09-07,S003,SKU0006,11,0.0000,"Insufficient evidence: 6d silent, ~0.29/d expected.",delisted
+2026-09-07,S003,SKU0009,12,0.0000,"Insufficient evidence: 15d silent, ~0.21/d expected.",delisted
+2026-09-07,S003,SKU0031,13,0.0000,"Insufficient evidence: 7d silent, ~0.25/d expected.",delisted
+2026-09-07,S003,SKU0028,14,0.0000,"Insufficient evidence: 3d silent, ~0.00/d expected.",delisted
+2026-09-07,S003,SKU0017,15,0.0000,"Insufficient evidence: 4d silent, ~0.19/d expected.",delisted
+2026-09-07,S003,SKU0030,16,0.0000,"Insufficient evidence: 1d silent, ~0.36/d expected.",delisted
+2026-09-07,S003,SKU0007,17,0.0000,"Insufficient evidence: 7d silent, ~0.16/d expected.",delisted
+2026-09-07,S003,SKU0016,18,0.0000,"Likely delisted/range reset: 0 sales for 7d, 1 on hand; peer ratio 0.00.",delisted
+2026-09-07,S003,SKU0020,19,0.0000,"Insufficient evidence: 7d silent, ~0.17/d expected.",delisted
+2026-09-07,S003,SKU0015,20,0.0000,"Insufficient evidence: 2d silent, ~0.34/d expected.",delisted
 2026-09-08,S001,SKU0004,1,0.0000,"0 sales for 35d with 1 frozen on hand (~0.4/d, ~6.2 lost; 100% score)",delisted
 2026-09-08,S001,SKU0002,2,0.0000,"Insufficient evidence: 83d silent, ~0.00/d expected.",delisted
 2026-09-08,S001,SKU0029,3,0.0000,"0 sales for 12d with 1 frozen on hand (~0.4/d, ~3.9 lost; 63% score)",delisted
@@ -5787,38 +5787,38 @@ date,store_id,sku_id,rank,confidence,reason,predicted_type
 2026-09-08,S002,SKU0002,6,0.0000,"Insufficient evidence: 64d silent, ~0.00/d expected.",delisted
 2026-09-08,S002,SKU0018,7,0.0000,"Insufficient evidence: 29d silent, ~0.00/d expected.",delisted
 2026-09-08,S002,SKU0027,8,0.0000,"0 sales for 27d with 1 frozen on hand (~0.3/d, ~1.9 lost; 91% score)",delisted
-2026-09-08,S002,SKU0032,9,0.0000,"0 sales for 18d with 1 frozen on hand (~0.4/d, ~1.9 lost; 95% score)",delisted
-2026-09-08,S002,SKU0019,10,0.0000,"0 sales for 8d with 1 frozen on hand (~0.4/d, ~1.4 lost; 33% score)",delisted
-2026-09-08,S002,SKU0024,11,0.0000,"Insufficient evidence: 19d silent, ~0.00/d expected.",delisted
-2026-09-08,S002,SKU0022,12,0.0000,"Likely delisted/range reset: 0 sales for 9d, 1 on hand; peer ratio 0.00.",delisted
-2026-09-08,S002,SKU0016,13,0.0000,"Likely delisted/range reset: 0 sales for 14d, 1 on hand; peer ratio 0.00.",delisted
-2026-09-08,S002,SKU0014,14,0.0000,Demand drop: 0 sales for 3d (~0.5/d); chain trend 0.87.,delisted
-2026-09-08,S002,SKU0039,15,0.0000,"0 sales for 21d with 1 frozen on hand (~0.3/d, ~0.8 lost; 95% score)",delisted
-2026-09-08,S002,SKU0025,16,0.0000,"Insufficient evidence: 6d silent, ~0.27/d expected.",delisted
-2026-09-08,S002,SKU0017,17,0.0000,"0 sales for 17d with 1 frozen on hand (~0.3/d, ~0.6 lost; 27% score)",delisted
-2026-09-08,S002,SKU0010,18,0.0000,"Insufficient evidence: 4d silent, ~0.46/d expected.",delisted
-2026-09-08,S002,SKU0008,19,0.0000,"Insufficient evidence: 5d silent, ~0.00/d expected.",delisted
-2026-09-08,S002,SKU0015,20,0.0000,"Likely delisted/range reset: 0 sales for 5d, 1 on hand; peer ratio 0.00.",delisted
-2026-09-08,S003,SKU0032,1,0.0000,"0 sales for 28d with 1 frozen on hand (~0.4/d, ~8.2 lost; 100% score)",delisted
-2026-09-08,S003,SKU0002,2,0.0000,"Insufficient evidence: 57d silent, ~0.22/d expected.",delisted
-2026-09-08,S003,SKU0014,3,0.0000,"Hypothesis (misplaced): 0 sales for 9d, 1 on hand; sibling +67%.",delisted
-2026-09-08,S003,SKU0023,4,0.0000,"0 sales for 27d with 1 frozen on hand (~0.3/d, ~2.2 lost; 90% score)",delisted
-2026-09-08,S003,SKU0036,5,0.0000,"Hypothesis (misplaced): 0 sales for 8d, 1 on hand; sibling +25%.",delisted
-2026-09-08,S003,SKU0008,6,0.0000,"Insufficient evidence: 49d silent, ~0.00/d expected.",delisted
-2026-09-08,S003,SKU0013,7,0.0000,"0 sales for 12d with 1 frozen on hand (~0.5/d, ~1.5 lost; 64% score)",delisted
-2026-09-08,S003,SKU0037,8,0.0000,"0 sales for 13d with 1 frozen on hand (~0.4/d, ~1.1 lost; 71% score)",delisted
-2026-09-08,S003,SKU0022,9,0.0000,"Likely delisted/range reset: 0 sales for 8d, 1 on hand; peer ratio 0.00.",delisted
-2026-09-08,S003,SKU0033,10,0.0000,"Insufficient evidence: 7d silent, ~0.29/d expected.",delisted
-2026-09-08,S003,SKU0011,11,0.0000,"Insufficient evidence: 20d silent, ~0.14/d expected.",delisted
-2026-09-08,S003,SKU0006,12,0.0000,"Insufficient evidence: 6d silent, ~0.28/d expected.",delisted
-2026-09-08,S003,SKU0009,13,0.0000,"Insufficient evidence: 15d silent, ~0.19/d expected.",delisted
-2026-09-08,S003,SKU0031,14,0.0000,"Insufficient evidence: 7d silent, ~0.15/d expected.",delisted
-2026-09-08,S003,SKU0028,15,0.0000,"Insufficient evidence: 3d silent, ~0.00/d expected.",delisted
-2026-09-08,S003,SKU0017,16,0.0000,"Insufficient evidence: 4d silent, ~0.18/d expected.",delisted
-2026-09-08,S003,SKU0030,17,0.0000,"Insufficient evidence: 1d silent, ~0.32/d expected.",delisted
-2026-09-08,S003,SKU0007,18,0.0000,"Insufficient evidence: 7d silent, ~0.18/d expected.",delisted
-2026-09-08,S003,SKU0016,19,0.0000,"Likely delisted/range reset: 0 sales for 7d, 1 on hand; peer ratio 0.00.",delisted
-2026-09-08,S003,SKU0020,20,0.0000,"Insufficient evidence: 7d silent, ~0.24/d expected.",delisted
+2026-09-08,S002,SKU0019,9,0.0000,"0 sales for 8d with 1 frozen on hand (~0.4/d, ~1.4 lost; 33% score)",delisted
+2026-09-08,S002,SKU0024,10,0.0000,"Insufficient evidence: 19d silent, ~0.00/d expected.",delisted
+2026-09-08,S002,SKU0022,11,0.0000,"Likely delisted/range reset: 0 sales for 9d, 1 on hand; peer ratio 0.00.",delisted
+2026-09-08,S002,SKU0016,12,0.0000,"Likely delisted/range reset: 0 sales for 14d, 1 on hand; peer ratio 0.00.",delisted
+2026-09-08,S002,SKU0014,13,0.0000,Demand drop: 0 sales for 3d (~0.5/d); chain trend 0.87.,delisted
+2026-09-08,S002,SKU0039,14,0.0000,"0 sales for 21d with 1 frozen on hand (~0.3/d, ~0.8 lost; 95% score)",delisted
+2026-09-08,S002,SKU0025,15,0.0000,"Insufficient evidence: 6d silent, ~0.27/d expected.",delisted
+2026-09-08,S002,SKU0017,16,0.0000,"0 sales for 17d with 1 frozen on hand (~0.3/d, ~0.6 lost; 27% score)",delisted
+2026-09-08,S002,SKU0010,17,0.0000,"Insufficient evidence: 4d silent, ~0.46/d expected.",delisted
+2026-09-08,S002,SKU0008,18,0.0000,"Insufficient evidence: 5d silent, ~0.00/d expected.",delisted
+2026-09-08,S002,SKU0015,19,0.0000,"Likely delisted/range reset: 0 sales for 5d, 1 on hand; peer ratio 0.00.",delisted
+2026-09-08,S002,SKU0020,20,0.0000,"Insufficient evidence: 5d silent, ~0.36/d expected.",delisted
+2026-09-08,S003,SKU0002,1,0.0000,"Insufficient evidence: 57d silent, ~0.22/d expected.",delisted
+2026-09-08,S003,SKU0014,2,0.0000,"Hypothesis (misplaced): 0 sales for 9d, 1 on hand; sibling +67%.",delisted
+2026-09-08,S003,SKU0023,3,0.0000,"0 sales for 27d with 1 frozen on hand (~0.3/d, ~2.2 lost; 90% score)",delisted
+2026-09-08,S003,SKU0036,4,0.0000,"Hypothesis (misplaced): 0 sales for 8d, 1 on hand; sibling +25%.",delisted
+2026-09-08,S003,SKU0008,5,0.0000,"Insufficient evidence: 49d silent, ~0.00/d expected.",delisted
+2026-09-08,S003,SKU0013,6,0.0000,"0 sales for 12d with 1 frozen on hand (~0.5/d, ~1.5 lost; 64% score)",delisted
+2026-09-08,S003,SKU0037,7,0.0000,"0 sales for 13d with 1 frozen on hand (~0.4/d, ~1.1 lost; 71% score)",delisted
+2026-09-08,S003,SKU0022,8,0.0000,"Likely delisted/range reset: 0 sales for 8d, 1 on hand; peer ratio 0.00.",delisted
+2026-09-08,S003,SKU0033,9,0.0000,"Insufficient evidence: 7d silent, ~0.29/d expected.",delisted
+2026-09-08,S003,SKU0011,10,0.0000,"Insufficient evidence: 20d silent, ~0.14/d expected.",delisted
+2026-09-08,S003,SKU0006,11,0.0000,"Insufficient evidence: 6d silent, ~0.28/d expected.",delisted
+2026-09-08,S003,SKU0009,12,0.0000,"Insufficient evidence: 15d silent, ~0.19/d expected.",delisted
+2026-09-08,S003,SKU0031,13,0.0000,"Insufficient evidence: 7d silent, ~0.15/d expected.",delisted
+2026-09-08,S003,SKU0028,14,0.0000,"Insufficient evidence: 3d silent, ~0.00/d expected.",delisted
+2026-09-08,S003,SKU0017,15,0.0000,"Insufficient evidence: 4d silent, ~0.18/d expected.",delisted
+2026-09-08,S003,SKU0030,16,0.0000,"Insufficient evidence: 1d silent, ~0.32/d expected.",delisted
+2026-09-08,S003,SKU0007,17,0.0000,"Insufficient evidence: 7d silent, ~0.18/d expected.",delisted
+2026-09-08,S003,SKU0016,18,0.0000,"Likely delisted/range reset: 0 sales for 7d, 1 on hand; peer ratio 0.00.",delisted
+2026-09-08,S003,SKU0020,19,0.0000,"Insufficient evidence: 7d silent, ~0.24/d expected.",delisted
+2026-09-08,S003,SKU0015,20,0.0000,"Insufficient evidence: 2d silent, ~0.35/d expected.",delisted
 2026-09-09,S001,SKU0004,1,0.0000,"0 sales for 36d with 1 frozen on hand (~0.4/d, ~6.4 lost; 100% score)",delisted
 2026-09-09,S001,SKU0002,2,0.0000,"Insufficient evidence: 84d silent, ~0.00/d expected.",delisted
 2026-09-09,S001,SKU0029,3,0.0000,"0 sales for 13d with 1 frozen on hand (~0.4/d, ~4.2 lost; 70% score)",delisted

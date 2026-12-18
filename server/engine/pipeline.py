@@ -49,6 +49,10 @@ from engine.reasons import build_reason
 from engine.typology import classify_candidate, to_official_predicted_type
 
 
+def _empty_evidence() -> dict[str, Any]:
+    return {}
+
+
 @dataclass(frozen=True)
 class EngineCandidate:
     """Single ranked alert emitted by the pure detection pipeline."""
@@ -66,7 +70,7 @@ class EngineCandidate:
     expected_lost_units: float
     last_on_hand: float
     predicted_type: str = ""
-    evidence: dict[str, Any] = field(default_factory=dict)
+    evidence: dict[str, Any] = field(default_factory=_empty_evidence)
     is_hypothesis: bool = False
     is_decoy: bool = False
 
@@ -131,6 +135,9 @@ def _prepare_candidate_payload(
     exp_rounded = round(exp_daily, 3)
     oh_rounded = round(oh_val, 2)
 
+    ev_dict: dict[str, Any]
+    disabled_feats: dict[str, str]
+    category_val: str | None
     if feature_context is not None:
         feat_res = extract_candidate_features(
             ctx=feature_context,
@@ -143,7 +150,7 @@ def _prepare_candidate_payload(
             posterior_phantom=round(p_ws, 4),
             abstain=bool(abstain[k]),
         )
-        ev_dict: dict[str, Any] = dict(feat_res.values)
+        ev_dict = dict(feat_res.values)
         disabled_feats = dict(feat_res.disabled_features)
         category_val = feature_context.sku_categories[k]
     else:
@@ -534,7 +541,7 @@ def run_store_pipeline(
                         max_items=cfg.max_per_store_day,
                         config=cfg,
                     )
-                    day_cands = []
+                    day_cands: list[EngineCandidate] = []
                     for ch in choices:
                         oi = ch.orig_idx
                         ev = dict(batch.evidence_dicts[oi])

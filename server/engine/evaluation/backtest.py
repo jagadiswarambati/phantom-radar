@@ -1049,11 +1049,12 @@ def run_layer_ablations(
     )
     sys_off_cfg = EngineConfig(**{**cfg_full.__dict__, "systemic_router_enabled": False})
 
+    base_sys_map = sys_res.systemic_skus_by_date if cfg_full.systemic_router_enabled else None
     variants_with_sys: list[
         tuple[str, EngineConfig, bool, bool, Mapping[date, AbstractSet[str]] | None]
     ] = []
     for name, v_cfg, use_ch, use_pre in variants:
-        variants_with_sys.append((name, v_cfg, use_ch, use_pre, None))
+        variants_with_sys.append((name, v_cfg, use_ch, use_pre, base_sys_map))
     variants_with_sys.append(
         (
             f"+ Systemic router ON (share>={cal_sys.share_threshold:.2f}, "

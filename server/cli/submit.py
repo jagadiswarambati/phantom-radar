@@ -11,7 +11,7 @@ import subprocess
 import sys
 import tempfile
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -19,6 +19,15 @@ import duckdb
 import numpy as np
 import yaml
 from app.settings import resolve_r1_data_dir
+from cli._r1_io import (
+    load_master_metadata as _load_master_metadata,
+)
+from cli._r1_io import (
+    load_sku_margins as _load_sku_margins,
+)
+from cli._r1_io import (
+    load_store_arrays as _load_store_arrays,
+)
 from engine.config import EngineConfig
 from engine.demand import ChainSignalAccumulator
 from engine.evaluation.local_scorer import (
@@ -37,7 +46,16 @@ from engine.systemic import (
     collect_store_morning_systemic_inputs,
 )
 from engine.typology import to_official_predicted_type
-from numpy.typing import NDArray
+
+from cli._r1_io import (
+    load_master_metadata as _load_master_metadata,
+)
+from cli._r1_io import (
+    load_sku_margins as _load_sku_margins,
+)
+from cli._r1_io import (
+    load_store_arrays as _load_store_arrays,
+)
 
 CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 
@@ -197,93 +215,6 @@ def _has_trainable_truth(
     return False
 
 
-def _load_master_metadata(
-    data_dir: Path,
-    *,
-    use_sample: bool,
-) -> tuple[dict[str, str], dict[str, str]]:
-    store_formats: dict[str, str] = {}
-    sku_categories: dict[str, str] = {}
-
-    store_file = data_dir / ("stores_sample.csv" if use_sample else "store_master.csv")
-    if store_file.is_file():
-        with store_file.open("r", encoding="utf-8", newline="") as handle:
-            for row in csv.DictReader(handle):
-                sid = str(row.get("store_id", "")).strip()
-                fmt = str(row.get("format") or row.get("store_format") or "Market").strip()
-                if sid:
-                    store_formats[sid] = fmt
-
-    sku_file = data_dir / ("skus_sample.csv" if use_sample else "sku_master.csv")
-    if sku_file.is_file():
-        with sku_file.open("r", encoding="utf-8", newline="") as handle:
-            for row in csv.DictReader(handle):
-                kid = str(row.get("sku_id", "")).strip()
-                cat = str(row.get("category") or "").strip()
-                if kid and cat:
-                    sku_categories[kid] = cat
-
-    return store_formats, sku_categories
-
-
-def _load_sku_margins(data_dir: Path, *, use_sample: bool) -> dict[str, float]:
-    """Load `unit_margin_inr` from `sku_master.csv` when available (used by business mode)."""
-    margins: dict[str, float] = {}
-    sku_file = data_dir / ("skus_sample.csv" if use_sample else "sku_master.csv")
-    if sku_file.is_file():
-        with sku_file.open("r", encoding="utf-8", newline="") as handle:
-            for row in csv.DictReader(handle):
-                kid = str(row.get("sku_id", "")).strip()
-                raw_m = row.get("unit_margin_inr")
-                if kid and raw_m is not None and str(raw_m).strip() != "":
-                    try:
-                        margins[kid] = float(raw_m)
-                    except ValueError:
-                        continue
-    return margins
-
-
-def _load_store_arrays(
-    con: duckdb.DuckDBPyConnection,
-    store_id: str,
-    dates_d64: NDArray[np.datetime64],
-    skus_arr: NDArray[np.str_],
-    *,
-    has_on_hand_eod: bool,
-) -> tuple[
-    NDArray[np.float64],
-    NDArray[np.float64],
-    NDArray[np.bool_],
-    NDArray[np.bool_],
-]:
-    n_skus = len(skus_arr)
-    n_days = len(dates_d64)
-    units_sold = np.full((n_skus, n_days), np.nan, dtype=np.float64)
-    on_hand = np.full((n_skus, n_days), np.nan, dtype=np.float64)
-    on_promo = np.zeros((n_skus, n_days), dtype=bool)
-    recorded = np.zeros((n_skus, n_days), dtype=bool)
-
-    query = (
-        "SELECT CAST(date AS DATE) AS d, sku_id, CAST(units_sold AS DOUBLE) AS sold, "
-        "CAST(on_hand_eod AS DOUBLE) AS stock, on_promo FROM obs_raw WHERE store_id = ?"
-        if has_on_hand_eod
-        else "SELECT CAST(date AS DATE) AS d, sku_id, CAST(units_sold AS DOUBLE) AS sold, "
-        "CAST(on_hand AS DOUBLE) AS stock, on_promo FROM obs_raw WHERE store_id = ?"
-    )
-    arrs = con.execute(query, [store_id]).fetchnumpy()
-    if len(arrs["d"]) == 0:
-        return units_sold, on_hand, on_promo, recorded
-
-    d_pos = np.searchsorted(dates_d64, arrs["d"].astype("datetime64[D]"))
-    k_pos = np.searchsorted(skus_arr, arrs["sku_id"].astype(str))
-    recorded[k_pos, d_pos] = True
-    units_sold[k_pos, d_pos] = np.ma.filled(arrs["sold"].astype(np.float64), np.nan)
-    on_hand[k_pos, d_pos] = np.ma.filled(arrs["stock"].astype(np.float64), np.nan)
-    on_promo[k_pos, d_pos] = np.ma.filled(arrs["on_promo"].astype(bool), False)
-
-    return units_sold, on_hand, on_promo, recorded
-
-
 def run_submit(
     *,
     data_dir: Path | None = None,
@@ -303,12 +234,10 @@ def run_submit(
     repo_root = Path(__file__).resolve().parents[2]
     cfg_base = config if config is not None else EngineConfig()
     # Official submission export: fill up to 20 positive-stock slots and avoid target-day row promo
-    cfg = EngineConfig(
-        **{
-            **cfg_base.__dict__,
-            "official_slot_fill": True,
-            "use_target_day_promo": False,
-        }
+    cfg = replace(
+        cfg_base,
+        official_slot_fill=True,
+        use_target_day_promo=False,
     )
     fmt = load_submission_format(format_path)
     resolved_samples = samples_dir if samples_dir is not None else repo_root / "data" / "samples"

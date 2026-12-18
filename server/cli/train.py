@@ -8,6 +8,7 @@ import json
 import time
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -45,7 +46,12 @@ from engine.learned import (
 )
 from numpy.typing import NDArray
 
-from cli.submit import _load_master_metadata, _load_store_arrays
+from cli._r1_io import (
+    load_master_metadata as _load_master_metadata,
+)
+from cli._r1_io import (
+    load_store_arrays as _load_store_arrays,
+)
 
 TYPE_TO_INT: dict[str, int] = {lbl: idx for idx, lbl in enumerate(TYPE_LABELS)}
 
@@ -370,12 +376,10 @@ def run_train(
     t0 = time.perf_counter()
     repo_root = Path(__file__).resolve().parents[2]
     cfg_base = config if config is not None else EngineConfig()
-    cfg = EngineConfig(
-        **{
-            **cfg_base.__dict__,
-            "official_slot_fill": True,
-            "use_target_day_promo": False,
-        }
+    cfg = replace(
+        cfg_base,
+        official_slot_fill=True,
+        use_target_day_promo=False,
     )
 
     resolved_data = (

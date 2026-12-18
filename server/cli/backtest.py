@@ -11,6 +11,7 @@ import tempfile
 import time
 import tracemalloc
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -36,9 +37,21 @@ from engine.evaluation.backtest import (
 from engine.evaluation.runner import OfficialEvalReport, run_official_evaluate
 from engine.evaluation.splits import HoldoutAccessTracker
 from engine.pipeline import EngineCandidate, run_store_pipeline
+from engine.systemic import (
+    SystemicSignalAccumulator,
+    collect_store_morning_systemic_inputs,
+)
 from numpy.typing import NDArray
 
-from cli.submit import _load_master_metadata, _load_sku_margins, _load_store_arrays
+from cli._r1_io import (
+    load_master_metadata as _load_master_metadata,
+)
+from cli._r1_io import (
+    load_sku_margins as _load_sku_margins,
+)
+from cli._r1_io import (
+    load_store_arrays as _load_store_arrays,
+)
 
 OFFICIAL_DATASET_NAME = "R1 official synthetic pack, dev labels"
 SAMPLE_DATASET_NAME = "synthetic CI sample (data/samples)"
@@ -625,12 +638,10 @@ def run_backtest_cli(
 
     repo_root = Path(__file__).resolve().parents[2]
     cfg_base = config if config is not None else EngineConfig()
-    cfg = EngineConfig(
-        **{
-            **cfg_base.__dict__,
-            "official_slot_fill": True,
-            "use_target_day_promo": False,
-        }
+    cfg = replace(
+        cfg_base,
+        official_slot_fill=True,
+        use_target_day_promo=False,
     )
 
     resolved_data = (
@@ -739,6 +750,40 @@ def run_backtest_cli(
     finally:
         con.close()
 
+    systemic_by_date = None
+    if cfg.systemic_router_enabled and dev_stores:
+        sys_acc = SystemicSignalAccumulator(dates=full_dates, sku_ids=sku_ids, config=cfg)
+        for sid in dev_stores:
+            u, oh, op, rec = store_data[sid]
+            post_b, sil_b, oh_b, lost_b, elig_b = collect_store_morning_systemic_inputs(
+                dates=full_dates,
+                sku_ids=sku_ids,
+                store_format=store_formats.get(sid, "Market"),
+                units_sold=u,
+                on_hand=oh,
+                recorded=rec,
+                on_promo=op,
+                chain_signals=chain_signals,
+                config=cfg,
+            )
+            sys_acc.add_store(
+                store_id=sid,
+                recorded=rec,
+                units_sold=u,
+                on_hand=oh,
+                posterior_before_day=post_b,
+                silent_days_before_day=sil_b,
+                last_on_hand_before_day=oh_b,
+                expected_lost_before_day=lost_b,
+                eligible_mask=elig_b,
+            )
+        early_cutoff = min(emit_dates) if emit_dates else full_dates[-1]
+        cal_sys = sys_acc.calibrate_thresholds_before(cutoff_date=early_cutoff)
+        systemic_by_date = sys_acc.build(
+            share_threshold=cal_sys.share_threshold,
+            min_duration_days=cal_sys.min_duration_days,
+        ).systemic_skus_by_date
+
     # 1. Run Current Phantom Radar across dev stores
     cur_cands: list[EngineCandidate] = []
     for idx_s, sid in enumerate(dev_stores):
@@ -759,6 +804,7 @@ def run_backtest_cli(
             log_disabled_features=(idx_s == 0),
             official_slot_fill=True,
             emit_dates=emit_dates,
+            systemic_skus_by_date=systemic_by_date,
         )
         cur_cands.extend(res.candidates)
     cur_df = _cands_to_df(cur_cands)

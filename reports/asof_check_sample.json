@@ -1,6 +1,6 @@
 {
   "dataset": "committed synthetic CI sample",
-  "generated_at_utc": "2026-12-18T01:18:29Z",
+  "generated_at_utc": "2026-12-18T05:19:02Z",
   "status": "PASSED",
   "total_differing_rows": 0,
   "checks": [

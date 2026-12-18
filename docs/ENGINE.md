@@ -28,7 +28,11 @@ Pure, causal, deterministic detection pipeline under `server/engine/` (zero I/O,
      - Intermediate peer softness (`delist_soft_peer_ratio`) smoothly reduces `1 - P(delisted)` continuously before full demotion.
    - **Budget & Slot Filling (`ADR 0006`)**:
      - Strictly `<= 20` SKUs per store-day. Official R1 exports fill all 20 slots whenever `>= 20` SKUs have positive stock on `D-1`, strictly from the ranked list (never random items).
-5. **Gated Learned Re-Ranker (`server/engine/learned.py`, `ADR 0008`)**:
+5. **Systemic Router (`server/engine/systemic.py`, `ADR 0009`)**:
+   - Computes per-SKU stocking stores (active within `systemic_stocking_lookback_days=60`, min `3` stocking stores and `2` affected stores) and high-suspicion share/streak strictly from `< D` causal inputs.
+   - Thresholds (`systemic_share_threshold=0.67`, `systemic_min_duration_days=2`) calibrated strictly before the dev window (`< 2026-06-04`) and validated pre-holdout (`2026-06-04..2026-08-12`: `+0.0015` `p@20`, delisted share `0.0050` -> `0.0038`), so `systemic_router_enabled=True` by default.
+   - Demotes chain-wide SKUs out of store lists and records HQ `systemic_issues` rows (`affected_store_ids`, `onset_date`, `estimated_lost_units`).
+6. **Gated Learned Re-Ranker (`server/engine/learned.py`, `ADR 0008`)**:
    - Controlled by `EngineConfig.ranker` (`"rules" | "learned"`), defaulting to `"learned"` after passing the 5-fold store-grouped CV adoption gate (`+0.0598` held-out `p@20` gain over rules, all 3 formats improved).
    - Generates top-K candidate pools (starting at `200`, automatically raised to `400` because top-200 recall is `< 0.90`, achieving `0.9290` dev positive recall) strictly among SKUs with `on_hand > 0` on `D-1`.
    - Shared causal feature extractor (`build_day_candidate_features`) used identically by both `cli.train` and `cli.submit`/`run_store_pipeline`: 40 causal features computed strictly from `<= D-1` (silent run length, 7d/28d pre-run rates & ratio, on-hand level/changes, days since delivery/big jump/month start, calendar weekday/DOM, SKU & store master attributes excluding `store_id`/`sku_id`/`label_split`, 14d promo history with `use_target_day_promo=False`, holiday proximity with certainty flag, peer silent share, store silent share, 60d zero days, rule posterior & expected lost units).
