@@ -75,7 +75,16 @@ def _is_benign_context(file_path: str, line: str) -> bool:
     if "Dummy!ConstantTime" in line or "validation_alias" in lower_line:
         return True
     if file_path.startswith("web/next.config.") and re.search(
-        r'\bkey\s*:\s*["\']X-(?:Content-Type-Options|DNS-Prefetch-Control)["\']', line
+        r'\bkey\s*:\s*["\'](?:'
+        r"Content-Security-Policy|"
+        r"X-Content-Type-Options|"
+        r"X-DNS-Prefetch-Control|"
+        r"X-Frame-Options|"
+        r"Referrer-Policy|"
+        r"Permissions-Policy|"
+        r"Strict-Transport-Security"
+        r')["\']',
+        line,
     ):
         return True
     return False

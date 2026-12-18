@@ -190,7 +190,7 @@ def test_read_api_auth_scoping_validation_and_payloads(tmp_path: Path) -> None:
     assert series_res.status_code == 200
     series_body = series_res.json()
     assert 1 <= len(series_body["rows"]) <= 60
-    assert all(r["date"] <= chosen_date for r in series_body["rows"])
+    assert all(r["date"] < chosen_date for r in series_body["rows"])
 
     ev_res = mgr.get("/v1/evidence")
     assert ev_res.status_code == 200

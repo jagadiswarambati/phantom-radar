@@ -328,7 +328,7 @@ class FileReadRepository:
         end_date: date,
         days: int = 60,
     ) -> SkuSeriesResult:
-        """Query causal series `<= end_date` for `(store_id, sku_id)` via DuckDB."""
+        """Query strictly causal history (`< end_date`, i.e. `<= D - 1`) via DuckDB."""
         _require_scope_store(scope, store_id)
         obs_path, obs_kind = self._observation_source()
         history_limit = max(days + 120, 180)
@@ -340,7 +340,7 @@ class FileReadRepository:
                 "CAST(on_hand_eod AS DOUBLE) AS on_hand_eod, "
                 "COALESCE(CAST(on_promo AS BOOLEAN), FALSE) AS on_promo "
                 "FROM read_parquet(?) "
-                "WHERE store_id = ? AND sku_id = ? AND CAST(date AS DATE) <= CAST(? AS DATE) "
+                "WHERE store_id = ? AND sku_id = ? AND CAST(date AS DATE) < CAST(? AS DATE) "
                 "ORDER BY obs_date DESC LIMIT ?"
             )
             csv_sql = (
@@ -349,7 +349,7 @@ class FileReadRepository:
                 "CAST(on_hand_eod AS DOUBLE) AS on_hand_eod, "
                 "COALESCE(CAST(on_promo AS BOOLEAN), FALSE) AS on_promo "
                 "FROM read_csv_auto(?) "
-                "WHERE store_id = ? AND sku_id = ? AND CAST(date AS DATE) <= CAST(? AS DATE) "
+                "WHERE store_id = ? AND sku_id = ? AND CAST(date AS DATE) < CAST(? AS DATE) "
                 "ORDER BY obs_date DESC LIMIT ?"
             )
             sql = parquet_sql if obs_kind == "parquet" else csv_sql

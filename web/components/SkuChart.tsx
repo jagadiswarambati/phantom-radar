@@ -57,8 +57,11 @@ export function SkuChart({ rows, usualRate28d, silentRunDays }: SkuChartProps) {
                 width: 2,
               },
               label: {
+                position: "insideStartTop" as const,
                 formatter: `Usual 28d: ${usualRate28d.toFixed(1)}/d`,
                 color: PALETTE.ink,
+                backgroundColor: PALETTE.surface,
+                padding: [2, 4],
               },
             },
           ]
@@ -75,7 +78,7 @@ export function SkuChart({ rows, usualRate28d, silentRunDays }: SkuChartProps) {
       },
       grid: {
         left: 48,
-        right: 48,
+        right: 56,
         top: 42,
         bottom: 42,
       },

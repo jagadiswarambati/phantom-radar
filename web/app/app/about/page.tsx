@@ -121,7 +121,7 @@ export default function AboutEvidencePage() {
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display text-lg font-bold">
-            Measured Dev Score (`dev labels, synthetic pack`)
+            Measured Dev Score (dev labels, synthetic pack)
           </h2>
           <span className="rounded-md border border-[#12B5AB] bg-[#E0F7F5] px-2.5 py-1 font-mono text-xs font-semibold">
             dev labels, synthetic pack

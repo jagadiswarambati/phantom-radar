@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 const useProdServer = Boolean(process.env.CI);
+const customChromium = process.env.PLAYWRIGHT_CHROMIUM_PATH;
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -11,6 +12,9 @@ export default defineConfig({
   use: {
     baseURL: "http://127.0.0.1:3000",
     trace: "on-first-retry",
+    ...(customChromium
+      ? { launchOptions: { executablePath: customChromium } }
+      : {}),
   },
   projects: [
     {

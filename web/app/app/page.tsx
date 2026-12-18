@@ -148,8 +148,8 @@ export default function AppListPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-3">
-          <div>
+        <div className="flex w-full flex-wrap gap-3 sm:w-auto">
+          <div className="w-full sm:w-auto">
             <label
               htmlFor="store-select"
               className="block text-xs font-semibold uppercase tracking-wide text-[#4A5568]"
@@ -160,7 +160,7 @@ export default function AppListPage() {
               id="store-select"
               value={selectedStore}
               onChange={(e) => setSelectedStore(e.target.value)}
-              className="mt-1 min-h-[44px] rounded-lg border border-[#E2D2B5] bg-white px-3 py-2 text-sm font-medium text-[#1B2335]"
+              className="mt-1 min-h-[44px] w-full max-w-full rounded-lg border border-[#E2D2B5] bg-white px-3 py-2 text-sm font-medium text-[#1B2335] sm:w-auto"
             >
               {stores.map((s) => (
                 <option key={s.store_id} value={s.store_id}>
@@ -224,73 +224,116 @@ export default function AppListPage() {
       ) : null}
 
       {!loading && !error && listData && listData.items.length > 0 ? (
-        <Card className="overflow-x-auto p-0">
-          <table className="w-full border-collapse text-left text-sm">
-            <caption className="sr-only">
-              Ranked top 20 SKU shelf checks for {listData.store_id} on{" "}
-              {listData.date}
-            </caption>
-            <thead>
-              <tr className="border-b border-[#E2D2B5] bg-[#FFF0D6] text-xs font-bold uppercase tracking-wide text-[#1B2335]">
-                <th scope="col" className="px-4 py-3">
-                  Rank
-                </th>
-                <th scope="col" className="px-4 py-3">
-                  SKU &amp; Product
-                </th>
-                <th scope="col" className="px-4 py-3">
-                  Type
-                </th>
-                <th scope="col" className="px-4 py-3">
-                  Confidence
-                </th>
-                <th scope="col" className="px-4 py-3">
-                  Reason
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {listData.items.map((item) => {
-                const detailHref = `/app/sku?store=${encodeURIComponent(listData.store_id)}&sku=${encodeURIComponent(item.sku_id)}&date=${encodeURIComponent(listData.date)}`;
-                return (
-                  <tr
-                    key={item.sku_id}
-                    onClick={() => router.push(detailHref)}
-                    className="cursor-pointer border-b border-[#F1E6D2] transition-colors hover:bg-[#FFF9EE] last:border-b-0"
-                  >
-                    <td className="px-4 py-3 font-mono font-semibold text-[#1B2335]">
-                      #{item.rank}
-                    </td>
-                    <td className="px-4 py-3">
+        <>
+          <div
+            className="space-y-3 md:hidden"
+            aria-label="Today's 20 mobile cards"
+          >
+            {listData.items.map((item) => {
+              const detailHref = `/app/sku?store=${encodeURIComponent(listData.store_id)}&sku=${encodeURIComponent(item.sku_id)}&date=${encodeURIComponent(listData.date)}`;
+              return (
+                <Card key={`m-${item.sku_id}`} className="p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="font-mono text-xs font-bold text-[#C93320]">
+                        #{item.rank}
+                      </span>{" "}
                       <a
                         href={detailHref}
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          router.push(detailHref);
-                        }}
-                        className="font-semibold text-[#1B2335] underline decoration-[#E2D2B5] underline-offset-4 hover:decoration-[#C93320]"
+                        className="font-semibold text-[#1B2335] underline decoration-[#E2D2B5] underline-offset-4"
                       >
                         {item.sku_name}
                       </a>
-                      <div className="font-mono text-xs text-[#4A5568]">
+                      <p className="mt-0.5 font-mono text-xs text-[#4A5568]">
                         {item.sku_id}
                         {item.category ? ` · ${item.category}` : ""}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <Badge kind={item.predicted_type || "unclassified"} />
-                    </td>
-                    <td className="px-4 py-3 font-mono font-semibold">
+                      </p>
+                    </div>
+                    <span className="shrink-0 font-mono text-xs font-bold">
                       {(item.confidence * 100).toFixed(1)}%
-                    </td>
-                    <td className="px-4 py-3 text-[#1B2335]">{item.reason}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </Card>
+                    </span>
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <Badge kind={item.predicted_type || "unclassified"} />
+                  </div>
+                  <p className="mt-2 text-xs leading-relaxed text-[#1B2335]">
+                    {item.reason}
+                  </p>
+                </Card>
+              );
+            })}
+          </div>
+
+          <Card className="hidden overflow-x-auto p-0 md:block">
+            <table className="w-full border-collapse text-left text-sm">
+              <caption className="sr-only">
+                Ranked top 20 SKU shelf checks for {listData.store_id} on{" "}
+                {listData.date}
+              </caption>
+              <thead>
+                <tr className="border-b border-[#E2D2B5] bg-[#FFF0D6] text-xs font-bold uppercase tracking-wide text-[#1B2335]">
+                  <th scope="col" className="px-4 py-3">
+                    Rank
+                  </th>
+                  <th scope="col" className="px-4 py-3">
+                    SKU &amp; Product
+                  </th>
+                  <th scope="col" className="px-4 py-3">
+                    Type
+                  </th>
+                  <th scope="col" className="px-4 py-3">
+                    Confidence
+                  </th>
+                  <th scope="col" className="px-4 py-3">
+                    Reason
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {listData.items.map((item) => {
+                  const detailHref = `/app/sku?store=${encodeURIComponent(listData.store_id)}&sku=${encodeURIComponent(item.sku_id)}&date=${encodeURIComponent(listData.date)}`;
+                  return (
+                    <tr
+                      key={item.sku_id}
+                      onClick={() => router.push(detailHref)}
+                      className="cursor-pointer border-b border-[#F1E6D2] transition-colors hover:bg-[#FFF9EE] last:border-b-0"
+                    >
+                      <td className="px-4 py-3 font-mono font-semibold text-[#1B2335]">
+                        #{item.rank}
+                      </td>
+                      <td className="px-4 py-3">
+                        <a
+                          href={detailHref}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            router.push(detailHref);
+                          }}
+                          className="font-semibold text-[#1B2335] underline decoration-[#E2D2B5] underline-offset-4 hover:decoration-[#C93320]"
+                        >
+                          {item.sku_name}
+                        </a>
+                        <div className="font-mono text-xs text-[#4A5568]">
+                          {item.sku_id}
+                          {item.category ? ` · ${item.category}` : ""}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <Badge kind={item.predicted_type || "unclassified"} />
+                      </td>
+                      <td className="px-4 py-3 font-mono font-semibold">
+                        {(item.confidence * 100).toFixed(1)}%
+                      </td>
+                      <td className="px-4 py-3 text-[#1B2335]">
+                        {item.reason}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </Card>
+        </>
       ) : null}
     </AppShell>
   );
