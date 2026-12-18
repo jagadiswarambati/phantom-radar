@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import tempfile
+import time
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -12,6 +13,7 @@ from fastapi import Path as PathParam
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
 from app.domain.models import DatasetRecord, DatasetRunRecord, DatasetRunStatus
+from app.logging import HealthMetrics
 from app.routers.schemas import PaginationLimit, PaginationOffset, SafeIdStr
 from app.security.policy import AuthContext, get_session_factory_from_app, require_policy
 from app.services.dataset_service import (
@@ -317,6 +319,7 @@ async def create_dataset_run(
     dataset_id: Annotated[str, PathParam(min_length=4, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")],
     payload: DatasetRunCreateRequestSchema,
     background_tasks: BackgroundTasks,
+    request: Request,
     ctx: Annotated[AuthContext, Depends(require_policy("POST", "/v1/datasets/{dataset_id}/runs"))],
     service: Annotated[DatasetService, Depends(_get_service)],
 ) -> DatasetRunSummarySchema:
@@ -340,15 +343,22 @@ async def create_dataset_run(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
         ) from exc
 
+    metrics: HealthMetrics | None = getattr(request.app.state, "health_metrics", None)
     if run.status in {DatasetRunStatus.QUEUED, DatasetRunStatus.RUNNING}:
         if payload.background:
-            background_tasks.add_task(
-                service.execute_run_safe,
-                scope=ctx.scope,
-                run_id=run.run_id,
-            )
+
+            def _run_ds_timed() -> None:
+                started = time.perf_counter()
+                service.execute_run_safe(scope=ctx.scope, run_id=run.run_id)
+                if metrics is not None:
+                    metrics.record_job_duration((time.perf_counter() - started) * 1000.0)
+
+            background_tasks.add_task(_run_ds_timed)
         else:
+            started = time.perf_counter()
             run = service.execute_run(scope=ctx.scope, run_id=run.run_id)
+            if metrics is not None:
+                metrics.record_job_duration((time.perf_counter() - started) * 1000.0)
 
     return _to_run_schema(run, idempotent_replay=reused)
 

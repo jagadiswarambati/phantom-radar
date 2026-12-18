@@ -15,6 +15,7 @@ from starlette.routing import Match
 
 from app.domain.models import User
 from app.domain.scope import Role, Scope
+from app.logging import record_auth_failure_event
 from app.repositories.sqlite import SQLAlchemyAuthRepository
 from app.security.csrf import parse_allowed_origins, verify_csrf
 from app.security.sessions import SESSION_COOKIE_NAME, SessionManager
@@ -290,6 +291,11 @@ ROUTE_POLICIES: dict[tuple[str, str], RoutePolicy] = {
         path_pattern="/v1/admin/data-health",
         allowed_roles=ADMIN_ONLY,
     ),
+    ("GET", "/v1/admin/health"): RoutePolicy(
+        method="GET",
+        path_pattern="/v1/admin/health",
+        allowed_roles=ADMIN_ONLY,
+    ),
     ("POST", "/v1/admin/run-detect-now"): RoutePolicy(
         method="POST",
         path_pattern="/v1/admin/run-detect-now",
@@ -387,6 +393,7 @@ def require_public_csrf(request: Request) -> None:
 def _resolve_auth_context(request: Request) -> AuthContext:
     raw_token = request.cookies.get(SESSION_COOKIE_NAME)
     if not raw_token:
+        record_auth_failure_event(request, reason="missing_session")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication required.",
@@ -395,6 +402,7 @@ def _resolve_auth_context(request: Request) -> AuthContext:
     session_mgr = get_session_manager_from_app(request)
     validated = session_mgr.validate_session(auth_repo, raw_token=raw_token)
     if validated is None:
+        record_auth_failure_event(request, reason="invalid_or_expired_session")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Session is invalid or expired.",
@@ -427,6 +435,7 @@ def require_policy(
 
         ctx = _resolve_auth_context(request)
         if policy.allowed_roles is None or ctx.user.role not in policy.allowed_roles:
+            record_auth_failure_event(request, reason="insufficient_role")
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Insufficient role permissions.",
@@ -434,6 +443,7 @@ def require_policy(
         if policy.store_id_param is not None:
             store_id = request.path_params.get(policy.store_id_param)
             if not isinstance(store_id, str) or not ctx.scope.allows_store(store_id):
+                record_auth_failure_event(request, reason="store_scope_denied")
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="Store access denied.",
@@ -489,6 +499,7 @@ class DenyByDefaultPolicyMiddleware(BaseHTTPMiddleware):
         if matched_path is not None:
             policy = ROUTE_POLICIES.get((request.method.upper(), matched_path))
             if policy is None:
+                record_auth_failure_event(request, reason="unlisted_route_denied")
                 return JSONResponse(
                     status_code=status.HTTP_403_FORBIDDEN,
                     content={"detail": "Endpoint denied by default security policy."},

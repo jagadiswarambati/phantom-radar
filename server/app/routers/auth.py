@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.domain.models import SourceKind
 from app.domain.scope import Role
+from app.logging import record_auth_failure_event
 from app.security.lockout import LoginLockoutTracker
 from app.security.passwords import WeakPasswordError
 from app.security.policy import (
@@ -205,6 +206,7 @@ async def login(
 
     lock_status = tracker.check(username=username, client_ip=client_ip)
     if lock_status.is_locked:
+        record_auth_failure_event(request, reason="login_locked_out")
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Too many failed login attempts. Please wait and retry.",
@@ -220,6 +222,7 @@ async def login(
     )
     if auth_result is None:
         tracker.record_failure(username=username, client_ip=client_ip)
+        record_auth_failure_event(request, reason="invalid_credentials")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid credentials.",
@@ -334,6 +337,7 @@ async def signup_with_invite(
         ) from exc
     except (InvalidInviteError, UsernameConflictError) as exc:
         # Uniform 400 avoids enumerating existing usernames or invite states.
+        record_auth_failure_event(request, reason="invalid_signup_invite")
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Unable to complete signup with the provided credentials and invite.",
@@ -492,6 +496,7 @@ async def confirm_password_reset(
     except WeakPasswordError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except InvalidResetTokenError as exc:
+        record_auth_failure_event(request, reason="invalid_reset_token")
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     session_mgr = get_session_manager_from_app(request)
     session_mgr.clear_cookie(response, request=request)

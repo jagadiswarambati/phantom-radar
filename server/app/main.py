@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session, sessionmaker
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.logging import HealthMetrics, RequestLoggingMiddleware, log_structured_event
 from app.repositories.read_api import FileReadConfig
 from app.repositories.sqlite import create_session_factory
 from app.routers.admin import router as admin_router
@@ -125,6 +126,8 @@ def create_app(
     )
     application.state.lockout_tracker = LoginLockoutTracker()
     application.state.rate_limiter = InMemoryRateLimiter()
+    health_metrics = HealthMetrics()
+    application.state.health_metrics = health_metrics
     application.state.read_api_config = _build_read_api_config(settings)
     application.state.reports_dir = resolve_repo_path("./reports")
     parquet_root = resolve_repo_path(
@@ -150,6 +153,7 @@ def create_app(
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Content-Type", "X-Requested-With", "X-CSRF-Token"],
     )
+    application.add_middleware(RequestLoggingMiddleware, metrics=health_metrics)
 
     @application.exception_handler(StarletteHTTPException)
     async def http_exception_handler(
@@ -185,6 +189,11 @@ def create_app(
     @application.exception_handler(Exception)
     async def unhandled_exception_handler(_request: Request, _exc: Exception) -> JSONResponse:
         """Return generic 500 response without stack traces or internal file paths."""
+        log_structured_event(
+            "http.unhandled_exception",
+            message=f"Unhandled error ({type(_exc).__name__}).",
+            fields={"error_type": type(_exc).__name__},
+        )
         payload = ApiErrorResponseSchema(detail="Internal server error.")
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

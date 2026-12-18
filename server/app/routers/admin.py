@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import time
 from typing import Annotated, Any
 
 from fastapi import (
@@ -18,6 +19,7 @@ from fastapi import (
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.domain.models import AccessRequestStatus, JobStatus
+from app.logging import HealthMetrics
 from app.routers.schemas import (
     PaginationLimit,
     PaginationOffset,
@@ -316,6 +318,42 @@ class AdminJobListResponseSchema(BaseModel):
     limit: int
     offset: int
     items: list[AdminJobItemSchema]
+
+
+class AdminJobDurationsSchema(BaseModel):
+    """Elapsed job duration statistics in milliseconds."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    count: int
+    total_ms: float
+    avg_ms: float
+    max_ms: float
+    last_ms: float | None
+
+
+class AdminQuarantineRateSchema(BaseModel):
+    """Aggregated quarantine rate telemetry across ingest runs."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    overall_rate: float
+    latest_rate: float | None
+    total_rows_in: int
+    total_rows_quarantined: int
+    ingest_runs_count: int
+
+
+class AdminOperationalHealthResponseSchema(BaseModel):
+    """Admin-only operational telemetry counters (zero secrets or PII)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    requests: int
+    failures: int
+    auth_failures: int
+    job_durations: AdminJobDurationsSchema
+    quarantine_rate: AdminQuarantineRateSchema
 
 
 def _get_service(request: Request) -> AdminService:
@@ -643,6 +681,7 @@ async def run_detect_now(
     """Execute or enqueue an idempotent, store-locked detection job."""
     parquet_dir = get_parquet_dir_from_app(request)
     samples_dir = get_samples_dir_from_app(request)
+    metrics: HealthMetrics | None = getattr(request.app.state, "health_metrics", None)
     if payload.background:
         job, _reused = service.queue_detect_job(
             actor_user_id=ctx.user.user_id,
@@ -653,17 +692,23 @@ async def run_detect_now(
             idempotency_key=payload.idempotency_key,
         )
         if job.status != JobStatus.COMPLETED:
-            background_tasks.add_task(
-                service.run_detect_background_safe,
-                job_id=job.job_id,
-                parquet_dir=parquet_dir,
-                samples_dir=samples_dir,
-                use_sample=payload.use_sample,
-                target_date=payload.target_date,
-                store_id=payload.store_id,
-                timeout_seconds=payload.timeout_seconds,
-                actor_user_id=ctx.user.user_id,
-            )
+
+            def _run_bg_timed() -> None:
+                started = time.perf_counter()
+                service.run_detect_background_safe(
+                    job_id=job.job_id,
+                    parquet_dir=parquet_dir,
+                    samples_dir=samples_dir,
+                    use_sample=payload.use_sample,
+                    target_date=payload.target_date,
+                    store_id=payload.store_id,
+                    timeout_seconds=payload.timeout_seconds,
+                    actor_user_id=ctx.user.user_id,
+                )
+                if metrics is not None:
+                    metrics.record_job_duration((time.perf_counter() - started) * 1000.0)
+
+            background_tasks.add_task(_run_bg_timed)
         return AdminRunDetectResponseSchema(
             job_id=job.job_id,
             status=str(job.status),
@@ -672,6 +717,7 @@ async def run_detect_now(
             chart_points_written=int(job.checkpoint.get("chart_points_written", 0)),
         )
 
+    started = time.perf_counter()
     try:
         out = service.run_detect_now(
             actor_user_id=ctx.user.user_id,
@@ -693,12 +739,45 @@ async def run_detect_now(
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
         ) from exc
+    if metrics is not None:
+        metrics.record_job_duration((time.perf_counter() - started) * 1000.0)
     return AdminRunDetectResponseSchema(
         job_id=out.job_id,
         status=str(out.status),
         source=str(out.source),
         candidates_written=out.candidates_written,
         chart_points_written=out.chart_points_written,
+    )
+
+
+@router.get("/health", response_model=AdminOperationalHealthResponseSchema)
+async def get_operational_health(
+    request: Request,
+    ctx: Annotated[AuthContext, Depends(require_policy("GET", "/v1/admin/health"))],
+    service: Annotated[AdminService, Depends(_get_service)],
+) -> AdminOperationalHealthResponseSchema:
+    """Return admin-only request, failure, auth-failure, job-duration, and quarantine counters."""
+    del ctx
+    metrics: HealthMetrics | None = getattr(request.app.state, "health_metrics", None)
+    res = service.get_operational_health(health_metrics=metrics)
+    return AdminOperationalHealthResponseSchema(
+        requests=res.requests,
+        failures=res.failures,
+        auth_failures=res.auth_failures,
+        job_durations=AdminJobDurationsSchema(
+            count=res.job_durations.count,
+            total_ms=res.job_durations.total_ms,
+            avg_ms=res.job_durations.avg_ms,
+            max_ms=res.job_durations.max_ms,
+            last_ms=res.job_durations.last_ms,
+        ),
+        quarantine_rate=AdminQuarantineRateSchema(
+            overall_rate=res.quarantine_rate.overall_rate,
+            latest_rate=res.quarantine_rate.latest_rate,
+            total_rows_in=res.quarantine_rate.total_rows_in,
+            total_rows_quarantined=res.quarantine_rate.total_rows_quarantined,
+            ingest_runs_count=res.quarantine_rate.ingest_runs_count,
+        ),
     )
 
 

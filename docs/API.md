@@ -23,7 +23,7 @@
 | Daily Lists & Series | `GET /v1/stores`, `/v1/stores/{store_id}/daily-list`, `/v1/stores/{store_id}/candidates/{candidate_id}`, `/v1/stores/{store_id}/daily-list/export.csv`, `/v1/dates`, `/v1/lists`, `/v1/series`, `/v1/evidence` | Store-scoped authenticated roles |
 | Verdicts & Closure | `GET /v1/stores/{store_id}/verdicts`, `POST /v1/stores/{store_id}/verdicts`, `POST /v1/stores/{store_id}/verdicts/{verdict_id}/undo` | Store-scoped authenticated roles |
 | Analytics & Insights | `GET /v1/analytics/*`, `/v1/impact`, `POST /v1/impact/recalculate`, `GET /v1/model-lab/summary`, `/v1/insights/*` | Store-scoped / `hq_planner`+ |
-| Admin & Jobs | `GET /v1/admin/users`, `/invites`, `/access-requests`, `/ingest-runs*`, `/config-versions`, `/audit`, `/data-health`, `/jobs`, `/jobs/{job_id}`; `POST /v1/admin/uploads`, `/config-versions`, `/run-detect-now` | `admin` only |
+| Admin & Jobs | `GET /v1/admin/users`, `/invites`, `/access-requests`, `/ingest-runs*`, `/config-versions`, `/audit`, `/data-health`, `/health`, `/jobs`, `/jobs/{job_id}`; `POST /v1/admin/uploads`, `/config-versions`, `/run-detect-now` | `admin` only |
 | Datasets & Re-Runs (Product Path) | `POST /v1/datasets`, `GET /v1/datasets`, `GET /v1/datasets/{dataset_id}`, `POST /v1/datasets/{dataset_id}/runs`, `GET /v1/runs/{run_id}`, `GET /v1/runs/{run_id}/lists`, `POST /v1/runs/{run_id}/cancel` | `admin` only |
 
 ---

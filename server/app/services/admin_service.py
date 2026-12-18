@@ -23,6 +23,7 @@ from app.domain.models import (
     SourceKind,
     User,
 )
+from app.logging import HealthMetrics, HealthMetricsSnapshot, JobDurationSnapshot
 from app.repositories.reports import ReportRepository
 from app.repositories.sqlite import (
     SQLAlchemyAuditRepository,
@@ -43,6 +44,39 @@ class DataHealthResult:
     latest_ingest: IngestRun | None
     audit_chain_valid: bool
     artifacts_present: dict[str, bool]
+
+
+@dataclass(frozen=True)
+class JobDurationMetrics:
+    """Summary statistics for executed job durations in milliseconds."""
+
+    count: int
+    total_ms: float
+    avg_ms: float
+    max_ms: float
+    last_ms: float | None
+
+
+@dataclass(frozen=True)
+class QuarantineMetrics:
+    """Aggregated quarantine rate across persisted ingest runs."""
+
+    overall_rate: float
+    latest_rate: float | None
+    total_rows_in: int
+    total_rows_quarantined: int
+    ingest_runs_count: int
+
+
+@dataclass(frozen=True)
+class OperationalHealthResult:
+    """Aggregated non-secret health telemetry for `GET /v1/admin/health`."""
+
+    requests: int
+    failures: int
+    auth_failures: int
+    job_durations: JobDurationMetrics
+    quarantine_rate: QuarantineMetrics
 
 
 class AdminService:
@@ -192,6 +226,84 @@ class AdminService:
             latest_ingest=runs[0] if runs else None,
             audit_chain_valid=verification.is_valid,
             artifacts_present=artifacts,
+        )
+
+    def get_operational_health(
+        self,
+        *,
+        health_metrics: HealthMetrics | None,
+    ) -> OperationalHealthResult:
+        """Compute request/failure/auth counters, job durations, and ingest quarantine rate."""
+        snap = (
+            health_metrics.snapshot()
+            if health_metrics is not None
+            else HealthMetricsSnapshot(
+                requests=0,
+                failures=0,
+                auth_failures=0,
+                job_durations=JobDurationSnapshot(
+                    count=0,
+                    total_ms=0.0,
+                    avg_ms=0.0,
+                    max_ms=0.0,
+                    last_ms=None,
+                ),
+            )
+        )
+        in_mem_jobs = snap["job_durations"]
+        db_jobs = self._meta.list_job_runs(limit=500, offset=0)
+        persisted_durations = [
+            max(0.0, (j.finished_at - j.started_at).total_seconds() * 1000.0)
+            for j in db_jobs
+            if j.finished_at is not None
+        ]
+        if in_mem_jobs["count"] > 0:
+            job_summary = JobDurationMetrics(
+                count=int(in_mem_jobs["count"]),
+                total_ms=float(in_mem_jobs["total_ms"]),
+                avg_ms=float(in_mem_jobs["avg_ms"]),
+                max_ms=float(in_mem_jobs["max_ms"]),
+                last_ms=in_mem_jobs["last_ms"],
+            )
+        elif persisted_durations:
+            tot_ms = round(sum(persisted_durations), 2)
+            cnt = len(persisted_durations)
+            job_summary = JobDurationMetrics(
+                count=cnt,
+                total_ms=tot_ms,
+                avg_ms=round(tot_ms / cnt, 2),
+                max_ms=round(max(persisted_durations), 2),
+                last_ms=round(persisted_durations[0], 2),
+            )
+        else:
+            job_summary = JobDurationMetrics(
+                count=0,
+                total_ms=0.0,
+                avg_ms=0.0,
+                max_ms=0.0,
+                last_ms=None,
+            )
+
+        ingest_runs = self._meta.list_ingest_runs(limit=500, offset=0)
+        tot_in = sum(max(0, int(r.rows_in)) for r in ingest_runs)
+        tot_q = sum(max(0, int(r.rows_quarantined)) for r in ingest_runs)
+        overall_q = round(tot_q / tot_in, 6) if tot_in > 0 else 0.0
+        latest_q: float | None = None
+        if ingest_runs and ingest_runs[0].rows_in > 0:
+            latest_q = round(ingest_runs[0].rows_quarantined / ingest_runs[0].rows_in, 6)
+
+        return OperationalHealthResult(
+            requests=int(snap["requests"]),
+            failures=int(snap["failures"]),
+            auth_failures=int(snap["auth_failures"]),
+            job_durations=job_summary,
+            quarantine_rate=QuarantineMetrics(
+                overall_rate=overall_q,
+                latest_rate=latest_q,
+                total_rows_in=tot_in,
+                total_rows_quarantined=tot_q,
+                ingest_runs_count=len(ingest_runs),
+            ),
         )
 
     def list_jobs(self, *, limit: int = 50, offset: int = 0) -> list[JobRun]:

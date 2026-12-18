@@ -650,6 +650,48 @@
         "title": "AdminInviteListResponseSchema",
         "type": "object"
       },
+      "AdminJobDurationsSchema": {
+        "additionalProperties": false,
+        "description": "Elapsed job duration statistics in milliseconds.",
+        "properties": {
+          "avg_ms": {
+            "title": "Avg Ms",
+            "type": "number"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "last_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Ms"
+          },
+          "max_ms": {
+            "title": "Max Ms",
+            "type": "number"
+          },
+          "total_ms": {
+            "title": "Total Ms",
+            "type": "number"
+          }
+        },
+        "required": [
+          "count",
+          "total_ms",
+          "avg_ms",
+          "max_ms",
+          "last_ms"
+        ],
+        "title": "AdminJobDurationsSchema",
+        "type": "object"
+      },
       "AdminJobItemSchema": {
         "additionalProperties": false,
         "description": "Allow-listed operational job run summary with checkpoint and non-secret diagnostics.",
@@ -756,6 +798,39 @@
         "title": "AdminJobListResponseSchema",
         "type": "object"
       },
+      "AdminOperationalHealthResponseSchema": {
+        "additionalProperties": false,
+        "description": "Admin-only operational telemetry counters (zero secrets or PII).",
+        "properties": {
+          "auth_failures": {
+            "title": "Auth Failures",
+            "type": "integer"
+          },
+          "failures": {
+            "title": "Failures",
+            "type": "integer"
+          },
+          "job_durations": {
+            "$ref": "#/components/schemas/AdminJobDurationsSchema"
+          },
+          "quarantine_rate": {
+            "$ref": "#/components/schemas/AdminQuarantineRateSchema"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "requests",
+          "failures",
+          "auth_failures",
+          "job_durations",
+          "quarantine_rate"
+        ],
+        "title": "AdminOperationalHealthResponseSchema",
+        "type": "object"
+      },
       "AdminQuarantineListResponseSchema": {
         "additionalProperties": false,
         "description": "Paginated quarantine rows for a specific ingest run.",
@@ -787,6 +862,48 @@
           "items"
         ],
         "title": "AdminQuarantineListResponseSchema",
+        "type": "object"
+      },
+      "AdminQuarantineRateSchema": {
+        "additionalProperties": false,
+        "description": "Aggregated quarantine rate telemetry across ingest runs.",
+        "properties": {
+          "ingest_runs_count": {
+            "title": "Ingest Runs Count",
+            "type": "integer"
+          },
+          "latest_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Rate"
+          },
+          "overall_rate": {
+            "title": "Overall Rate",
+            "type": "number"
+          },
+          "total_rows_in": {
+            "title": "Total Rows In",
+            "type": "integer"
+          },
+          "total_rows_quarantined": {
+            "title": "Total Rows Quarantined",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "overall_rate",
+          "latest_rate",
+          "total_rows_in",
+          "total_rows_quarantined",
+          "ingest_runs_count"
+        ],
+        "title": "AdminQuarantineRateSchema",
         "type": "object"
       },
       "AdminQuarantineRowSchema": {
@@ -4470,6 +4587,28 @@
           }
         },
         "summary": "Get Data Health",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/health": {
+      "get": {
+        "description": "Return admin-only request, failure, auth-failure, job-duration, and quarantine counters.",
+        "operationId": "get_operational_health_v1_admin_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOperationalHealthResponseSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Operational Health",
         "tags": [
           "admin"
         ]
