@@ -175,3 +175,10 @@ class EngineConfig:
     detectability_fast_cadence_days: int = 30
     detectability_slow_cadence_days: int = 14
     detectability_blind_spot_cadence_days: int = 7
+
+    # Fix closure, recovery tracking & store health (Pillars P4 & P5, Prompt 7D)
+    closure_lead_time_days: int = 3
+    closure_recovery_min_fixes: int = 5
+    closure_recovery_window_days: int = 14
+    closure_undo_window_hours: int = 24
+    closure_health_z: float = 1.96

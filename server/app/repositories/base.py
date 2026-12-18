@@ -66,6 +66,8 @@ class StoreScopedRepository(Protocol):
         sku_id: str | None = None,
     ) -> list[Verdict]: ...
 
+    def get_verdict(self, scope: Scope, verdict_id: str) -> Verdict | None: ...
+
     def append_verdict(self, scope: Scope, verdict: Verdict) -> Verdict: ...
 
     def list_stock_adjustments(
@@ -74,6 +76,18 @@ class StoreScopedRepository(Protocol):
         *,
         store_id: str | None = None,
     ) -> list[StockAdjustment]: ...
+
+    def save_stock_adjustment(
+        self,
+        scope: Scope,
+        adjustment: StockAdjustment,
+    ) -> StockAdjustment: ...
+
+    def mark_stock_adjustment_reverted(
+        self,
+        scope: Scope,
+        adjustment_id: str,
+    ) -> StockAdjustment | None: ...
 
     def list_detectability(
         self,
@@ -89,6 +103,12 @@ class StoreScopedRepository(Protocol):
         store_id: str | None = None,
     ) -> list[ReorderSuggestion]: ...
 
+    def save_reorder_suggestion(
+        self,
+        scope: Scope,
+        suggestion: ReorderSuggestion,
+    ) -> ReorderSuggestion: ...
+
     def list_recovery_tracking(
         self,
         scope: Scope,
@@ -96,12 +116,24 @@ class StoreScopedRepository(Protocol):
         store_id: str | None = None,
     ) -> list[RecoveryTracking]: ...
 
+    def save_recovery_tracking(
+        self,
+        scope: Scope,
+        record: RecoveryTracking,
+    ) -> RecoveryTracking: ...
+
     def list_store_health_weekly(
         self,
         scope: Scope,
         *,
         store_id: str | None = None,
     ) -> list[StoreHealthWeekly]: ...
+
+    def save_store_health_weekly(
+        self,
+        scope: Scope,
+        record: StoreHealthWeekly,
+    ) -> StoreHealthWeekly: ...
 
     def list_chart_series(
         self,
@@ -117,6 +149,12 @@ class StoreScopedRepository(Protocol):
         *,
         store_id: str | None = None,
     ) -> list[FilterState]: ...
+
+    def save_filter_state(
+        self,
+        scope: Scope,
+        state: FilterState,
+    ) -> FilterState: ...
 
 
 class AuditRepository(Protocol):

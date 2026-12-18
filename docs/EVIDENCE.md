@@ -46,3 +46,13 @@ Every metric reported in this repository is traced directly to a reproducible co
 - **Official Baseline (`N=7`) `precision@20` [95% CI]:** `0.3965 [0.3527, 0.4399]` (delisted `0.0520`)
 - **Holdout (`2026-08-13..2026-09-02`, read #1):** `0.4712 [0.3947, 0.5456]` (delisted `0.0000`)
 - **Store-Grouped 5-Fold Pooled OOS `precision@20`:** `0.4344 [0.3923, 0.4753]`
+
+## Backtest Run — 2026-12-18T06:19:15Z (`5415a8d`)
+
+- **Dataset:** `R1 official synthetic pack, dev labels` (`sha256:23f05dbbad1a`, truth `sha256:8ee202a3faa6`)
+- **Command:** `uv run python -m cli.backtest --split both`
+- **Reports:** `backtest_5415a8d_23f05dbbad1a.md`, `backtest_5415a8d_23f05dbbad1a.json`
+- **Current Engine Dev `precision@20` [95% cluster CI]:** `0.4344 [0.3925, 0.4749]` (row recall `0.4438`, episode recall `0.2322`, delisted `0.0029`)
+- **Official Baseline (`N=7`) `precision@20` [95% CI]:** `0.3965 [0.3527, 0.4399]` (delisted `0.0520`)
+- **Holdout (`2026-08-13..2026-09-02`, read #1):** `0.4712 [0.3947, 0.5456]` (delisted `0.0000`)
+- **Store-Grouped 5-Fold Pooled OOS `precision@20`:** `0.4344 [0.3923, 0.4753]`

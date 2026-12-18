@@ -239,6 +239,19 @@ class SQLAlchemyStoreRepository:
             stmt = stmt.order_by(VerdictORM.created_at.desc())
             return [_to_verdict(row) for row in db.scalars(stmt).all()]
 
+    def get_verdict(self, scope: Scope, verdict_id: str) -> Verdict | None:
+        """Return a single verdict only if its store is within `scope`."""
+        allowed = _allowed_store_ids(scope)
+        if not allowed:
+            return None
+        with self._session_factory() as db:
+            stmt = select(VerdictORM).where(
+                VerdictORM.verdict_id == verdict_id,
+                VerdictORM.store_id.in_(allowed),
+            )
+            row = db.scalars(stmt).first()
+            return _to_verdict(row) if row is not None else None
+
     def append_verdict(self, scope: Scope, verdict: Verdict) -> Verdict:
         """Append a new immutable verdict if `verdict.store_id` is inside `scope`."""
         if not scope.allows_store(verdict.store_id):
@@ -292,6 +305,64 @@ class SQLAlchemyStoreRepository:
                 )
                 for r in db.scalars(stmt).all()
             ]
+
+    def save_stock_adjustment(
+        self,
+        scope: Scope,
+        adjustment: StockAdjustment,
+    ) -> StockAdjustment:
+        """Persist a stock adjustment row if `adjustment.store_id` is inside `scope`."""
+        if not scope.allows_store(adjustment.store_id):
+            raise ScopeError("Cannot save stock adjustment outside Scope.")
+        with self._session_factory() as db:
+            row = StockAdjustmentORM(
+                adjustment_id=adjustment.adjustment_id,
+                verdict_id=adjustment.verdict_id,
+                adjustment_date=adjustment.adjustment_date,
+                store_id=adjustment.store_id,
+                sku_id=adjustment.sku_id,
+                previous_on_hand=adjustment.previous_on_hand,
+                new_on_hand=adjustment.new_on_hand,
+                is_reverted=adjustment.is_reverted,
+                source=str(adjustment.source),
+                created_at=adjustment.created_at,
+            )
+            db.add(row)
+            db.commit()
+            return adjustment
+
+    def mark_stock_adjustment_reverted(
+        self,
+        scope: Scope,
+        adjustment_id: str,
+    ) -> StockAdjustment | None:
+        """Mark an adjustment reverted inside `scope` (for verdict undo window)."""
+        allowed = _allowed_store_ids(scope)
+        if not allowed:
+            return None
+        with self._session_factory() as db:
+            stmt = select(StockAdjustmentORM).where(
+                StockAdjustmentORM.adjustment_id == adjustment_id,
+                StockAdjustmentORM.store_id.in_(allowed),
+            )
+            row = db.scalars(stmt).first()
+            if row is None:
+                return None
+            row.is_reverted = True
+            db.commit()
+            db.refresh(row)
+            return StockAdjustment(
+                adjustment_id=row.adjustment_id,
+                verdict_id=row.verdict_id,
+                adjustment_date=row.adjustment_date,
+                store_id=row.store_id,
+                sku_id=row.sku_id,
+                previous_on_hand=row.previous_on_hand,
+                new_on_hand=row.new_on_hand,
+                is_reverted=row.is_reverted,
+                source=SourceKind(row.source),
+                created_at=_as_utc(row.created_at),
+            )
 
     def list_detectability(
         self,
@@ -356,6 +427,31 @@ class SQLAlchemyStoreRepository:
                 for r in db.scalars(stmt).all()
             ]
 
+    def save_reorder_suggestion(
+        self,
+        scope: Scope,
+        suggestion: ReorderSuggestion,
+    ) -> ReorderSuggestion:
+        """Persist a reorder suggestion if `suggestion.store_id` is inside `scope`."""
+        if not scope.allows_store(suggestion.store_id):
+            raise ScopeError("Cannot save reorder suggestion outside Scope.")
+        with self._session_factory() as db:
+            row = ReorderSuggestionORM(
+                suggestion_id=suggestion.suggestion_id,
+                verdict_id=suggestion.verdict_id,
+                suggestion_date=suggestion.suggestion_date,
+                store_id=suggestion.store_id,
+                sku_id=suggestion.sku_id,
+                expected_daily_demand=suggestion.expected_daily_demand,
+                lead_time_days=suggestion.lead_time_days,
+                suggested_qty=suggestion.suggested_qty,
+                source=str(suggestion.source),
+                created_at=suggestion.created_at,
+            )
+            db.add(row)
+            db.commit()
+            return suggestion
+
     def list_recovery_tracking(
         self,
         scope: Scope,
@@ -389,6 +485,41 @@ class SQLAlchemyStoreRepository:
                 for r in db.scalars(stmt).all()
             ]
 
+    def save_recovery_tracking(
+        self,
+        scope: Scope,
+        record: RecoveryTracking,
+    ) -> RecoveryTracking:
+        """Persist or refresh recovery tracking if `record.store_id` is inside `scope`."""
+        if not scope.allows_store(record.store_id):
+            raise ScopeError("Cannot save recovery tracking outside Scope.")
+        with self._session_factory() as db:
+            existing = db.get(RecoveryTrackingORM, record.tracking_id)
+            if existing is None:
+                db.add(
+                    RecoveryTrackingORM(
+                        tracking_id=record.tracking_id,
+                        verdict_id=record.verdict_id,
+                        store_id=record.store_id,
+                        sku_id=record.sku_id,
+                        fix_date=record.fix_date,
+                        window_days=record.window_days,
+                        observed_units=record.observed_units,
+                        expected_units=record.expected_units,
+                        recovery_ratio=record.recovery_ratio,
+                        source=str(record.source),
+                        updated_at=record.updated_at,
+                    )
+                )
+            else:
+                existing.window_days = record.window_days
+                existing.observed_units = record.observed_units
+                existing.expected_units = record.expected_units
+                existing.recovery_ratio = record.recovery_ratio
+                existing.updated_at = record.updated_at
+            db.commit()
+            return record
+
     def list_store_health_weekly(
         self,
         scope: Scope,
@@ -421,6 +552,46 @@ class SQLAlchemyStoreRepository:
                 )
                 for r in db.scalars(stmt).all()
             ]
+
+    def save_store_health_weekly(
+        self,
+        scope: Scope,
+        record: StoreHealthWeekly,
+    ) -> StoreHealthWeekly:
+        """Persist weekly store health record if `record.store_id` is inside `scope`."""
+        if not scope.allows_store(record.store_id):
+            raise ScopeError("Cannot save store health outside Scope.")
+        with self._session_factory() as db:
+            stmt = select(StoreHealthWeeklyORM).where(
+                StoreHealthWeeklyORM.week_start == record.week_start,
+                StoreHealthWeeklyORM.store_id == record.store_id,
+            )
+            existing = db.scalars(stmt).first()
+            if existing is None:
+                db.add(
+                    StoreHealthWeeklyORM(
+                        health_id=record.health_id,
+                        week_start=record.week_start,
+                        store_id=record.store_id,
+                        phantom_rate_estimate=record.phantom_rate_estimate,
+                        phantom_rate_ci_low=record.phantom_rate_ci_low,
+                        phantom_rate_ci_high=record.phantom_rate_ci_high,
+                        trend_delta=record.trend_delta,
+                        cause_mix_json=dict(record.cause_mix),
+                        blind_spot_count=record.blind_spot_count,
+                        source=str(record.source),
+                        created_at=record.created_at,
+                    )
+                )
+            else:
+                existing.phantom_rate_estimate = record.phantom_rate_estimate
+                existing.phantom_rate_ci_low = record.phantom_rate_ci_low
+                existing.phantom_rate_ci_high = record.phantom_rate_ci_high
+                existing.trend_delta = record.trend_delta
+                existing.cause_mix_json = dict(record.cause_mix)
+                existing.blind_spot_count = record.blind_spot_count
+            db.commit()
+            return record
 
     def list_chart_series(
         self,
@@ -487,6 +658,40 @@ class SQLAlchemyStoreRepository:
                 )
                 for r in db.scalars(stmt).all()
             ]
+
+    def save_filter_state(
+        self,
+        scope: Scope,
+        state: FilterState,
+    ) -> FilterState:
+        """Persist a single store-SKU filter state row if `state.store_id` is inside `scope`."""
+        if not scope.allows_store(state.store_id):
+            raise ScopeError("Cannot save filter state outside Scope.")
+        with self._session_factory() as db:
+            existing = db.get(FilterStateORM, (state.store_id, state.sku_id))
+            if existing is None:
+                db.add(
+                    FilterStateORM(
+                        store_id=state.store_id,
+                        sku_id=state.sku_id,
+                        last_date=state.last_date,
+                        posterior_phantom=state.posterior_phantom,
+                        expected_demand=state.expected_demand,
+                        silent_days=state.silent_days,
+                        state_payload_json=dict(state.state_payload),
+                        source=str(state.source),
+                        updated_at=state.updated_at,
+                    )
+                )
+            else:
+                existing.last_date = state.last_date
+                existing.posterior_phantom = state.posterior_phantom
+                existing.expected_demand = state.expected_demand
+                existing.silent_days = state.silent_days
+                existing.state_payload_json = dict(state.state_payload)
+                existing.updated_at = state.updated_at
+            db.commit()
+            return state
 
 
 class SQLAlchemyAuditRepository:

@@ -9,7 +9,17 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
-from app.domain.models import AuditEntry, SourceKind, Verdict, VerdictReasonCode
+from app.domain.models import (
+    AuditEntry,
+    FilterState,
+    RecoveryTracking,
+    ReorderSuggestion,
+    SourceKind,
+    StockAdjustment,
+    StoreHealthWeekly,
+    Verdict,
+    VerdictReasonCode,
+)
 from app.domain.scope import Role, Scope
 from app.repositories.base import AuditRepository, ScopeError, StoreScopedRepository
 from app.repositories.orm import (
@@ -340,6 +350,95 @@ def test_every_scoped_method_isolates_store_a_and_empty_scope(tmp_path: Path) ->
     assert [x.store_id for x in repo.list_filter_states(scope_a)] == ["STORE_A"]
     assert repo.list_filter_states(scope_a, store_id="STORE_B") == []
     assert repo.list_filter_states(empty_scope) == []
+
+    # 14. New Prompt 7D scoped read/write methods enforce Scope boundaries
+    assert repo.get_verdict(scope_a, "VERD_STORE_A") is not None
+    assert repo.get_verdict(scope_a, "VERD_STORE_B") is None
+    assert repo.get_verdict(empty_scope, "VERD_STORE_A") is None
+
+    with pytest.raises(ScopeError):
+        repo.save_stock_adjustment(
+            scope_a,
+            StockAdjustment(
+                adjustment_id="ADJ_BLOCK_B",
+                verdict_id="VERD_STORE_B",
+                adjustment_date=DAY,
+                store_id="STORE_B",
+                sku_id="SKU_1",
+                previous_on_hand=5.0,
+                new_on_hand=0.0,
+                is_reverted=False,
+                source=SourceKind.SYNTHETIC,
+                created_at=NOW,
+            ),
+        )
+    assert repo.mark_stock_adjustment_reverted(scope_a, "ADJ_STORE_B") is None
+
+    with pytest.raises(ScopeError):
+        repo.save_reorder_suggestion(
+            scope_a,
+            ReorderSuggestion(
+                suggestion_id="REORD_BLOCK_B",
+                verdict_id="VERD_STORE_B",
+                suggestion_date=DAY,
+                store_id="STORE_B",
+                sku_id="SKU_1",
+                expected_daily_demand=2.0,
+                lead_time_days=3,
+                suggested_qty=6.0,
+                source=SourceKind.SYNTHETIC,
+                created_at=NOW,
+            ),
+        )
+    with pytest.raises(ScopeError):
+        repo.save_recovery_tracking(
+            scope_a,
+            RecoveryTracking(
+                tracking_id="REC_BLOCK_B",
+                verdict_id="VERD_STORE_B",
+                store_id="STORE_B",
+                sku_id="SKU_1",
+                fix_date=DAY,
+                window_days=14,
+                observed_units=20.0,
+                expected_units=25.0,
+                recovery_ratio=0.8,
+                source=SourceKind.SYNTHETIC,
+                updated_at=NOW,
+            ),
+        )
+    with pytest.raises(ScopeError):
+        repo.save_store_health_weekly(
+            scope_a,
+            StoreHealthWeekly(
+                health_id="HLTH_BLOCK_B",
+                week_start=DAY,
+                store_id="STORE_B",
+                phantom_rate_estimate=0.2,
+                phantom_rate_ci_low=0.1,
+                phantom_rate_ci_high=0.3,
+                trend_delta=0.0,
+                cause_mix={},
+                blind_spot_count=1,
+                source=SourceKind.SYNTHETIC,
+                created_at=NOW,
+            ),
+        )
+    with pytest.raises(ScopeError):
+        repo.save_filter_state(
+            scope_a,
+            FilterState(
+                store_id="STORE_B",
+                sku_id="SKU_1",
+                last_date=DAY,
+                posterior_phantom=0.1,
+                expected_demand=1.0,
+                silent_days=0,
+                state_payload={},
+                source=SourceKind.SYNTHETIC,
+                updated_at=NOW,
+            ),
+        )
 
     # Ensure every public method on StoreScopedRepository requires a `scope` parameter
     for name, member in inspect.getmembers(StoreScopedRepository, predicate=inspect.isfunction):
