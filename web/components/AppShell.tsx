@@ -36,6 +36,7 @@ import {
   shouldIdlePreload,
   useIntent,
   useInteractionPolicy,
+  useWake,
 } from "@/lib/interact";
 import {
   NAV_ITEMS,
@@ -98,6 +99,8 @@ function AppShellInner({
   const pathname = usePathname();
   const mode = getDataMode();
   const policy = useInteractionPolicy();
+  const wakeState = useWake();
+  const isAwake = wakeState === "awake";
   const shellCtx = useShellContext();
 
   const resolvedNav = activePath
@@ -151,26 +154,26 @@ function AppShellInner({
     shellCtx.setPaletteOpener(openPalette);
   }, [openPalette, shellCtx]);
 
-  // Intent: pointer within 160 px, focus, or touchstart on palette trigger.
+  // Intent: pointer within 160 px, focus, or touchstart on palette trigger (after wake).
   useIntent(paletteTriggerRef, {
     distance: 160,
     once: true,
-    enabled: !paletteRequested,
+    enabled: isAwake && !paletteRequested,
     onIntent: () => {
       warmPalette();
     },
   });
 
-  // Idle preload after 4 s (skipped when Save-Data or slow connection 2g/3g).
+  // Idle preload after 4 s once awake (skipped when Save-Data or slow connection 2g/3g).
   useEffect(() => {
-    if (!shouldIdlePreload(policy)) {
+    if (!isAwake || !shouldIdlePreload(policy)) {
       return;
     }
     const timer = window.setTimeout(() => {
       warmPalette();
     }, 4000);
     return () => window.clearTimeout(timer);
-  }, [policy, warmPalette]);
+  }, [isAwake, policy, warmPalette]);
 
   // Session & banner check (Activity-safe cleanup).
   useEffect(() => {
@@ -317,6 +320,10 @@ function AppShellInner({
     () => visibleNav.filter((i) => i.showInBottomBar).slice(0, 4),
     [visibleNav],
   );
+  const moreSheetItems = useMemo(() => {
+    const inBottom = new Set(bottomBarItems.map((i) => i.id));
+    return visibleNav.filter((i) => i.showInSidebar && !inBottom.has(i.id));
+  }, [bottomBarItems, visibleNav]);
 
   const storesList =
     shellCtx.stores.length > 0 ? shellCtx.stores : fallbackStores;
@@ -379,7 +386,7 @@ function AppShellInner({
               className={
                 isCompactRail
                   ? ""
-                  : "[&>span:last-child]:text-[15px] [&>span:last-child]:whitespace-nowrap"
+                  : "[&>span:last-child]:text-base [&>span:last-child]:whitespace-nowrap"
               }
             />
           </Link>
@@ -389,9 +396,9 @@ function AppShellInner({
               type="button"
               onClick={() => setMobileOpen(false)}
               aria-label="Close navigation menu"
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] text-[var(--ink)] hover:bg-[var(--bg-paper-warm)]"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] text-[var(--ink)] hover:bg-[var(--bg-paper-warm)]"
             >
-              <Icon name="close" size={16} />
+              <Icon name="close" size={20} />
             </button>
           ) : (
             <button
@@ -405,11 +412,11 @@ function AppShellInner({
               }
               title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
               onClick={toggleCollapsed}
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] text-[var(--ink)] transition-colors hover:bg-[var(--bg-paper-warm)]"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] text-[var(--ink)] transition-colors hover:bg-[var(--bg-paper-warm)]"
             >
               <Icon
                 name={collapsed ? "chevronRight" : "chevronLeft"}
-                size={16}
+                size={20}
               />
             </button>
           )}
@@ -429,7 +436,7 @@ function AppShellInner({
                   aria-label={item.label}
                   title={isCompactRail ? item.label : undefined}
                   onClick={() => setMobileOpen(false)}
-                  className={`relative flex min-h-[44px] items-center rounded-lg px-2.5 py-2 text-[13px] font-semibold leading-snug transition-colors ${
+                  className={`relative flex min-h-[52px] items-center rounded-lg px-3 py-2 text-sm font-semibold leading-snug transition-colors ${
                     isCompactRail ? "justify-center" : "gap-2.5"
                   } ${
                     isActive
@@ -459,7 +466,7 @@ function AppShellInner({
             <>
               <nav aria-label="HQ and admin navigation" className="space-y-1">
                 {!isCompactRail ? (
-                  <p className="px-2.5 pt-0.5 pb-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--ink-muted)]">
+                  <p className="px-2.5 pt-0.5 pb-1 font-mono text-xs font-bold uppercase tracking-wider text-[var(--ink-muted)]">
                     HQ &amp; Lab
                   </p>
                 ) : null}
@@ -474,7 +481,7 @@ function AppShellInner({
                       aria-label={item.label}
                       title={isCompactRail ? item.label : undefined}
                       onClick={() => setMobileOpen(false)}
-                      className={`relative flex min-h-[40px] items-center rounded-lg px-2.5 py-1.5 text-[13px] font-semibold leading-snug transition-colors ${
+                      className={`relative flex min-h-[52px] items-center rounded-lg px-3 py-2 text-sm font-semibold leading-snug transition-colors ${
                         isCompactRail ? "justify-center" : "gap-2.5"
                       } ${
                         isActive
@@ -489,7 +496,7 @@ function AppShellInner({
                           className="absolute top-2 bottom-2 left-0 w-[3px] rounded-r bg-[var(--tomato)]"
                         />
                       ) : null}
-                      <Icon name={item.icon} size={17} />
+                      <Icon name={item.icon} size={20} />
                       {!isCompactRail ? (
                         <span className="min-w-0 truncate">{item.label}</span>
                       ) : null}
@@ -513,7 +520,7 @@ function AppShellInner({
                   aria-label={item.label}
                   title={isCompactRail ? item.label : undefined}
                   onClick={() => setMobileOpen(false)}
-                  className={`relative flex min-h-[40px] items-center rounded-lg px-2.5 py-1.5 text-xs font-semibold leading-snug transition-colors ${
+                  className={`relative flex min-h-[52px] items-center rounded-lg px-3 py-2 text-xs font-semibold leading-snug transition-colors ${
                     isCompactRail ? "justify-center" : "gap-2.5"
                   } ${
                     isActive
@@ -528,7 +535,7 @@ function AppShellInner({
                       className="absolute top-2 bottom-2 left-0 w-[3px] rounded-r bg-[var(--tomato)]"
                     />
                   ) : null}
-                  <Icon name={item.icon} size={17} />
+                  <Icon name={item.icon} size={20} />
                   {!isCompactRail ? (
                     <span className="min-w-0 truncate">{item.label}</span>
                   ) : null}
@@ -551,7 +558,7 @@ function AppShellInner({
           {mode === "snapshot" ? (
             <div
               title="Snapshot demo mode"
-              className="flex items-center justify-center rounded-md border border-[var(--teal)] bg-[var(--teal-soft)] px-2 py-1.5 font-mono text-[11px] font-semibold text-[var(--ink)]"
+              className="flex items-center justify-center rounded-md border border-[var(--teal)] bg-[var(--teal-soft)] px-2 py-1.5 font-mono text-xs font-semibold text-[var(--ink)]"
             >
               {isCompactRail ? "SNAP" : "mode: snapshot"}
             </div>
@@ -559,7 +566,7 @@ function AppShellInner({
             <div className="space-y-1.5">
               <div
                 title={userSummaryText}
-                className={`rounded-md border border-[var(--border-subtle)] bg-[var(--bg-paper)] px-2 py-1.5 font-mono text-[11px] text-[var(--ink-muted)] ${
+                className={`rounded-md border border-[var(--border-subtle)] bg-[var(--bg-paper)] px-2 py-1.5 font-mono text-xs text-[var(--ink-muted)] ${
                   isCompactRail
                     ? "text-center font-bold text-[var(--ink)]"
                     : "truncate"
@@ -575,9 +582,9 @@ function AppShellInner({
                   aria-label="Log out"
                   title="Log out"
                   onClick={() => void handleLogout()}
-                  className="inline-flex min-h-[40px] w-full items-center justify-center rounded-lg border border-[var(--ink)] bg-[var(--bg-surface)] text-[var(--ink)] hover:bg-[var(--bg-paper-warm)]"
+                  className="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg border border-[var(--ink)] bg-[var(--bg-surface)] text-[var(--ink)] hover:bg-[var(--bg-paper-warm)]"
                 >
-                  <Icon name="logout" size={16} />
+                  <Icon name="logout" size={20} />
                 </button>
               ) : (
                 <Button
@@ -670,7 +677,9 @@ function AppShellInner({
         data-collapsed={collapsed ? "true" : "false"}
         style={{ viewTransitionName: "app-sidebar" }}
         className={`hidden lg:fixed lg:top-4 lg:bottom-4 lg:left-4 lg:z-30 lg:flex lg:flex-col lg:overflow-hidden lg:rounded-2xl lg:border lg:border-[var(--border-sand)] lg:bg-[var(--bg-surface)] lg:shadow-sm lg:transition-[width] lg:duration-200 motion-reduce:transition-none ${
-          collapsed ? "lg:w-[68px]" : "lg:w-[232px]"
+          collapsed
+            ? "lg:w-[var(--sidebar-w-collapsed)]"
+            : "lg:w-[var(--sidebar-w)]"
         }`}
       >
         {renderSidebarContents(collapsed, false)}
@@ -679,7 +688,9 @@ function AppShellInner({
       {/* Fit-to-window right-hand workspace */}
       <div
         className={`min-w-0 flex flex-1 flex-col lg:transition-[padding-left] lg:duration-200 motion-reduce:transition-none ${
-          collapsed ? "lg:pl-[96px]" : "lg:pl-[260px]"
+          collapsed
+            ? "lg:pl-[calc(var(--sidebar-w-collapsed)+var(--sidebar-inset)+var(--sidebar-gap))]"
+            : "lg:pl-[calc(var(--sidebar-w)+var(--sidebar-inset)+var(--sidebar-gap))]"
         }`}
       >
         {/* Desktop sticky top bar: breadcrumbs, store switcher, date stepper, palette trigger */}
@@ -701,19 +712,19 @@ function AppShellInner({
           </nav>
 
           <div className="flex shrink-0 items-center gap-2">
-            {/* Store switcher popover */}
-            {storesList.length > 0 ? (
+            {/* Store switcher popover (only shown when active page registered onSelectStore — D20) */}
+            {storesList.length > 0 && shellCtx.onSelectStore ? (
               <Popover
-                triggerClassName="inline-flex min-h-[38px] items-center gap-2 rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--bg-paper-warm)]"
-                panelClassName="w-72"
+                triggerClassName="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--bg-paper-warm)]"
+                panelClassName="w-96 max-w-[calc(100vw-2rem)]"
                 trigger={
                   <>
-                    <Icon name="store" size={15} />
+                    <Icon name="store" size={20} />
                     <span className="sr-only">Switch store </span>
                     <span className="font-mono">
                       {shellCtx.selectedStore || storesList[0]?.store_id}
                     </span>
-                    <Icon name="chevronDown" size={14} />
+                    <Icon name="chevronDown" size={20} />
                   </>
                 }
               >
@@ -724,7 +735,7 @@ function AppShellInner({
                     placeholder="Search store id or name…"
                     value={storeSearch}
                     onChange={(e) => setStoreSearch(e.target.value)}
-                    className="w-full rounded-md border border-[var(--border-sand)] bg-[var(--bg-paper)] px-2.5 py-1.5 text-xs text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none"
+                    className="w-full rounded-md border border-[var(--border-sand)] bg-[var(--bg-paper)] px-2.5 py-1.5 text-xs text-[var(--ink)] focus:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
                   />
                   <ul className="max-h-56 overflow-y-auto">
                     {filteredStores.slice(0, 20).map((s) => (
@@ -749,7 +760,7 @@ function AppShellInner({
                           <span className="min-w-0 truncate font-semibold text-[var(--ink)]">
                             {s.store_id} — {s.name}
                           </span>
-                          <span className="shrink-0 font-mono text-[10px] text-[var(--ink-muted)]">
+                          <span className="shrink-0 font-mono text-xs text-[var(--ink-muted)]">
                             {s.store_format}
                           </span>
                         </button>
@@ -781,9 +792,9 @@ function AppShellInner({
                   aria-label="Previous day"
                   disabled={dateIdx <= 0}
                   onClick={() => stepDate(-1)}
-                  className="inline-flex h-[38px] w-8 items-center justify-center rounded-l-lg text-[var(--ink)] hover:bg-[var(--bg-paper-warm)] disabled:opacity-35"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-l-lg text-[var(--ink)] hover:bg-[var(--bg-paper-warm)] disabled:opacity-35"
                 >
-                  <Icon name="chevronLeft" size={14} />
+                  <Icon name="chevronLeft" size={20} />
                 </button>
                 <span className="px-2 font-mono text-xs font-semibold text-[var(--ink)]">
                   {shellCtx.selectedDate}
@@ -793,9 +804,9 @@ function AppShellInner({
                   aria-label="Next day"
                   disabled={dateIdx < 0 || dateIdx >= shellCtx.dates.length - 1}
                   onClick={() => stepDate(1)}
-                  className="inline-flex h-[38px] w-8 items-center justify-center rounded-r-lg text-[var(--ink)] hover:bg-[var(--bg-paper-warm)] disabled:opacity-35"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-r-lg text-[var(--ink)] hover:bg-[var(--bg-paper-warm)] disabled:opacity-35"
                 >
-                  <Icon name="chevronRight" size={14} />
+                  <Icon name="chevronRight" size={20} />
                 </button>
               </div>
             ) : null}
@@ -806,9 +817,9 @@ function AppShellInner({
               data-testid="command-palette-trigger"
               title="Open command palette (Ctrl+K)"
               onClick={openPalette}
-              className="inline-flex min-h-[38px] items-center gap-2 rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--ink-muted)] hover:border-[var(--ink)] hover:text-[var(--ink)]"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--ink-muted)] hover:border-[var(--ink)] hover:text-[var(--ink)]"
             >
-              <Icon name="search" size={14} />
+              <Icon name="search" size={20} />
               <span>Search…</span>
               <span className="sr-only"> command palette</span>
               <Kbd>Ctrl K</Kbd>
@@ -818,7 +829,7 @@ function AppShellInner({
               type="button"
               aria-label="Keyboard shortcuts help"
               onClick={() => setShortcutsOpen(true)}
-              className="inline-flex h-[38px] w-[38px] items-center justify-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] text-[var(--ink)] hover:bg-[var(--bg-paper-warm)]"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] text-[var(--ink)] hover:bg-[var(--bg-paper-warm)]"
             >
               <Kbd>?</Kbd>
             </button>
@@ -861,13 +872,13 @@ function AppShellInner({
               key={item.id}
               href={item.href}
               aria-current={isActive ? "page" : undefined}
-              className={`flex min-h-[52px] min-w-[44px] flex-1 flex-col items-center justify-center gap-0.5 border-t-2 px-1 py-1.5 text-[10px] font-semibold transition-colors ${
+              className={`flex min-h-[68px] min-w-[44px] flex-1 flex-col items-center justify-center gap-1 border-t-2 px-1 py-2 text-xs font-semibold transition-colors ${
                 isActive
                   ? "border-[var(--tomato)] text-[var(--ink)]"
                   : "border-transparent text-[var(--ink-muted)]"
               }`}
             >
-              <Icon name={item.icon} size={18} />
+              <Icon name={item.icon} size={20} />
               <span className="truncate">{item.shortLabel}</span>
             </Link>
           );
@@ -876,9 +887,9 @@ function AppShellInner({
           type="button"
           aria-label="More workspace options"
           onClick={() => setMoreSheetOpen(true)}
-          className="flex min-h-[52px] min-w-[44px] flex-1 flex-col items-center justify-center gap-0.5 border-t-2 border-transparent px-1 py-1.5 text-[10px] font-semibold text-[var(--ink-muted)]"
+          className="flex min-h-[68px] min-w-[44px] flex-1 flex-col items-center justify-center gap-1 border-t-2 border-transparent px-1 py-2 text-xs font-semibold text-[var(--ink-muted)]"
         >
-          <Icon name="more" size={18} />
+          <Icon name="more" size={20} />
           <span>More</span>
         </button>
       </nav>
@@ -892,14 +903,14 @@ function AppShellInner({
         testId="mobile-more-sheet"
       >
         <div className="space-y-2.5">
-          {[...primaryNav.slice(4), ...hqNav, ...referenceNav].map((item) => (
+          {moreSheetItems.map((item) => (
             <Link
               key={item.id}
               href={item.href}
               onClick={() => setMoreSheetOpen(false)}
-              className="flex min-h-[44px] items-center gap-3 rounded-lg border border-[var(--border-sand)] bg-[var(--bg-paper)] px-3.5 text-sm font-semibold text-[var(--ink)]"
+              className="flex min-h-[52px] items-center gap-3 rounded-lg border border-[var(--border-sand)] bg-[var(--bg-paper)] px-4 text-sm font-semibold text-[var(--ink)]"
             >
-              <Icon name={item.icon} size={18} />
+              <Icon name={item.icon} size={20} />
               <span>{item.label}</span>
             </Link>
           ))}

@@ -9,7 +9,7 @@ export function Logo({ variant = "full", className = "" }: LogoProps) {
       <svg
         aria-hidden="true"
         viewBox="0 0 36 36"
-        className="h-8 w-8 shrink-0 text-[var(--ink)]"
+        className="h-10 w-10 shrink-0 text-[var(--ink)]"
         fill="none"
       >
         {/* Solid left & right stock crates */}
@@ -67,7 +67,7 @@ export function Logo({ variant = "full", className = "" }: LogoProps) {
         />
       </svg>
       {variant === "full" ? (
-        <span className="font-display text-lg font-extrabold tracking-tight text-[var(--ink)]">
+        <span className="font-display text-xl font-extrabold tracking-tight text-[var(--ink)]">
           Phantom Radar
         </span>
       ) : null}

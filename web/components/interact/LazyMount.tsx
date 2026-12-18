@@ -7,6 +7,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { useWake, wake } from "@/lib/interact";
 
 interface LazyMountProps {
   children: ReactNode;
@@ -16,7 +17,7 @@ interface LazyMountProps {
   rootMargin?: string;
   /** Test ID placed on the outer wrapper. */
   testId?: string;
-  /** Label shown in the placeholder before mount (screen readers & no-JS note). */
+  /** Kept for backwards API compatibility; invisible spacers never show text pre-reveal. */
   placeholderLabel?: string;
   /** Optional custom placeholder node. */
   fallback?: ReactNode;
@@ -26,35 +27,56 @@ interface LazyMountProps {
 }
 
 /**
- * Mounts heavy children once the placeholder enters `rootMargin` of the viewport.
- * Reserves `minHeight` so zero layout shift occurs when content replaces placeholder.
+ * Mounts heavy children only when the page is awake AND the placeholder enters
+ * `rootMargin` of the viewport. Reserves `minHeight` with an invisible spacer
+ * (zero dashed boxes or placeholder text). Also reacts to initial hash and
+ * `hashchange` so jump links wake, mount, and scroll to the target cleanly.
  */
 export function LazyMount({
   children,
   minHeight,
   rootMargin = "300px 0px",
   testId,
-  placeholderLabel = "Loading section…",
   fallback,
   id,
   className = "",
 }: LazyMountProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const wakeState = useWake();
+  const isAwake = wakeState === "awake";
   const [mounted, setMounted] = useState(false);
 
+  // React to initial hash and subsequent hashchange events for anchor links.
   useEffect(() => {
-    const el = ref.current;
-    if (!el || mounted) {
+    if (!id || typeof window === "undefined") {
       return;
     }
-    // If user jumped to this anchor hash directly, mount immediately.
-    if (
-      id &&
-      typeof window !== "undefined" &&
-      window.location.hash === `#${id}`
-    ) {
-      const raf = window.requestAnimationFrame(() => setMounted(true));
-      return () => window.cancelAnimationFrame(raf);
+    const checkHash = (shouldScroll: boolean) => {
+      if (window.location.hash !== `#${id}`) {
+        return;
+      }
+      wake();
+      setMounted(true);
+      if (shouldScroll) {
+        window.requestAnimationFrame(() => {
+          ref.current?.scrollIntoView({ behavior: "auto", block: "start" });
+        });
+      }
+    };
+    const raf = window.requestAnimationFrame(() => checkHash(false));
+    const onHashChange = () => checkHash(true);
+    window.addEventListener("hashchange", onHashChange);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener("hashchange", onHashChange);
+    };
+  }, [id]);
+
+  // Mount when awake and within `rootMargin` of the viewport.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || mounted || !isAwake) {
+      return;
     }
     if (typeof IntersectionObserver === "undefined") {
       const raf = window.requestAnimationFrame(() => setMounted(true));
@@ -71,7 +93,7 @@ export function LazyMount({
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [id, mounted, rootMargin]);
+  }, [isAwake, mounted, rootMargin]);
 
   const style: CSSProperties = {
     minHeight: mounted ? undefined : `${minHeight}px`,
@@ -90,13 +112,7 @@ export function LazyMount({
       {mounted
         ? children
         : (fallback ?? (
-            <div
-              aria-hidden="true"
-              style={{ minHeight: `${minHeight}px` }}
-              className="flex items-center justify-center rounded-xl border border-dashed border-[var(--border-sand)] bg-[var(--bg-paper-warm)] px-6 text-center font-mono text-xs text-[var(--ink-muted)]"
-            >
-              <span>{placeholderLabel}</span>
-            </div>
+            <div aria-hidden="true" style={{ minHeight: `${minHeight}px` }} />
           ))}
     </div>
   );

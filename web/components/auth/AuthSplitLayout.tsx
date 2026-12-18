@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import { Logo } from "@/components/brand/Logo";
 import { ThemeToggle } from "@/components/ThemeProvider";
 import { Banner, Icon, Stamp } from "@/components/ui";
+import { Reveal } from "@/components/interact";
 import { useInteractionPolicy } from "@/lib/interact";
 
 const MINI_TILES = [
@@ -59,7 +60,11 @@ export function AuthSplitLayout({
   return (
     <div className="min-h-svh bg-[var(--bg-paper)] text-[var(--ink)]">
       <div className="mx-auto flex min-h-svh max-w-[1440px] flex-col px-4 py-6 sm:px-8 lg:px-10">
-        <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <Reveal
+          as="header"
+          variant="fade"
+          className="mb-6 flex flex-wrap items-center justify-between gap-3"
+        >
           <Link href="/" aria-label="Phantom Radar home">
             <Logo variant="full" />
           </Link>
@@ -67,18 +72,18 @@ export function AuthSplitLayout({
             <ThemeToggle />
             <Link
               href="/login"
-              className="inline-flex min-h-[44px] items-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3.5 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--bg-paper-warm)]"
+              className="inline-flex min-h-[44px] items-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-4 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--bg-paper-warm)]"
             >
               Log in
             </Link>
             <Link
               href="/signup"
-              className="inline-flex min-h-[44px] items-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3.5 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--bg-paper-warm)]"
+              className="inline-flex min-h-[44px] items-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-4 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--bg-paper-warm)]"
             >
               Sign up
             </Link>
           </div>
-        </header>
+        </Reveal>
 
         {/* Short static banner on phones */}
         <div className="mb-4 rounded-xl border border-[var(--border-sand)] bg-[var(--bg-paper-warm)] px-4 py-3 text-xs font-medium text-[var(--ink)] lg:hidden">
@@ -90,14 +95,16 @@ export function AuthSplitLayout({
 
         <main className="grid flex-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
           {/* Desktop 2D shelf mini-scene */}
-          <aside
-            aria-label="Interactive 2D retail shelf overview"
+          <Reveal
+            as="aside"
+            index={0}
+            variant="rise"
             className="hidden space-y-5 rounded-2xl border-2 border-[var(--ink)] bg-[var(--bg-paper-warm)] p-8 lg:col-span-6 lg:block"
           >
             <div className="flex items-center justify-between gap-2">
               <Stamp tone="sunflower">ILLUSTRATIVE</Stamp>
               <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-[var(--ink)]">
-                <Icon name="shield" size={15} />
+                <Icon name="shield" size={20} />
                 Argon2id + CSRF + HttpOnly
               </span>
             </div>
@@ -135,7 +142,7 @@ export function AuthSplitLayout({
                     style={{ transform: lift }}
                     className={`flex min-h-[76px] flex-col justify-between rounded-lg border-2 p-2.5 transition-transform duration-150 ease-out motion-reduce:transform-none ${tile.tone}`}
                   >
-                    <span className="font-mono text-[10px] font-bold text-[var(--ink)]">
+                    <span className="font-mono text-xs font-bold text-[var(--ink)]">
                       {tile.code}
                     </span>
                     <span className="font-mono text-xs font-extrabold text-[var(--ink)]">
@@ -145,10 +152,14 @@ export function AuthSplitLayout({
                 );
               })}
             </div>
-          </aside>
+          </Reveal>
 
           {/* Form column */}
-          <div className="mx-auto w-full max-w-md space-y-4 lg:col-span-6">
+          <Reveal
+            index={1}
+            variant="rise"
+            className="mx-auto w-full max-w-md space-y-4 lg:col-span-6"
+          >
             {isSnapshot ? (
               <Banner tone="warning">
                 <strong>Demo data is active — sign-in is off.</strong>{" "}
@@ -158,7 +169,7 @@ export function AuthSplitLayout({
               </Banner>
             ) : null}
             {children}
-          </div>
+          </Reveal>
         </main>
       </div>
     </div>

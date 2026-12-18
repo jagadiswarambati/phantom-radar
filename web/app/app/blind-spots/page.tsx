@@ -140,7 +140,7 @@ export default function BlindSpotsPage() {
               onClick={handleExportCsv}
               disabled={items.length === 0}
             >
-              <Icon name="download" size={14} className="mr-1.5" />
+              <Icon name="download" size={20} className="mr-1.5" />
               CSV
             </Button>
             <Button
@@ -175,7 +175,7 @@ export default function BlindSpotsPage() {
             onChange={setOnlyBlind}
             label="Show blind spots only"
           />
-          <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] text-[var(--ink-muted)]">
+          <div className="flex flex-wrap items-center gap-3 font-mono text-xs text-[var(--ink-muted)]">
             <span className="inline-flex items-center gap-1">
               <span className="h-3 w-3 border border-[var(--grass)] bg-[var(--grass-soft)]" />
               &le;5d
@@ -252,7 +252,7 @@ export default function BlindSpotsPage() {
                             type="button"
                             onPointerEnter={() => setHovered(cell ?? null)}
                             onFocus={() => setHovered(cell ?? null)}
-                            className={`flex min-h-[40px] w-full items-center justify-center rounded border-2 font-mono text-[11px] font-bold text-[var(--ink)] ${cellTone(cell)}`}
+                            className={`flex min-h-[44px] w-full items-center justify-center rounded border-2 font-mono text-xs font-bold text-[var(--ink)] ${cellTone(cell)}`}
                           >
                             {!cell
                               ? "—"

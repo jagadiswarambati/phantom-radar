@@ -1,3 +1,4 @@
+import { gotoAwake } from "./helpers";
 import { expect, test, type Page } from "@playwright/test";
 import {
   AdminAuditListResponseSchema,
@@ -379,7 +380,7 @@ test("store_manager journey: capped at 20 rows, no HQ/admin nav, RoleGuard denie
 }) => {
   await mockApiRole(page, "store_manager");
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/app", { waitUntil: "networkidle" });
+  await gotoAwake(page, "/app", { waitUntil: "networkidle" });
 
   // Even though mocked API returned 22 rows, UI strictly caps at 20.
   await expect(page.locator("tbody tr")).toHaveCount(20);
@@ -390,7 +391,7 @@ test("store_manager journey: capped at 20 rows, no HQ/admin nav, RoleGuard denie
     sidebar.getByRole("link", { name: "Admin Console" }),
   ).toHaveCount(0);
 
-  await page.goto("/app/admin", { waitUntil: "networkidle" });
+  await gotoAwake(page, "/app/admin", { waitUntil: "networkidle" });
   await expect(
     page.getByRole("heading", { name: /Admin console restricted/i }),
   ).toBeVisible();
@@ -401,15 +402,15 @@ test("regional_analyst journey: sees HQ & Model Lab badge, denied on /app/admin"
 }) => {
   await mockApiRole(page, "regional_analyst");
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/app/hq", { waitUntil: "networkidle" });
+  await gotoAwake(page, "/app/hq", { waitUntil: "networkidle" });
   await expect(
     page.getByRole("heading", { name: /HQ Systemic Queue/i }),
   ).toBeVisible();
 
-  await page.goto("/app/lab", { waitUntil: "networkidle" });
+  await gotoAwake(page, "/app/lab", { waitUntil: "networkidle" });
   await expect(page.getByTestId("lab-provenance-badge")).toBeVisible();
 
-  await page.goto("/app/admin", { waitUntil: "networkidle" });
+  await gotoAwake(page, "/app/admin", { waitUntil: "networkidle" });
   await expect(
     page.getByRole("heading", { name: /Admin console restricted/i }),
   ).toBeVisible();
@@ -420,7 +421,7 @@ test("admin journey: creates single-use invite and surfaces hostile upload rejec
 }) => {
   await mockApiRole(page, "admin");
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/app/admin", { waitUntil: "networkidle" });
+  await gotoAwake(page, "/app/admin", { waitUntil: "networkidle" });
 
   await page.getByRole("tab", { name: "Invites" }).click();
   await page.getByRole("button", { name: "Create invite" }).click();

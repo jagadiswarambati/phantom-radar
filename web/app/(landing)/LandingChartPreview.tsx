@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useRef, useState } from "react";
 import { Button, Icon } from "@/components/ui";
-import { loadOnIntent, useIntent } from "@/lib/interact";
+import { loadOnIntent, useIntent, useWake } from "@/lib/interact";
 import type { SeriesPoint } from "@/lib/data";
 
 const loadSkuChartInner = loadOnIntent(
@@ -40,12 +40,13 @@ const ILLUSTRATIVE_SERIES: SeriesPoint[] = [
  */
 export function LandingChartPreview() {
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const wakeState = useWake();
   const [open, setOpen] = useState(false);
 
   useIntent(triggerRef, {
     distance: 160,
     once: true,
-    enabled: !open,
+    enabled: wakeState === "awake" && !open,
     onIntent: () => {
       void loadSkuChartInner();
     },
@@ -67,7 +68,7 @@ export function LandingChartPreview() {
             setOpen((prev) => !prev);
           }}
         >
-          <Icon name="analytics" size={16} className="mr-2" />
+          <Icon name="analytics" size={20} className="mr-2" />
           {open ? "Hide signal chart" : "Inspect signal chart"}
         </Button>
       </div>

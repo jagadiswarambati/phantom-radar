@@ -1,10 +1,31 @@
 "use client";
 
-import * as echarts from "echarts";
+import { BarChart, LineChart, ScatterChart } from "echarts/charts";
+import {
+  GridComponent,
+  LegendComponent,
+  MarkAreaComponent,
+  MarkLineComponent,
+  TooltipComponent,
+} from "echarts/components";
+import * as echarts from "echarts/core";
+import { CanvasRenderer } from "echarts/renderers";
 import { useEffect, useRef } from "react";
 import { useTheme } from "@/components/ThemeProvider";
 import type { SeriesPoint } from "@/lib/data";
 import { getChartPalette } from "@/lib/tokens";
+
+echarts.use([
+  BarChart,
+  LineChart,
+  ScatterChart,
+  GridComponent,
+  LegendComponent,
+  MarkAreaComponent,
+  MarkLineComponent,
+  TooltipComponent,
+  CanvasRenderer,
+]);
 
 export interface SkuChartProps {
   rows: SeriesPoint[];
@@ -61,17 +82,18 @@ export default function SkuChartInner({
               lineStyle: {
                 color: pal.usualRateLine,
                 type: "dashed" as const,
-                width: 2,
+                width: 2.5,
               },
               label: {
                 position: "insideStartTop" as const,
                 formatter: `Usual 28d: ${usualRate28d.toFixed(1)}/d`,
                 color: pal.text,
+                fontSize: 14,
                 backgroundColor: pal.surface,
                 borderColor: pal.border,
                 borderWidth: 1,
                 borderRadius: 4,
-                padding: [2, 6],
+                padding: [3, 8],
               },
             },
           ]
@@ -84,37 +106,37 @@ export default function SkuChartInner({
         trigger: "axis",
         backgroundColor: pal.surface,
         borderColor: pal.border,
-        textStyle: { color: pal.text },
+        textStyle: { color: pal.text, fontSize: 15 },
       },
       legend: {
         top: 0,
-        textStyle: { color: pal.text },
+        textStyle: { color: pal.text, fontSize: 15 },
       },
       grid: {
-        left: 48,
-        right: 56,
-        top: 42,
-        bottom: 42,
+        left: 64,
+        right: 72,
+        top: 52,
+        bottom: 56,
       },
       xAxis: {
         type: "category",
         data: dates,
-        axisLabel: { color: pal.muted, fontSize: 11 },
+        axisLabel: { color: pal.muted, fontSize: 14 },
         axisLine: { lineStyle: { color: pal.border } },
       },
       yAxis: [
         {
           type: "value",
           name: "Units sold",
-          nameTextStyle: { color: pal.muted },
-          axisLabel: { color: pal.muted },
+          nameTextStyle: { color: pal.muted, fontSize: 14 },
+          axisLabel: { color: pal.muted, fontSize: 14 },
           splitLine: { lineStyle: { color: pal.gridLine } },
         },
         {
           type: "value",
           name: "System stock",
-          nameTextStyle: { color: pal.muted },
-          axisLabel: { color: pal.muted },
+          nameTextStyle: { color: pal.muted, fontSize: 14 },
+          axisLabel: { color: pal.muted, fontSize: 14 },
           splitLine: { show: false },
         },
       ],
@@ -144,8 +166,8 @@ export default function SkuChartInner({
           yAxisIndex: 1,
           data: onHand,
           smooth: false,
-          symbolSize: 5,
-          lineStyle: { color: pal.stockLine, width: 2 },
+          symbolSize: 8,
+          lineStyle: { color: pal.stockLine, width: 3 },
           itemStyle: { color: pal.stockLine },
         },
         {
@@ -163,8 +185,6 @@ export default function SkuChartInner({
       ],
     });
 
-    const handleResize = () => chart.resize();
-    window.addEventListener("resize", handleResize);
     const observer =
       typeof ResizeObserver !== "undefined"
         ? new ResizeObserver(() => chart.resize())
@@ -172,18 +192,23 @@ export default function SkuChartInner({
     observer?.observe(el);
 
     return () => {
-      window.removeEventListener("resize", handleResize);
       observer?.disconnect();
       chart.dispose();
     };
   }, [rows, usualRate28d, silentRunDays, resolvedTheme]);
 
+  const summary = `Sales versus system on-hand inventory across ${rows.length} days (${silentRunDays} silent run days${usualRate28d !== null ? `, usual 28-day rate ${usualRate28d.toFixed(1)} units/day` : ""}).`;
+
   return (
-    <div
-      ref={containerRef}
-      data-testid="sku-chart"
-      aria-label="Sales versus system on-hand inventory chart"
-      className="h-80 w-full rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] p-2"
-    />
+    <div className="w-full">
+      <div
+        ref={containerRef}
+        role="img"
+        data-testid="sku-chart"
+        aria-label={summary}
+        className="h-96 w-full rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] p-3"
+      />
+      <p className="sr-only">{summary}</p>
+    </div>
   );
 }

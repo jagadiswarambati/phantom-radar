@@ -54,7 +54,7 @@ export function Stamp({
   };
   return (
     <span
-      className={`inline-flex items-center rounded-sm border-2 border-dashed px-2 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wider ${styles[tone]} ${className}`}
+      className={`inline-flex items-center rounded-sm border-2 border-dashed px-2.5 py-0.5 font-mono text-xs font-bold uppercase tracking-wider ${styles[tone]} ${className}`}
     >
       {children}
     </span>
@@ -83,7 +83,7 @@ export function Sticker({
   };
   return (
     <span
-      className={`pr-sticker-peel inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-wide ${styles[tone]} ${className}`}
+      className={`pr-sticker-peel inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono text-xs font-semibold uppercase tracking-wide ${styles[tone]} ${className}`}
     >
       {children}
     </span>
@@ -100,7 +100,7 @@ export function Tape({
 }) {
   return (
     <span
-      className={`pr-tape-wiggle inline-flex items-center border border-[var(--sunflower-border)] bg-[var(--sunflower-soft)] px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--ink)] ${className}`}
+      className={`pr-tape-wiggle inline-flex items-center border border-[var(--sunflower-border)] bg-[var(--sunflower-soft)] px-3 py-1 font-mono text-xs font-semibold uppercase tracking-wider text-[var(--ink)] ${className}`}
     >
       {children}
     </span>
@@ -122,7 +122,7 @@ export function BarcodeDivider({
     >
       <div className="pr-barcode h-2.5 flex-1 opacity-70" />
       {label ? (
-        <span className="shrink-0 font-mono text-[10px] font-semibold uppercase tracking-widest text-[var(--ink-muted)]">
+        <span className="shrink-0 font-mono text-xs font-semibold uppercase tracking-widest text-[var(--ink-muted)]">
           {label}
         </span>
       ) : null}
@@ -141,7 +141,7 @@ export function Kbd({
 }) {
   return (
     <kbd
-      className={`inline-flex min-w-[22px] items-center justify-center rounded border border-[var(--border-sand)] bg-[var(--bg-paper-warm)] px-1.5 py-0.5 font-mono text-[11px] font-semibold leading-none text-[var(--ink)] ${className}`}
+      className={`inline-flex min-w-[26px] items-center justify-center rounded border border-[var(--border-sand)] bg-[var(--bg-paper-warm)] px-2 py-0.5 font-mono text-xs font-semibold leading-none text-[var(--ink)] ${className}`}
     >
       {children}
     </kbd>

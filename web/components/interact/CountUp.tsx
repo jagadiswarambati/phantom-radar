@@ -1,7 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useInteractionPolicy } from "@/lib/interact";
+import {
+  registerRevealTarget,
+  useInteractionPolicy,
+  useWake,
+} from "@/lib/interact";
 
 interface CountUpProps {
   value: number;
@@ -14,9 +18,10 @@ interface CountUpProps {
 }
 
 /**
- * Counts smoothly from 0 to `value` when scrolled into view.
- * Final formatted value is always rendered in SSR and in an `sr-only` span so
- * screen readers, no-JS visitors, and reduced-motion users always get the exact figure.
+ * Counts smoothly from 0 to `value` once the page is awake and the counter
+ * enters view (using the shared reveal observer). Starts at 0 when motion is
+ * allowed so there is no flash from final -> 0 -> final. The exact final value
+ * is always rendered inside an `sr-only` span for screen readers and no-JS.
  */
 export function CountUp({
   value,
@@ -29,7 +34,8 @@ export function CountUp({
 }: CountUpProps) {
   const ref = useRef<HTMLSpanElement>(null);
   const policy = useInteractionPolicy();
-  const [displayValue, setDisplayValue] = useState<number>(value);
+  const wakeState = useWake();
+  const [displayValue, setDisplayValue] = useState<number>(0);
   const animatedRef = useRef(false);
 
   const format = (num: number) =>
@@ -44,45 +50,39 @@ export function CountUp({
 
   useEffect(() => {
     const el = ref.current;
-    if (!el || policy.prefersReducedMotion || animatedRef.current) {
-      return;
-    }
-    if (typeof IntersectionObserver === "undefined") {
+    if (
+      !el ||
+      policy.prefersReducedMotion ||
+      wakeState !== "awake" ||
+      animatedRef.current
+    ) {
       return;
     }
 
     let rafId: number | null = null;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) {
-          return;
+    const unregister = registerRevealTarget(el, () => {
+      animatedRef.current = true;
+      const start = performance.now();
+      const tick = (now: number) => {
+        const progress = Math.min(1, (now - start) / durationMs);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        setDisplayValue(value * eased);
+        if (progress < 1) {
+          rafId = window.requestAnimationFrame(tick);
+        } else {
+          setDisplayValue(value);
         }
-        observer.disconnect();
-        animatedRef.current = true;
-        const start = performance.now();
-        const tick = (now: number) => {
-          const progress = Math.min(1, (now - start) / durationMs);
-          const eased = 1 - Math.pow(1 - progress, 3);
-          setDisplayValue(value * eased);
-          if (progress < 1) {
-            rafId = window.requestAnimationFrame(tick);
-          } else {
-            setDisplayValue(value);
-          }
-        };
-        rafId = window.requestAnimationFrame(tick);
-      },
-      { threshold: 0.2 },
-    );
+      };
+      rafId = window.requestAnimationFrame(tick);
+    });
 
-    observer.observe(el);
     return () => {
-      observer.disconnect();
+      unregister();
       if (rafId !== null) {
         window.cancelAnimationFrame(rafId);
       }
     };
-  }, [durationMs, policy.prefersReducedMotion, value]);
+  }, [durationMs, policy.prefersReducedMotion, value, wakeState]);
 
   const activeText = policy.prefersReducedMotion
     ? finalText

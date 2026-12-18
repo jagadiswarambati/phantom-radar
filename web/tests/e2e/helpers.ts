@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 export const SAMPLE_FIXTURE_PATH = path.resolve(
   __dirname,
@@ -41,4 +41,52 @@ export async function interceptSnapshotFixture(
     });
   });
   return meta;
+}
+
+/** Perform real pointer moves (>= 40 px) once hydrated and assert `<html data-wake="awake">`. */
+export async function wakeUi(page: Page): Promise<void> {
+  let step = 0;
+  await expect(async () => {
+    const x1 = 40 + (step % 3) * 12;
+    const x2 = 100 + (step % 3) * 12;
+    step += 1;
+    await page.mouse.move(x1, 40);
+    await page.mouse.move(x2, 100);
+    await expect(page.locator("html")).toHaveAttribute("data-wake", "awake", {
+      timeout: 600,
+    });
+  }).toPass({ timeout: 8000 });
+}
+
+/** Navigate to `url` and wake the UI immediately so interactions work. */
+export async function gotoAwake(
+  page: Page,
+  url: string,
+  options?: Parameters<Page["goto"]>[1],
+): Promise<void> {
+  await page.goto(url, options);
+  await wakeUi(page);
+}
+
+/** Step-scroll down the page so all `[data-reveal]` and `[data-lazy-mounted]` units reveal. */
+export async function revealAll(page: Page): Promise<void> {
+  await wakeUi(page);
+  await page.evaluate(async () => {
+    const step = Math.max(300, Math.floor(window.innerHeight * 0.7));
+    for (let pass = 0; pass < 4; pass++) {
+      let y = 0;
+      while (y < document.documentElement.scrollHeight) {
+        window.scrollTo(0, y);
+        await new Promise((r) => setTimeout(r, 80));
+        y += step;
+      }
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      await new Promise((r) => setTimeout(r, 120));
+      if (document.querySelectorAll('[data-revealed="false"]').length === 0) {
+        break;
+      }
+    }
+    window.scrollTo(0, 0);
+    await new Promise((r) => setTimeout(r, 80));
+  });
 }

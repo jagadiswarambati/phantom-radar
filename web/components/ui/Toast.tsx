@@ -18,6 +18,9 @@ interface ToastItem {
   id: number;
   message: string;
   tone: ToastTone;
+  remainingMs: number | null;
+  startedAt: number | null;
+  paused: boolean;
 }
 
 interface ToastContextValue {
@@ -36,10 +39,27 @@ const TONE_CLASS: Record<ToastTone, string> = {
   error: "border-[var(--tomato)] bg-[var(--tomato-soft)] text-[var(--ink)]",
 };
 
+function computeDurationMs(message: string, tone: ToastTone): number | null {
+  // Error toasts stay until manually dismissed so users never miss a failure.
+  if (tone === "error") {
+    return null;
+  }
+  const scaled = 3500 + message.length * 45;
+  return Math.max(4000, Math.min(10000, scaled));
+}
+
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
   const nextIdRef = useRef(1);
   const timersRef = useRef<Map<number, number>>(new Map());
+
+  const clearTimer = useCallback((id: number) => {
+    const t = timersRef.current.get(id);
+    if (t !== undefined) {
+      window.clearTimeout(t);
+      timersRef.current.delete(id);
+    }
+  }, []);
 
   useEffect(() => {
     const timers = timersRef.current;
@@ -51,25 +71,82 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const dismiss = useCallback((id: number) => {
-    const t = timersRef.current.get(id);
-    if (t !== undefined) {
-      window.clearTimeout(t);
-      timersRef.current.delete(id);
-    }
-    setItems((prev) => prev.filter((item) => item.id !== id));
-  }, []);
+  const dismiss = useCallback(
+    (id: number) => {
+      clearTimer(id);
+      setItems((prev) => prev.filter((item) => item.id !== id));
+    },
+    [clearTimer],
+  );
+
+  const scheduleDismiss = useCallback(
+    (id: number, ms: number) => {
+      clearTimer(id);
+      const timer = window.setTimeout(() => dismiss(id), ms);
+      timersRef.current.set(id, timer);
+    },
+    [clearTimer, dismiss],
+  );
 
   const push = useCallback(
     (message: string, tone: ToastTone = "info") => {
       const id = nextIdRef.current++;
-      setItems((prev) => [...prev.slice(-3), { id, message, tone }]);
-      const timer = window.setTimeout(() => {
-        dismiss(id);
-      }, 4000);
-      timersRef.current.set(id, timer);
+      const duration = computeDurationMs(message, tone);
+      const now = Date.now();
+      setItems((prev) => [
+        ...prev.slice(-3),
+        {
+          id,
+          message,
+          tone,
+          remainingMs: duration,
+          startedAt: duration !== null ? now : null,
+          paused: false,
+        },
+      ]);
+      if (duration !== null) {
+        scheduleDismiss(id, duration);
+      }
     },
-    [dismiss],
+    [scheduleDismiss],
+  );
+
+  const pauseToast = useCallback(
+    (id: number) => {
+      clearTimer(id);
+      const now = Date.now();
+      setItems((prev) =>
+        prev.map((item) => {
+          if (item.id !== id || item.paused || item.remainingMs === null) {
+            return item;
+          }
+          const elapsed = item.startedAt !== null ? now - item.startedAt : 0;
+          return {
+            ...item,
+            paused: true,
+            remainingMs: Math.max(1000, item.remainingMs - elapsed),
+            startedAt: null,
+          };
+        }),
+      );
+    },
+    [clearTimer],
+  );
+
+  const resumeToast = useCallback(
+    (id: number) => {
+      const now = Date.now();
+      setItems((prev) =>
+        prev.map((item) => {
+          if (item.id !== id || !item.paused || item.remainingMs === null) {
+            return item;
+          }
+          scheduleDismiss(id, item.remainingMs);
+          return { ...item, paused: false, startedAt: now };
+        }),
+      );
+    },
+    [scheduleDismiss],
   );
 
   const value = useMemo(() => ({ push }), [push]);
@@ -80,22 +157,27 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         aria-live="polite"
         aria-atomic="false"
-        className="pointer-events-none fixed right-4 bottom-20 z-50 flex w-[calc(100vw-32px)] max-w-sm flex-col gap-2 lg:bottom-5"
+        data-wake-exempt="true"
+        className="pointer-events-none fixed right-4 bottom-20 z-50 flex w-[calc(100vw-32px)] max-w-md flex-col gap-2 lg:bottom-5"
       >
         {items.map((item) => (
           <div
             key={item.id}
             role={item.tone === "error" ? "alert" : "status"}
-            className={`pr-toast pointer-events-auto flex items-center justify-between gap-3 rounded-lg border-2 px-3.5 py-2.5 text-sm font-medium shadow-md ${TONE_CLASS[item.tone]}`}
+            onMouseEnter={() => pauseToast(item.id)}
+            onMouseLeave={() => resumeToast(item.id)}
+            onFocus={() => pauseToast(item.id)}
+            onBlur={() => resumeToast(item.id)}
+            className={`pr-toast pointer-events-auto flex items-center justify-between gap-3 rounded-lg border-2 px-4 py-3 text-sm font-medium shadow-md ${TONE_CLASS[item.tone]}`}
           >
-            <span className="min-w-0">{item.message}</span>
+            <span className="min-w-0 leading-snug">{item.message}</span>
             <button
               type="button"
               onClick={() => dismiss(item.id)}
               aria-label="Dismiss notification"
-              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded border border-[var(--border-sand)] bg-[var(--bg-surface)] text-[var(--ink)] hover:bg-[var(--bg-paper-warm)]"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] text-[var(--ink)] hover:bg-[var(--bg-paper-warm)]"
             >
-              <Icon name="close" size={14} />
+              <Icon name="close" size={20} />
             </button>
           </div>
         ))}

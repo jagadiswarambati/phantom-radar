@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { interceptSnapshotFixture } from "./helpers";
+import { interceptSnapshotFixture, gotoAwake, revealAll } from "./helpers";
 
 const SCREENS_F2_DIR = path.resolve(__dirname, "../../../reports/screens/F2");
 const PERF_DIR = path.resolve(__dirname, "../../../reports/perf");
@@ -32,7 +32,7 @@ test("F2 snapshot screens: floor nav, verify undo, lab badge, print CSS, zero er
 
   // Floor: keyboard arrow navigation & list alternative
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/app/floor", { waitUntil: "networkidle" });
+  await gotoAwake(page, "/app/floor", { waitUntil: "networkidle" });
   await expect(
     page.getByRole("heading", { name: /Store Floor/i }),
   ).toBeVisible();
@@ -43,7 +43,7 @@ test("F2 snapshot screens: floor nav, verify undo, lab badge, print CSS, zero er
 
   // Verify Mode: record verdict & undo
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/app/verify", { waitUntil: "networkidle" });
+  await gotoAwake(page, "/app/verify", { waitUntil: "networkidle" });
   await expect(page.getByTestId("verify-card")).toBeVisible();
   await page.getByRole("button", { name: "Stock was fine" }).click();
   await expect(page.getByTestId("verify-progress")).toContainText("1/");
@@ -52,17 +52,17 @@ test("F2 snapshot screens: floor nav, verify undo, lab badge, print CSS, zero er
 
   // Model Lab: provenance badge always visible
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/app/lab", { waitUntil: "networkidle" });
+  await gotoAwake(page, "/app/lab", { waitUntil: "networkidle" });
   await expect(page.getByTestId("lab-provenance-badge")).toBeVisible();
 
   // Blind spots print stylesheet hides sidebar
-  await page.goto("/app/blind-spots", { waitUntil: "networkidle" });
+  await gotoAwake(page, "/app/blind-spots", { waitUntil: "networkidle" });
   await page.emulateMedia({ media: "print" });
   await expect(page.getByTestId("desktop-sidebar")).toBeHidden();
   await page.emulateMedia({ media: "screen" });
 
   // Today's 20: drawer opens by URL ?sku=
-  await page.goto("/app?sku=SKU0011", { waitUntil: "networkidle" });
+  await gotoAwake(page, "/app?sku=SKU0011", { waitUntil: "networkidle" });
   await expect(page.getByTestId("sku-drawer")).toBeVisible();
 
   expect(consoleErrors).toEqual([]);
@@ -85,7 +85,8 @@ test("F2 axe audit (no serious/critical) across all new product routes", async (
       },
     ]);
     for (const route of F2_ROUTES) {
-      await page.goto(route.url, { waitUntil: "networkidle" });
+      await gotoAwake(page, route.url, { waitUntil: "networkidle" });
+      await revealAll(page);
       const results = await new AxeBuilder({ page }).analyze();
       const blocking = results.violations.filter(
         (v) => v.impact === "serious" || v.impact === "critical",
@@ -127,7 +128,7 @@ test("F2 screenshots (light & dark, 1440x900 & 390x844) and mobile perf capture"
     ] as const) {
       await page.setViewportSize({ width: vp.width, height: vp.height });
       for (const route of F2_ROUTES) {
-        await page.goto(route.url, { waitUntil: "networkidle" });
+        await gotoAwake(page, route.url, { waitUntil: "networkidle" });
         await page.waitForTimeout(200);
         await page.screenshot({
           path: path.join(
@@ -173,7 +174,7 @@ test("F2 screenshots (light & dark, 1440x900 & 390x844) and mobile perf capture"
         // unsupported
       }
     });
-    await page.goto(route, { waitUntil: "networkidle" });
+    await gotoAwake(page, route, { waitUntil: "networkidle" });
     await page.waitForTimeout(250);
     const data = await page.evaluate(
       () =>

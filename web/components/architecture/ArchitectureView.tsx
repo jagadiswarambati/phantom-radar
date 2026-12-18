@@ -143,7 +143,7 @@ export function ArchitectureView() {
               key={sec.id}
               href={`#${sec.id}`}
               onClick={() => setActiveSection(sec.id)}
-              className={`inline-flex min-h-[38px] shrink-0 items-center rounded-lg px-3 text-xs font-semibold whitespace-nowrap transition-colors ${
+              className={`inline-flex min-h-[44px] shrink-0 items-center rounded-lg px-3 text-xs font-semibold whitespace-nowrap transition-colors ${
                 isActive
                   ? "bg-[var(--bg-paper-warm)] text-[var(--ink)]"
                   : "text-[var(--ink-muted)] hover:bg-[var(--bg-paper)] hover:text-[var(--ink)]"
@@ -218,7 +218,7 @@ export function ArchitectureView() {
                     data-testid={`trace-step-btn-${st.step}`}
                     onClick={() => setActiveStepIdx(idx)}
                     aria-current={idx === activeStepIdx ? "step" : undefined}
-                    className={`inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg border px-2.5 font-mono text-xs font-bold ${
+                    className={`inline-flex min-h-[44px] min-w-[38px] items-center justify-center rounded-lg border px-2.5 font-mono text-xs font-bold ${
                       idx === activeStepIdx
                         ? "border-[var(--tomato)] bg-[var(--tomato)] text-[var(--tomato-ink)]"
                         : "border-[var(--border-sand)] bg-[var(--bg-paper)] text-[var(--ink)] hover:bg-[var(--bg-paper-warm)]"
@@ -265,7 +265,7 @@ export function ArchitectureView() {
 
               <div className="grid gap-3 md:grid-cols-3">
                 <div className="rounded-lg border border-[var(--border-sand)] bg-[var(--bg-paper)] p-3">
-                  <p className="font-mono text-[11px] font-bold uppercase text-[var(--ink-muted)]">
+                  <p className="font-mono text-xs font-bold uppercase text-[var(--ink-muted)]">
                     Input (&le; {currentTrace.allowedUpTo})
                   </p>
                   <p className="mt-1 text-sm text-[var(--ink)]">
@@ -273,7 +273,7 @@ export function ArchitectureView() {
                   </p>
                 </div>
                 <div className="rounded-lg border border-[var(--border-sand)] bg-[var(--bg-paper)] p-3">
-                  <p className="font-mono text-[11px] font-bold uppercase text-[var(--ink-muted)]">
+                  <p className="font-mono text-xs font-bold uppercase text-[var(--ink-muted)]">
                     Transformation
                   </p>
                   <p className="mt-1 text-sm text-[var(--ink)]">
@@ -281,7 +281,7 @@ export function ArchitectureView() {
                   </p>
                 </div>
                 <div className="rounded-lg border border-[var(--border-sand)] bg-[var(--bg-paper)] p-3">
-                  <p className="font-mono text-[11px] font-bold uppercase text-[var(--ink-muted)]">
+                  <p className="font-mono text-xs font-bold uppercase text-[var(--ink-muted)]">
                     Output
                   </p>
                   <p className="mt-1 text-sm text-[var(--ink)]">
@@ -394,7 +394,7 @@ export function ArchitectureView() {
           {RUNTIME_PATHS.map((path) => (
             <Card key={path.id} className="flex flex-col justify-between">
               <div className="space-y-2">
-                <span className="font-mono text-[11px] font-bold uppercase text-[var(--tomato)]">
+                <span className="font-mono text-xs font-bold uppercase text-[var(--tomato)]">
                   {path.badge}
                 </span>
                 <h3 className="font-display text-lg font-bold text-[var(--ink)]">
@@ -464,7 +464,7 @@ export function ArchitectureView() {
               <p className="mt-0.5 font-mono text-lg font-bold text-[var(--tomato)]">
                 {IMPACT_SUMMARY.devNetInr}
               </p>
-              <p className="font-mono text-[11px] text-[var(--ink-muted)]">
+              <p className="font-mono text-xs text-[var(--ink-muted)]">
                 p5..p95: {IMPACT_SUMMARY.devMonteCarloP5P95}
               </p>
             </div>
@@ -475,7 +475,7 @@ export function ArchitectureView() {
               <p className="mt-0.5 font-mono text-lg font-bold text-[var(--ink)]">
                 INR 896,268/yr
               </p>
-              <p className="font-mono text-[11px] text-[var(--ink-muted)]">
+              <p className="font-mono text-xs text-[var(--ink-muted)]">
                 Gross {IMPACT_SUMMARY.chainGrossInr} &minus;{" "}
                 {IMPACT_SUMMARY.chainCostInr}
               </p>
@@ -487,7 +487,7 @@ export function ArchitectureView() {
               <p className="mt-0.5 font-mono text-lg font-bold text-[var(--teal)]">
                 14.89 days
               </p>
-              <p className="font-mono text-[11px] text-[var(--ink-muted)]">
+              <p className="font-mono text-xs text-[var(--ink-muted)]">
                 {IMPACT_SUMMARY.daysSavedPerEpisode}
               </p>
             </div>
@@ -498,7 +498,7 @@ export function ArchitectureView() {
               <p className="mt-0.5 font-mono text-lg font-bold text-[var(--ink)]">
                 {IMPACT_SUMMARY.roiMultiple} ROI
               </p>
-              <p className="font-mono text-[11px] text-[var(--ink-muted)]">
+              <p className="font-mono text-xs text-[var(--ink-muted)]">
                 {IMPACT_SUMMARY.rateWeightedMarginInr}
               </p>
             </div>
@@ -527,7 +527,7 @@ export function ArchitectureView() {
                 {sec.files.map((f) => (
                   <span
                     key={f}
-                    className="max-w-full break-all rounded border border-[var(--border-sand)] bg-[var(--bg-paper)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink)]"
+                    className="max-w-full break-all rounded border border-[var(--border-sand)] bg-[var(--bg-paper)] px-2 py-0.5 font-mono text-xs text-[var(--ink)]"
                   >
                     {f}
                   </span>
@@ -556,7 +556,7 @@ export function ArchitectureView() {
                 data-testid={`repo-filter-${f.key}`}
                 aria-pressed={repoFilter === f.key}
                 onClick={() => setRepoFilter(f.key)}
-                className={`min-h-[38px] rounded-lg border px-3 font-mono text-xs font-semibold ${
+                className={`min-h-[44px] rounded-lg border px-3 font-mono text-xs font-semibold ${
                   repoFilter === f.key
                     ? "border-[var(--tomato)] bg-[var(--tomato)] text-[var(--tomato-ink)]"
                     : "border-[var(--border-sand)] bg-[var(--bg-surface)] text-[var(--ink)] hover:bg-[var(--bg-paper-warm)]"

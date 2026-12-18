@@ -50,7 +50,7 @@ interface IconProps extends SVGProps<SVGSVGElement> {
  * Original single-stroke inline SVG icon set drawn in-repo for Phantom Radar.
  * Uniform 20x20 viewBox, strokeWidth 1.75, zero remote icon fonts or emoji.
  */
-export function Icon({ name, size = 18, className = "", ...rest }: IconProps) {
+export function Icon({ name, size = 20, className = "", ...rest }: IconProps) {
   const common = {
     width: size,
     height: size,

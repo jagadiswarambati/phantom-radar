@@ -1,3 +1,4 @@
+import { gotoAwake } from "./helpers";
 import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
@@ -40,7 +41,7 @@ test("/app/impact sliders, scope toggle, sidebar link, dock bounds & Light/Dark 
   });
 
   await page.setViewportSize({ width: 1536, height: 864 });
-  await page.goto("/app/impact", { waitUntil: "load" });
+  await gotoAwake(page, "/app/impact", { waitUntil: "load" });
   await expect(
     page.getByRole("heading", { name: /Annual Rupee Impact & Arithmetic/i }),
   ).toBeVisible();

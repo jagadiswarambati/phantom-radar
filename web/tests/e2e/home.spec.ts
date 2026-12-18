@@ -1,3 +1,4 @@
+import { gotoAwake } from "./helpers";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
@@ -20,7 +21,7 @@ test("snapshot smoke flow: landing -> demo list -> SKU chart & reason", async ({
     });
   });
 
-  await page.goto("/");
+  await gotoAwake(page, "/");
   await expect(
     page.getByRole("heading", {
       name: /Find the shelves your system thinks are full/i,
@@ -36,6 +37,9 @@ test("snapshot smoke flow: landing -> demo list -> SKU chart & reason", async ({
   await firstRowLink.click();
 
   await expect(page).toHaveURL(/\/app\/sku\?/);
-  await expect(page.getByTestId("sku-chart")).toBeVisible();
+  const gate = page.locator("[data-chart-armed]").first();
+  await gate.waitFor({ state: "attached", timeout: 10000 });
+  await gate.scrollIntoViewIfNeeded();
+  await expect(page.getByTestId("sku-chart")).toBeVisible({ timeout: 12000 });
   await expect(page.getByTestId("sku-reason")).not.toBeEmpty();
 });

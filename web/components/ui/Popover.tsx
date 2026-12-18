@@ -39,7 +39,7 @@ export function Popover({
         id={id}
         popover="auto"
         style={{ positionAnchor: anchorName } as CSSProperties}
-        className={`pr-popover pr-anchored-panel z-50 rounded-xl border border-[var(--ink)] bg-[var(--bg-surface)] p-2 text-[var(--ink)] shadow-md ${panelClassName}`}
+        className={`pr-popover pr-anchored-panel z-50 rounded-xl border border-[var(--ink)] bg-[var(--bg-surface)] p-3 text-[var(--ink)] shadow-md ${panelClassName}`}
       >
         {children}
       </div>
@@ -47,7 +47,10 @@ export function Popover({
   );
 }
 
-/** Accessible hover/focus tooltip backed by CSS anchor positioning fallback. */
+/**
+ * Accessible hover/focus/tap tooltip using the native Popover API so it renders
+ * in the top layer (never clipped by `overflow-x-auto` tables) and works on touch.
+ */
 export function Tooltip({
   label,
   children,
@@ -57,16 +60,27 @@ export function Tooltip({
   children: ReactNode;
   className?: string;
 }) {
-  const id = useId().replace(/:/g, "");
+  const autoId = useId().replace(/:/g, "");
+  const id = `tip-${autoId}`;
+  const anchorName = `--tip-anchor-${autoId}`;
+
   return (
-    <span className={`group/tip relative inline-flex ${className}`}>
-      <span aria-describedby={`tip-${id}`} className="inline-flex">
+    <span className={`inline-flex items-center ${className}`}>
+      <button
+        type="button"
+        popoverTarget={id}
+        aria-describedby={id}
+        style={{ anchorName } as CSSProperties}
+        className="inline-flex min-h-[44px] items-center rounded-md px-1 underline decoration-dotted underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+      >
         {children}
-      </span>
+      </button>
       <span
-        id={`tip-${id}`}
+        id={id}
         role="tooltip"
-        className="pointer-events-none invisible absolute bottom-full left-1/2 z-50 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-md border border-[var(--ink)] bg-[var(--bg-surface)] px-2 py-1 font-mono text-[11px] font-semibold text-[var(--ink)] opacity-0 transition-opacity duration-150 group-focus-within/tip:visible group-focus-within/tip:opacity-100 group-hover/tip:visible group-hover/tip:opacity-100"
+        popover="auto"
+        style={{ positionAnchor: anchorName } as CSSProperties}
+        className="pr-popover pr-tooltip-panel z-50 max-w-xs rounded-lg border border-[var(--ink)] bg-[var(--bg-surface)] px-3 py-2 font-mono text-xs font-semibold normal-case text-[var(--ink)] shadow-md"
       >
         {label}
       </span>

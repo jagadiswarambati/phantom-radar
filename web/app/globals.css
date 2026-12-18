@@ -29,6 +29,12 @@
   --delisted-ink: #ffffff;
   --delisted-soft: #edf0f5;
 
+  /* Layout sizing tokens (single source of truth) */
+  --sidebar-w: 18rem;
+  --sidebar-w-collapsed: 5.25rem;
+  --sidebar-inset: 16px;
+  --sidebar-gap: 16px;
+
   /* Motion & interaction tokens (flat, tactile retail physics) */
   --dur-instant: 90ms;
   --dur-fast: 150ms;
@@ -130,6 +136,25 @@
   }
 }
 
+@theme {
+  --text-xs: 0.875rem;
+  --text-xs--line-height: 1.45;
+  --text-sm: 1rem;
+  --text-sm--line-height: 1.45;
+  --text-base: 1.125rem;
+  --text-base--line-height: 1.5;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.35;
+  --text-xl: 1.5rem;
+  --text-xl--line-height: 1.25;
+  --text-2xl: 1.875rem;
+  --text-2xl--line-height: 1.2;
+  --text-3xl: 2.25rem;
+  --text-3xl--line-height: 1.15;
+  --text-4xl: 2.75rem;
+  --text-4xl--line-height: 1.1;
+}
+
 @theme inline {
   --color-paper: var(--bg-paper);
   --color-paper-warm: var(--bg-paper-warm);
@@ -153,6 +178,22 @@ body {
   background-color: var(--bg-paper);
   color: var(--ink);
   font-family: var(--font-sans);
+  font-size: 16px;
+}
+
+input,
+select,
+textarea {
+  font-size: max(1rem, 1em);
+}
+
+@media (pointer: coarse) {
+  button,
+  a[role="button"],
+  [role="tab"],
+  [role="switch"] {
+    min-height: 48px;
+  }
 }
 
 @keyframes phantomFade {
@@ -203,13 +244,31 @@ body {
     transform: translateX(46%);
   }
 
+  html[data-wake="awake"]
+    body
+    > :not(script):not(style):not(next-route-announcer):not(nextjs-portal):not(
+      [data-wake-exempt]
+    ) {
+    transition: opacity 120ms linear;
+  }
+
   .pr-reveal,
-  .pr-reveal[data-revealed="false"],
-  .pr-split-word {
-    opacity: 1 !important;
+  .pr-reveal[data-reveal="rise"][data-revealed="false"],
+  .pr-reveal[data-reveal="stamp"][data-revealed="false"],
+  .pr-reveal[data-revealed="true"] {
     transform: none !important;
-    transition: opacity var(--dur-fast) linear !important;
+    transition: opacity 120ms linear !important;
+    transition-delay: 0ms !important;
+  }
+
+  .pr-split-word {
     animation: none !important;
+    transform: none !important;
+    transition: opacity 120ms linear !important;
+  }
+
+  html[data-wake="awake"] .pr-split-word {
+    opacity: 1;
   }
 
   .pr-pointer-tilt,
@@ -233,6 +292,25 @@ body {
   }
 }
 
+/* ── Wake-on-Interaction Gate (blank canvas until first real input) ── */
+html[data-wake="asleep"]
+  body
+  > :not(script):not(style):not(next-route-announcer):not(nextjs-portal):not(
+    [data-wake-exempt]
+  ) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+html[data-wake="awake"]
+  body
+  > :not(script):not(style):not(next-route-announcer):not(nextjs-portal):not(
+    [data-wake-exempt]
+  ) {
+  opacity: 1;
+  transition: opacity 320ms var(--ease-out);
+}
+
 /* ── Content Visibility & Clip Utilities ───────────────────────────── */
 .pr-cv-auto {
   content-visibility: auto;
@@ -242,38 +320,61 @@ body {
   overflow-x: clip;
 }
 
-/* ── Progressive Enhancement Reveals (no-JS always visible) ────────── */
+/* ── Progressive Enhancement Reveals (no-JS always visible via noscript) */
 .pr-reveal {
   opacity: 1;
   transform: none;
 }
 
-@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+@media (scripting: enabled) {
+  html[data-wake="asleep"] .pr-reveal,
   .pr-reveal[data-revealed="false"] {
     opacity: 0;
   }
 
+  html[data-wake="asleep"] .pr-split-word {
+    opacity: 0;
+  }
+}
+
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
   .pr-reveal[data-reveal="rise"][data-revealed="false"] {
-    transform: translate3d(0, 14px, 0);
+    transform: translate3d(0, 16px, 0);
   }
 
   .pr-reveal[data-reveal="stamp"][data-revealed="false"] {
     transform: scale(0.96) rotate(-1deg);
   }
 
-  .pr-reveal[data-revealed="true"] {
+  .pr-reveal[data-reveal="fade"][data-revealed="false"] {
+    transform: none;
+  }
+
+  html[data-wake="awake"] .pr-reveal[data-revealed="true"] {
     opacity: 1;
     transform: none;
     transition:
       opacity var(--dur-base) var(--ease-out),
       transform var(--dur-slow) var(--ease-spring);
-    transition-delay: calc(var(--i, 0) * 45ms);
+    transition-delay: calc(var(--i, 0) * 60ms);
   }
 
-  .pr-split-word {
+  html[data-wake="awake"] .pr-reveal[data-reveal="fade"][data-revealed="true"] {
+    transform: none;
+    transition: opacity 150ms var(--ease-out);
+    transition-delay: calc(var(--i, 0) * 60ms);
+  }
+
+  html[data-wake="awake"] .pr-split-word {
     display: inline-block;
     animation: prWordRise var(--dur-slow) var(--ease-out) both;
     animation-delay: calc(var(--i, 0) * 42ms);
+  }
+}
+
+@media (scripting: enabled) and (prefers-reduced-motion: reduce) {
+  html[data-wake="awake"] .pr-reveal[data-revealed="true"] {
+    opacity: 1;
   }
 }
 
@@ -660,13 +761,56 @@ dialog.pr-sheet::backdrop {
   );
 }
 
-/* ── Flip Card (Act 4 typology, CSS 3D flip disabled under reduced motion) */
+/* ── Flat Compare Range Slider (D3: visible 28px thumb & track) ────── */
+.pr-compare-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 44px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.pr-compare-slider::-webkit-slider-runnable-track {
+  height: 10px;
+  border-radius: 9999px;
+  border: 1.5px solid var(--ink);
+  background: var(--bg-paper-warm);
+}
+
+.pr-compare-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  margin-top: -10.5px;
+  border-radius: 9999px;
+  border: 2px solid var(--ink);
+  background: var(--tomato);
+}
+
+.pr-compare-slider::-moz-range-track {
+  height: 10px;
+  border-radius: 9999px;
+  border: 1.5px solid var(--ink);
+  background: var(--bg-paper-warm);
+}
+
+.pr-compare-slider::-moz-range-thumb {
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  border: 2px solid var(--ink);
+  background: var(--tomato);
+}
+
+/* ── Flip Card (Act 4 typology, grid-stacked auto height, D4) ──────── */
 .pr-flip-card {
   perspective: 900px;
 }
 
 .pr-flip-inner {
-  position: relative;
+  display: grid;
   transform-style: preserve-3d;
   transition: transform var(--dur-slow) var(--ease-out);
 }
@@ -676,6 +820,7 @@ dialog.pr-sheet::backdrop {
 }
 
 .pr-flip-face {
+  grid-area: 1 / 1;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
 }
@@ -692,10 +837,10 @@ dialog.pr-sheet::backdrop {
     transform: none;
   }
   .pr-flip-card[data-flipped="true"] .pr-flip-front {
-    display: none;
+    visibility: hidden;
   }
   .pr-flip-card[data-flipped="false"] .pr-flip-back {
-    display: none;
+    visibility: hidden;
   }
   .pr-flip-back {
     transform: none;
@@ -704,6 +849,14 @@ dialog.pr-sheet::backdrop {
 
 /* ── Print Stylesheets (HQ, Blind Spots, Store Health digests) ─────── */
 @media print {
+  html[data-wake="asleep"] body > *,
+  [data-reveal],
+  .pr-split-word {
+    opacity: 1 !important;
+    transform: none !important;
+    pointer-events: auto !important;
+  }
+
   aside[data-testid="desktop-sidebar"],
   nav[data-testid="mobile-bottom-tabs"],
   header,

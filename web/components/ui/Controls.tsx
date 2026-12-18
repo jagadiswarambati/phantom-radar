@@ -71,7 +71,7 @@ export function Tabs<T extends string>({
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(tab.id)}
             onKeyDown={(e) => handleKeyDown(e, idx)}
-            className={`inline-flex min-h-[44px] items-center gap-2 border-b-2 px-4 py-2 text-sm font-semibold transition-colors ${
+            className={`inline-flex min-h-[52px] items-center gap-2 border-b-2 px-4 py-2 text-sm font-semibold transition-colors ${
               selected
                 ? "border-[var(--tomato)] text-[var(--ink)]"
                 : "border-transparent text-[var(--ink-muted)] hover:text-[var(--ink)]"
@@ -79,7 +79,7 @@ export function Tabs<T extends string>({
           >
             <span>{tab.label}</span>
             {tab.badge ? (
-              <span className="rounded bg-[var(--bg-paper-warm)] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[var(--ink)]">
+              <span className="rounded bg-[var(--bg-paper-warm)] px-2 py-0.5 font-mono text-xs font-bold text-[var(--ink)]">
                 {tab.badge}
               </span>
             ) : null}
@@ -118,7 +118,7 @@ export function SegmentedControl<T extends string>({
             type="button"
             aria-pressed={active}
             onClick={() => onChange(opt.value)}
-            className={`inline-flex min-h-[36px] items-center rounded-md px-3 text-xs font-semibold transition-colors ${
+            className={`inline-flex min-h-[48px] items-center rounded-md px-3.5 text-xs font-semibold transition-colors ${
               active
                 ? "bg-[var(--bg-surface)] text-[var(--ink)] border border-[var(--ink)]"
                 : "border border-transparent text-[var(--ink-muted)] hover:text-[var(--ink)]"
@@ -157,13 +157,13 @@ export function Switch({
     >
       <span
         aria-hidden="true"
-        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-[var(--ink)] transition-colors ${
+        className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full border border-[var(--ink)] transition-colors ${
           checked ? "bg-[var(--tomato)]" : "bg-[var(--bg-paper-warm)]"
         }`}
       >
         <span
-          className={`inline-block h-4 w-4 rounded-full border border-[var(--ink)] bg-[var(--bg-surface)] transition-transform ${
-            checked ? "translate-x-5" : "translate-x-0.5"
+          className={`inline-block h-6 w-6 rounded-full border border-[var(--ink)] bg-[var(--bg-surface)] transition-transform ${
+            checked ? "translate-x-7" : "translate-x-0.5"
           }`}
         />
       </span>

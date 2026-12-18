@@ -1,21 +1,21 @@
 {
-  "capturedAt": "2026-12-18T20:43:03.545Z",
+  "capturedAt": "2026-12-18T22:26:17.372Z",
   "tool": "Playwright PerformanceObserver (390x844 emulated mobile, production next start, snapshot mode)",
   "deviceSmoothnessNote": "real-device smoothness unverified until tested on a physical phone",
   "/app": {
-    "lcpMs": 56,
-    "cls": 0.0049
+    "lcpMs": 2764,
+    "cls": 0
   },
   "/app/floor": {
-    "lcpMs": 64,
-    "cls": 0.0283
+    "lcpMs": 1060,
+    "cls": 0
   },
   "/app/verify": {
-    "lcpMs": 364,
-    "cls": 0.0002
+    "lcpMs": 1268,
+    "cls": 0
   },
   "/app/hq": {
-    "lcpMs": 368,
+    "lcpMs": 1164,
     "cls": 0
   }
 }

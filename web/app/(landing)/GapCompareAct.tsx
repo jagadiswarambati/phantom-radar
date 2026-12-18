@@ -22,9 +22,54 @@ export function GapCompareAct() {
         <Stamp tone="sunflower">ILLUSTRATIVE</Stamp>
       </div>
 
-      <div className="relative overflow-hidden rounded-2xl border-2 border-[var(--ink)] bg-[var(--bg-surface)]">
-        {/* Right / Bottom layer: Physical reality */}
-        <div className="grid gap-4 bg-[var(--tomato-soft)] p-6 sm:p-8 md:min-h-[220px] md:grid-cols-2 md:items-center">
+      {/* Mobile (< md): stacked cards highlighted by slider — zero mid-line text slicing */}
+      <div className="grid gap-3 md:hidden">
+        <div
+          className={`space-y-2 rounded-2xl border-2 p-5 transition-opacity ${
+            split >= 35
+              ? "border-[var(--ink)] bg-[var(--bg-paper-warm)] opacity-100"
+              : "border-[var(--border-sand)] bg-[var(--bg-paper-warm)] opacity-60"
+          }`}
+        >
+          <p className="font-mono text-xs font-bold uppercase tracking-wider text-[var(--ink-muted)]">
+            Back-office ERP balance
+          </p>
+          <p className="font-display text-2xl font-extrabold text-[var(--ink)]">
+            System says: 7 units
+          </p>
+          <ul className="space-y-1 font-mono text-xs text-[var(--ink-muted)]">
+            <li>on_hand_eod = 7 (frozen 7 days)</li>
+            <li>Online storefront: &ldquo;In stock&rdquo;</li>
+            <li>Purchase order queue: 0 triggered</li>
+          </ul>
+        </div>
+        <div
+          className={`space-y-2 rounded-2xl border-2 p-5 transition-opacity ${
+            split <= 65
+              ? "border-[var(--tomato)] bg-[var(--tomato-soft)] opacity-100"
+              : "border-[var(--border-sand)] bg-[var(--tomato-soft)] opacity-60"
+          }`}
+        >
+          <p className="font-mono text-xs font-bold uppercase tracking-wider text-[var(--tomato)]">
+            Physical store aisle
+          </p>
+          <p className="font-display text-2xl font-extrabold text-[var(--ink)]">
+            Shelf shows: 0
+          </p>
+          <ul className="space-y-1 font-mono text-xs text-[var(--ink)]">
+            <li>0 units scanned at POS for 7 straight days</li>
+            <li>Customer walks away empty-handed</li>
+            <li>Units damaged, stolen, or in wrong bay</li>
+          </ul>
+        </div>
+      </div>
+
+      {/* Desktop (md+): grid-stacked layers so container height equals max of both */}
+      <div className="relative hidden overflow-hidden rounded-2xl border-2 border-[var(--ink)] bg-[var(--bg-surface)] md:grid">
+        <div
+          style={{ gridArea: "1 / 1" }}
+          className="grid gap-4 bg-[var(--tomato-soft)] p-8 md:min-h-[240px] md:grid-cols-2 md:items-center"
+        >
           <div className="space-y-2 md:col-start-2">
             <p className="font-mono text-xs font-bold uppercase tracking-wider text-[var(--tomato)]">
               Physical store aisle
@@ -33,19 +78,19 @@ export function GapCompareAct() {
               Shelf shows: 0
             </p>
             <ul className="space-y-1 font-mono text-xs text-[var(--ink)]">
-              <li>0 units scanned at POS for 9 straight days</li>
+              <li>0 units scanned at POS for 7 straight days</li>
               <li>Customer walks away empty-handed</li>
               <li>Units damaged, stolen, or in wrong bay</li>
             </ul>
           </div>
         </div>
 
-        {/* Left / Clipped overlay: ERP balance */}
         <div
           style={{
+            gridArea: "1 / 1",
             clipPath: `inset(0 ${100 - split}% 0 0)`,
           }}
-          className="absolute inset-0 grid gap-4 bg-[var(--bg-paper-warm)] p-6 sm:p-8 md:grid-cols-2 md:items-center"
+          className="grid gap-4 bg-[var(--bg-paper-warm)] p-8 md:min-h-[240px] md:grid-cols-2 md:items-center"
         >
           <div className="space-y-2">
             <p className="font-mono text-xs font-bold uppercase tracking-wider text-[var(--ink-muted)]">
@@ -55,14 +100,13 @@ export function GapCompareAct() {
               System says: 7 units
             </p>
             <ul className="space-y-1 font-mono text-xs text-[var(--ink-muted)]">
-              <li>on_hand_eod = 7 (frozen 9 days)</li>
+              <li>on_hand_eod = 7 (frozen 7 days)</li>
               <li>Online storefront: &ldquo;In stock&rdquo;</li>
               <li>Purchase order queue: 0 triggered</li>
             </ul>
           </div>
         </div>
 
-        {/* Flat divider handle */}
         <div
           aria-hidden="true"
           style={{ left: `${split}%` }}
@@ -70,8 +114,8 @@ export function GapCompareAct() {
         />
       </div>
 
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between font-mono text-xs font-semibold text-[var(--ink-muted)]">
+      <div className="space-y-1">
+        <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs font-semibold text-[var(--ink-muted)]">
           <span>ERP view ({split}%)</span>
           <span>Slide or use ← / → keys</span>
           <span>Shelf reality ({100 - split}%)</span>
@@ -86,7 +130,7 @@ export function GapCompareAct() {
           max={95}
           value={split}
           onChange={(e) => setSplit(Number(e.target.value))}
-          className="h-3 w-full cursor-pointer appearance-none rounded-full border border-[var(--ink)] bg-[var(--bg-paper-warm)] accent-[var(--tomato)]"
+          className="pr-compare-slider"
         />
       </div>
 

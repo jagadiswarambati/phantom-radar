@@ -1,3 +1,4 @@
+import { gotoAwake, wakeUi } from "./helpers";
 import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
@@ -57,7 +58,7 @@ test("floating sidebar navigation, collapse widens workspace, and mobile drawer 
 
   // 1) Laptop 1536x864 (100% browser zoom on 1080p @ 125% Windows scaling)
   await page.setViewportSize({ width: 1536, height: 864 });
-  await page.goto("/app", { waitUntil: "domcontentloaded" });
+  await gotoAwake(page, "/app", { waitUntil: "domcontentloaded" });
   await expect(
     page.getByRole("heading", { name: /Today's 20 Shelf Checks/i }),
   ).toBeVisible();
@@ -165,7 +166,7 @@ test("/app/architecture interactive controls, Presenter Mode, checklist, repo ma
   });
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/app/architecture", { waitUntil: "load" });
+  await gotoAwake(page, "/app/architecture", { waitUntil: "load" });
   await expect(
     page.getByRole("heading", {
       name: /System Architecture & End-to-End Workflow/i,
@@ -238,6 +239,7 @@ test("/app/architecture interactive controls, Presenter Mode, checklist, repo ma
     },
   ]);
   await page.reload({ waitUntil: "domcontentloaded" });
+  await wakeUi(page);
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.screenshot({
     path: path.join(SCREENS_DIR, "architecture_dark_1440x900.png"),
@@ -253,6 +255,7 @@ test("/app/architecture interactive controls, Presenter Mode, checklist, repo ma
   ]);
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.reload({ waitUntil: "domcontentloaded" });
+  await wakeUi(page);
   await page.getByTestId("sidebar-collapse-toggle").click();
   await page.waitForTimeout(260);
   await page.screenshot({
@@ -305,7 +308,7 @@ for (const theme of ["light", "dark"] as const) {
     for (const vp of VIEWPORTS_ALL) {
       await page.setViewportSize({ width: vp.width, height: vp.height });
       for (const route of ["/app", "/app/analytics", "/app/architecture"]) {
-        await page.goto(route, { waitUntil: "domcontentloaded" });
+        await gotoAwake(page, route, { waitUntil: "domcontentloaded" });
         await page.waitForTimeout(220);
 
         const overflow = await page.evaluate(() => ({

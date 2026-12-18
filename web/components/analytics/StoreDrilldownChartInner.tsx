@@ -1,10 +1,26 @@
 "use client";
 
-import * as echarts from "echarts";
+import { BarChart, LineChart } from "echarts/charts";
+import {
+  GridComponent,
+  LegendComponent,
+  TooltipComponent,
+} from "echarts/components";
+import * as echarts from "echarts/core";
+import { CanvasRenderer } from "echarts/renderers";
 import { useEffect, useRef } from "react";
 import { useTheme } from "@/components/ThemeProvider";
 import type { StoreDailyPoint } from "@/lib/data";
 import { getChartPalette } from "@/lib/tokens";
+
+echarts.use([
+  BarChart,
+  LineChart,
+  GridComponent,
+  LegendComponent,
+  TooltipComponent,
+  CanvasRenderer,
+]);
 
 export interface StoreDrilldownChartProps {
   daily: StoreDailyPoint[];
@@ -70,8 +86,8 @@ export default function StoreDrilldownChartInner({
         yAxisIndex: 1,
         data: daily.map((d) => d.units_sold_total),
         smooth: false,
-        symbolSize: 5,
-        lineStyle: { color: pal.salesBar, width: 2.2 },
+        symbolSize: 8,
+        lineStyle: { color: pal.salesBar, width: 3 },
         itemStyle: { color: pal.salesBar },
       },
     ];
@@ -83,45 +99,43 @@ export default function StoreDrilldownChartInner({
         trigger: "axis",
         backgroundColor: pal.surface,
         borderColor: pal.border,
-        textStyle: { color: pal.text },
+        textStyle: { color: pal.text, fontSize: 15 },
       },
       legend: {
         top: 0,
-        textStyle: { color: pal.text },
+        textStyle: { color: pal.text, fontSize: 15 },
       },
       grid: {
-        left: 52,
-        right: 52,
-        top: 42,
-        bottom: 34,
+        left: 64,
+        right: 72,
+        top: 52,
+        bottom: 56,
       },
       xAxis: {
         type: "category",
         data: daily.map((d) => d.date),
-        axisLabel: { color: pal.muted, fontSize: 11 },
+        axisLabel: { color: pal.muted, fontSize: 14 },
         axisLine: { lineStyle: { color: pal.border } },
       },
       yAxis: [
         {
           type: "value",
           name: "Flags / day",
-          nameTextStyle: { color: pal.muted },
-          axisLabel: { color: pal.muted },
+          nameTextStyle: { color: pal.muted, fontSize: 14 },
+          axisLabel: { color: pal.muted, fontSize: 14 },
           splitLine: { lineStyle: { color: pal.gridLine } },
         },
         {
           type: "value",
           name: "Units sold",
-          nameTextStyle: { color: pal.muted },
-          axisLabel: { color: pal.muted },
+          nameTextStyle: { color: pal.muted, fontSize: 14 },
+          axisLabel: { color: pal.muted, fontSize: 14 },
           splitLine: { show: false },
         },
       ],
       series,
     });
 
-    const handleResize = () => chart.resize();
-    window.addEventListener("resize", handleResize);
     const observer =
       typeof ResizeObserver !== "undefined"
         ? new ResizeObserver(() => chart.resize())
@@ -129,18 +143,23 @@ export default function StoreDrilldownChartInner({
     observer?.observe(el);
 
     return () => {
-      window.removeEventListener("resize", handleResize);
       observer?.disconnect();
       chart.dispose();
     };
   }, [daily, storeId, resolvedTheme]);
 
+  const summary = `Daily units sold and alert counts for store ${storeId} across ${daily.length} days.`;
+
   return (
-    <div
-      ref={containerRef}
-      data-testid="analytics-drilldown-chart"
-      aria-label={`Daily units sold and alert counts for ${storeId}`}
-      className="h-72 w-full rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] p-2"
-    />
+    <div className="w-full">
+      <div
+        ref={containerRef}
+        role="img"
+        data-testid="analytics-drilldown-chart"
+        aria-label={summary}
+        className="h-96 w-full rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] p-3"
+      />
+      <p className="sr-only">{summary}</p>
+    </div>
   );
 }

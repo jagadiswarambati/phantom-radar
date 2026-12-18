@@ -3,6 +3,8 @@
 import { usePathname } from "next/navigation";
 import { ViewTransition, useEffect, useRef, type ReactNode } from "react";
 
+import { Reveal } from "@/components/interact";
+
 let hasNavigatedOnce = false;
 
 /**
@@ -46,7 +48,9 @@ export function RouteTransition({ children }: { children: ReactNode }) {
       default="none"
     >
       <div ref={containerRef} className="space-y-4">
-        {children}
+        <Reveal variant="fade" className="space-y-4">
+          {children}
+        </Reveal>
       </div>
     </ViewTransition>
   );

@@ -138,7 +138,7 @@ export default function SignupPage() {
                   disabled={isSnapshot}
                   value={inviteCode}
                   onChange={(e) => setInviteCode(e.target.value)}
-                  className="mt-1 min-h-[44px] w-full rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 py-2 font-mono text-sm text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 py-2 font-mono text-sm text-[var(--ink)] focus:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-60"
                 />
               </div>
 
@@ -159,7 +159,7 @@ export default function SignupPage() {
                   disabled={isSnapshot}
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  className="mt-1 min-h-[44px] w-full rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--ink)] focus:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-60"
                 />
               </div>
 
@@ -219,7 +219,7 @@ export default function SignupPage() {
                   disabled={isSnapshot}
                   value={reqUsername}
                   onChange={(e) => setReqUsername(e.target.value)}
-                  className="mt-1 min-h-[44px] w-full rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                  className="mt-1 min-h-[44px] w-full rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--ink)] focus:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-60"
                 />
               </div>
 
@@ -239,7 +239,7 @@ export default function SignupPage() {
                   value={reqNote}
                   onChange={(e) => setReqNote(e.target.value)}
                   placeholder="Team or store shift context (no passwords or secrets)."
-                  className="mt-1 w-full rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                  className="mt-1 w-full rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--ink)] focus:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-60"
                 />
               </div>
 

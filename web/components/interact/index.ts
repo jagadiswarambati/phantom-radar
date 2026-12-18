@@ -6,3 +6,4 @@ export { CountUp } from "./CountUp";
 export { ScrollProgress } from "./ScrollProgress";
 export { SplitReveal } from "./SplitReveal";
 export { IntentChartGate } from "./IntentChartGate";
+export { WakeGate } from "./WakeGate";

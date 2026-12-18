@@ -272,7 +272,7 @@ export default function AdminConsolePage() {
                   <select
                     value={inviteRole}
                     onChange={(e) => setInviteRole(e.target.value)}
-                    className="mt-1 min-h-[42px] w-full rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 text-sm"
+                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 text-sm"
                   >
                     <option value="store_manager">store_manager</option>
                     <option value="regional_analyst">regional_analyst</option>
@@ -286,7 +286,7 @@ export default function AdminConsolePage() {
                     type="text"
                     value={inviteStores}
                     onChange={(e) => setInviteStores(e.target.value)}
-                    className="mt-1 min-h-[42px] w-full rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 font-mono text-sm"
+                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 font-mono text-sm"
                   />
                 </label>
                 <label className="text-xs font-semibold">
@@ -297,7 +297,7 @@ export default function AdminConsolePage() {
                     max={168}
                     value={inviteTtl}
                     onChange={(e) => setInviteTtl(Number(e.target.value))}
-                    className="mt-1 min-h-[42px] w-full rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 font-mono text-sm"
+                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 font-mono text-sm"
                   />
                 </label>
                 <Button type="submit">Create invite</Button>
@@ -318,7 +318,7 @@ export default function AdminConsolePage() {
                     <Button
                       type="button"
                       variant="secondary"
-                      className="min-h-[34px] px-2.5 text-xs"
+                      className="min-h-[44px] px-2.5 text-xs"
                       onClick={() => {
                         void navigator.clipboard?.writeText(issuedCode);
                         push("Invite code copied.", "info");
@@ -405,7 +405,7 @@ export default function AdminConsolePage() {
                         <div className="flex gap-2">
                           <Button
                             type="button"
-                            className="min-h-[34px] px-2.5 text-xs"
+                            className="min-h-[44px] px-2.5 text-xs"
                             onClick={() =>
                               setConfirmAction({
                                 title: `Approve ${r.username}?`,
@@ -428,7 +428,7 @@ export default function AdminConsolePage() {
                           <Button
                             type="button"
                             variant="secondary"
-                            className="min-h-[34px] px-2.5 text-xs"
+                            className="min-h-[44px] px-2.5 text-xs"
                             onClick={() =>
                               setConfirmAction({
                                 title: `Deny ${r.username}?`,
@@ -508,7 +508,7 @@ export default function AdminConsolePage() {
                   <Button
                     type="button"
                     variant="secondary"
-                    className="min-h-[36px] px-3 text-xs"
+                    className="min-h-[44px] px-3 text-xs"
                     onClick={() =>
                       setConfirmAction({
                         title: `Rollback to config v${c.version}?`,
@@ -525,7 +525,7 @@ export default function AdminConsolePage() {
                     Rollback to v{c.version}
                   </Button>
                 </div>
-                <pre className="overflow-x-auto rounded border border-[var(--border-sand)] bg-[var(--bg-paper)] p-3 font-mono text-[11px]">
+                <pre className="overflow-x-auto rounded border border-[var(--border-sand)] bg-[var(--bg-paper)] p-3 font-mono text-xs">
                   {JSON.stringify(c.payload, null, 2)}
                 </pre>
               </Card>

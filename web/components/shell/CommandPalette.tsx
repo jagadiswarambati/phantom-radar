@@ -224,7 +224,7 @@ export default function CommandPalette({
               setQuery(e.target.value);
               setActiveIndex(0);
             }}
-            className="min-w-0 flex-1 bg-transparent text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:outline-none"
+            className="min-w-0 flex-1 bg-transparent text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
           />
           <Kbd>Esc</Kbd>
         </div>
@@ -260,20 +260,20 @@ export default function CommandPalette({
                     }`}
                   >
                     <span className="flex min-w-0 items-center gap-2.5">
-                      <Icon name={item.icon} size={16} />
+                      <Icon name={item.icon} size={20} />
                       <span className="min-w-0">
                         <span className="block truncate font-semibold">
                           {item.label}
                         </span>
                         {item.hint ? (
-                          <span className="block truncate font-mono text-[11px] text-[var(--ink-muted)]">
+                          <span className="block truncate font-mono text-xs text-[var(--ink-muted)]">
                             {item.hint}
                           </span>
                         ) : null}
                       </span>
                     </span>
                     <span className="flex shrink-0 items-center gap-2">
-                      <span className="hidden font-mono text-[10px] uppercase text-[var(--ink-muted)] sm:inline">
+                      <span className="hidden font-mono text-xs uppercase text-[var(--ink-muted)] sm:inline">
                         {item.group}
                       </span>
                       {item.shortcut ? <Kbd>{item.shortcut}</Kbd> : null}
@@ -285,7 +285,7 @@ export default function CommandPalette({
           )}
         </ul>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-paper)] px-4 py-2 font-mono text-[11px] text-[var(--ink-muted)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-paper)] px-4 py-2 font-mono text-xs text-[var(--ink-muted)]">
           <span>↑↓ navigate · Enter select · Esc close</span>
           <span>Ctrl/Cmd+K or /</span>
         </div>

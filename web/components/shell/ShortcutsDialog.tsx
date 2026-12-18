@@ -43,7 +43,7 @@ export function ShortcutsDialog({
                   className="inline-flex items-center gap-1"
                 >
                   {idx > 0 ? (
-                    <span className="font-mono text-[10px] text-[var(--ink-muted)]">
+                    <span className="font-mono text-xs text-[var(--ink-muted)]">
                       then
                     </span>
                   ) : null}

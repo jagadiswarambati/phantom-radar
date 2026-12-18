@@ -1,3 +1,4 @@
+import { gotoAwake } from "./helpers";
 import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
@@ -69,7 +70,7 @@ test("analytics flow and cookie theme persistence in snapshot mode", async ({
     pageErrors.push(err.message);
   });
 
-  await page.goto("/");
+  await gotoAwake(page, "/");
   await expect(
     page.getByRole("heading", {
       name: /Find the shelves your system thinks are full/i,
@@ -103,7 +104,13 @@ test("analytics flow and cookie theme persistence in snapshot mode", async ({
   await expect(
     page.getByRole("heading", { name: /Store-by-Store Analytics/i }),
   ).toBeVisible();
-  await expect(page.getByTestId("analytics-store-chart")).toBeVisible();
+  const storeChartGate = page.locator("[data-chart-armed]").first();
+  if (await storeChartGate.count()) {
+    await storeChartGate.scrollIntoViewIfNeeded();
+  }
+  await expect(page.getByTestId("analytics-store-chart")).toBeVisible({
+    timeout: 12000,
+  });
   // Scroll drill-down section into view so intent-gated ECharts mounts cleanly.
   await page
     .getByRole("heading", { name: /Store drill-down:/i })
@@ -181,7 +188,7 @@ for (const theme of ["light", "dark"] as const) {
     for (const vp of VIEWPORTS) {
       await page.setViewportSize({ width: vp.width, height: vp.height });
       for (const route of routes) {
-        await page.goto(route.url, { waitUntil: "domcontentloaded" });
+        await gotoAwake(page, route.url, { waitUntil: "domcontentloaded" });
         await page.waitForTimeout(350);
 
         await expect(page.locator("html")).toHaveAttribute("data-theme", theme);

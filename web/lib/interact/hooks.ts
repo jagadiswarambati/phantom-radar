@@ -8,6 +8,7 @@ import {
   subscribeInteractionPolicy,
   type InteractionPolicy,
 } from "./policy";
+import { getWakeState, subscribeWake, type WakeState } from "./wake";
 
 export interface UseIntentOptions {
   /** Proximity distance in pixels around the target rect. */
@@ -76,5 +77,18 @@ export function useInteractionPolicy(): InteractionPolicy {
     subscribeInteractionPolicy,
     getPolicySnapshot,
     getServerPolicySnapshot,
+  );
+}
+
+function getServerWakeSnapshot(): WakeState {
+  return "asleep";
+}
+
+/** React hook exposing the wake-on-interaction state (`"asleep"` during SSR). */
+export function useWake(): WakeState {
+  return useSyncExternalStore(
+    subscribeWake,
+    getWakeState,
+    getServerWakeSnapshot,
   );
 }

@@ -72,6 +72,7 @@ export function HeroShelfGrid() {
 
   return (
     <div
+      role="group"
       className="rounded-2xl border-2 border-[var(--ink)] bg-[var(--bg-surface)] p-4 sm:p-5"
       aria-label="Interactive 2D retail shelf grid highlighting a phantom stock-out tile"
     >
@@ -86,7 +87,7 @@ export function HeroShelfGrid() {
           type="button"
           onClick={() => setRevealedPhantom((prev) => !prev)}
           aria-pressed={revealedPhantom}
-          className="inline-flex min-h-[36px] items-center rounded-md border border-[var(--tomato)] bg-[var(--tomato-soft)] px-2.5 py-1 font-mono text-[11px] font-bold text-[var(--ink)] transition-colors hover:bg-[var(--tomato)] hover:text-[var(--tomato-ink)]"
+          className="inline-flex min-h-[44px] items-center rounded-md border border-[var(--tomato)] bg-[var(--tomato-soft)] px-2.5 py-1 font-mono text-xs font-bold text-[var(--ink)] transition-colors hover:bg-[var(--tomato)] hover:text-[var(--tomato-ink)]"
         >
           {revealedPhantom ? "Show ERP view" : "Reveal empty bay"}
         </button>
@@ -108,11 +109,6 @@ export function HeroShelfGrid() {
               onPointerEnter={() => {
                 if (canHover) {
                   setHoveredIdx(idx);
-                }
-              }}
-              onFocus={() => {
-                if (isPhantom) {
-                  setRevealedPhantom(true);
                 }
               }}
               onClick={() => {
@@ -141,13 +137,13 @@ export function HeroShelfGrid() {
               ) : null}
 
               <span
-                className={`relative z-10 font-mono text-[10px] font-bold sm:text-[11px] ${
+                className={`relative z-10 font-mono text-xs font-bold sm:text-xs ${
                   isPhantom && !isDissolved
                     ? "text-[var(--accent-ink)]"
                     : "text-[var(--ink)]"
                 }`}
               >
-                {tile.sku}{" "}
+                {tile.sku}
               </span>
               <span
                 className={`relative z-10 font-mono text-xs font-extrabold sm:text-sm ${
@@ -177,7 +173,7 @@ export function HeroShelfGrid() {
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border-2 border-[var(--ink)] bg-[var(--bg-paper-warm)] px-3 py-2 font-mono text-xs font-semibold text-[var(--ink)]">
         <span>System says 7 units. Shelf shows 0.</span>
         <span className="font-bold text-[var(--tomato)]">
-          0 sold / 9d · ILLUSTRATIVE
+          0 sold / 7d · ILLUSTRATIVE
         </span>
       </div>
     </div>

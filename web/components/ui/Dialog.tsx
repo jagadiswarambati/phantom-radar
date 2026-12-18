@@ -27,6 +27,12 @@ function useNativeDialog(
   onClose: () => void,
 ) {
   const prevFocusRef = useRef<HTMLElement | null>(null);
+  const closeCalledRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
 
   useEffect(() => {
     const dialog = ref.current;
@@ -34,7 +40,16 @@ function useNativeDialog(
       return;
     }
 
+    const restoreFocus = () => {
+      const target = prevFocusRef.current;
+      prevFocusRef.current = null;
+      if (target && target.isConnected) {
+        target.focus();
+      }
+    };
+
     if (open) {
+      closeCalledRef.current = false;
       if (document.activeElement instanceof HTMLElement) {
         prevFocusRef.current = document.activeElement;
       }
@@ -45,12 +60,9 @@ function useNativeDialog(
         dialog.showModal();
       }
     } else if (dialog.open) {
+      closeCalledRef.current = true;
       dialog.close();
-      const target = prevFocusRef.current;
-      prevFocusRef.current = null;
-      if (target && target.isConnected) {
-        target.focus();
-      }
+      restoreFocus();
     }
   }, [open, ref]);
 
@@ -60,23 +72,31 @@ function useNativeDialog(
       return;
     }
 
-    const handleClose = () => {
-      onClose();
+    const emitCloseOnce = () => {
+      if (closeCalledRef.current) {
+        return;
+      }
+      closeCalledRef.current = true;
       const target = prevFocusRef.current;
       prevFocusRef.current = null;
+      onCloseRef.current();
       if (target && target.isConnected) {
         target.focus();
       }
     };
 
+    const handleClose = () => {
+      emitCloseOnce();
+    };
+
     const handleCancel = (e: Event) => {
       e.preventDefault();
-      onClose();
+      emitCloseOnce();
     };
 
     // Fallback backdrop click handler for browsers without dialog `closedby`.
     const handleBackdropClick = (e: MouseEvent) => {
-      if (e.target !== dialog) {
+      if (hasNativeClosedBy() || e.target !== dialog) {
         return;
       }
       const rect = dialog.getBoundingClientRect();
@@ -86,7 +106,7 @@ function useNativeDialog(
         e.clientY >= rect.top &&
         e.clientY <= rect.bottom;
       if (!inside) {
-        onClose();
+        emitCloseOnce();
       }
     };
 
@@ -98,7 +118,7 @@ function useNativeDialog(
       dialog.removeEventListener("cancel", handleCancel);
       dialog.removeEventListener("click", handleBackdropClick);
     };
-  }, [onClose, ref]);
+  }, [ref]);
 }
 
 /** Native `<dialog>` modal with focus restoration, Escape close, and backdrop dismiss. */
@@ -120,7 +140,7 @@ export function Dialog({
       ref={ref}
       data-testid={testId}
       aria-label={title}
-      className={`pr-dialog m-auto hidden w-[calc(100vw-24px)] max-w-lg rounded-xl p-0 shadow-lg open:block ${className}`}
+      className={`pr-dialog m-auto hidden w-[calc(100vw-24px)] max-w-2xl rounded-xl p-0 shadow-lg open:block ${className}`}
     >
       {!hideHeader ? (
         <div className="flex items-start justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-4">
@@ -138,9 +158,9 @@ export function Dialog({
             type="button"
             onClick={onClose}
             aria-label={`Close ${title}`}
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] text-[var(--ink)] hover:bg-[var(--bg-paper-warm)]"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] text-[var(--ink)] hover:bg-[var(--bg-paper-warm)]"
           >
-            <Icon name="close" size={16} />
+            <Icon name="close" size={20} />
           </button>
         </div>
       ) : null}
@@ -188,9 +208,9 @@ export function Sheet({
           type="button"
           onClick={onClose}
           aria-label={`Close ${title}`}
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] text-[var(--ink)] hover:bg-[var(--bg-paper-warm)]"
+          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] text-[var(--ink)] hover:bg-[var(--bg-paper-warm)]"
         >
-          <Icon name="close" size={16} />
+          <Icon name="close" size={20} />
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">

@@ -153,7 +153,7 @@ export function StoreHealthView({
             onClick={handleExportCsv}
             disabled={!health || health.weeks.length === 0}
           >
-            <Icon name="download" size={14} className="mr-1.5" />
+            <Icon name="download" size={20} className="mr-1.5" />
             CSV
           </Button>
           <Button

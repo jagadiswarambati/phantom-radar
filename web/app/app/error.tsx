@@ -17,7 +17,11 @@ export default function AppError({
       </h1>
       <ErrorState
         title="Unable to render this view"
-        message={error.message || "An unexpected client error occurred."}
+        message={
+          error.digest
+            ? `Something went wrong while loading this screen. Support reference: ${error.digest}`
+            : "Something went wrong while loading this screen. Please try again."
+        }
         action={
           <div className="flex flex-wrap gap-2">
             <Button type="button" onClick={reset}>
@@ -25,7 +29,7 @@ export default function AppError({
             </Button>
             <Link
               href="/app"
-              className="inline-flex min-h-[44px] items-center rounded-lg border border-[var(--ink)] bg-[var(--bg-surface)] px-4 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--bg-paper-warm)]"
+              className="inline-flex min-h-[52px] items-center rounded-lg border border-[var(--ink)] bg-[var(--bg-surface)] px-5 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--bg-paper-warm)]"
             >
               Back to Today&apos;s 20
             </Link>

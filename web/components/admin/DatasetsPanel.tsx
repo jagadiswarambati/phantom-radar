@@ -210,7 +210,7 @@ export function DatasetsPanel() {
                 value={datasetName}
                 onChange={(e) => setDatasetName(e.target.value)}
                 placeholder="e.g. Oct-2026 refresh"
-                className="mt-1 min-h-[42px] w-full rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 text-sm"
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 text-sm"
               />
             </label>
             <label className="block text-xs font-semibold text-[var(--ink)]">
@@ -255,7 +255,7 @@ export function DatasetsPanel() {
           ) : null}
 
           <Button type="submit" disabled={isSnapshot || uploading || !obsFile}>
-            <Icon name="upload" size={16} className="mr-1.5" />
+            <Icon name="upload" size={20} className="mr-1.5" />
             {uploading ? "Uploading…" : "Upload & validate"}
           </Button>
         </form>
@@ -320,7 +320,7 @@ export function DatasetsPanel() {
                     <span className="font-bold text-[var(--ink)]">
                       {d.name}
                     </span>
-                    <div className="font-mono text-[10px] text-[var(--ink-muted)]">
+                    <div className="font-mono text-xs text-[var(--ink-muted)]">
                       {d.dataset_id} · {d.status}
                     </div>
                   </td>
@@ -341,7 +341,7 @@ export function DatasetsPanel() {
                         aria-label="Run preset"
                         value={configName}
                         onChange={(e) => setConfigName(e.target.value)}
-                        className="rounded border border-[var(--border-sand)] bg-[var(--bg-surface)] px-2 py-1 text-[11px]"
+                        className="rounded border border-[var(--border-sand)] bg-[var(--bg-surface)] px-2 py-1 text-xs"
                       >
                         <option value="default">default</option>
                         <option value="sensitive">sensitive</option>
@@ -350,7 +350,7 @@ export function DatasetsPanel() {
                       <Button
                         type="button"
                         variant="secondary"
-                        className="min-h-[34px] px-2.5 text-[11px]"
+                        className="min-h-[44px] px-2.5 text-xs"
                         onClick={() => void handleStartRun(d.dataset_id)}
                       >
                         Run
@@ -358,7 +358,7 @@ export function DatasetsPanel() {
                       <Button
                         type="button"
                         variant="ghost"
-                        className="min-h-[34px] px-2 text-[11px]"
+                        className="min-h-[44px] px-2 text-xs"
                         onClick={() => void openDetail(d.dataset_id)}
                       >
                         Details
@@ -410,7 +410,7 @@ export function DatasetsPanel() {
                     ))}
                   </select>
                   {side.run ? (
-                    <ul className="space-y-0.5 text-[11px]">
+                    <ul className="space-y-0.5 text-xs">
                       <li>status: {side.run.status}</li>
                       <li>
                         result_hash: {side.run.result_hash?.slice(0, 12) ?? "—"}

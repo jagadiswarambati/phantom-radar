@@ -8,6 +8,7 @@ import {
   shouldIdlePreload,
   useIntent,
   useInteractionPolicy,
+  useWake,
 } from "@/lib/interact";
 import { useEffect } from "react";
 import { createDataSource } from "@/lib/data";
@@ -27,6 +28,8 @@ const LandingPaletteDynamic = dynamic(loadLandingPalette, { ssr: false });
 export function LandingPaletteTrigger() {
   const ref = useRef<HTMLButtonElement>(null);
   const policy = useInteractionPolicy();
+  const wakeState = useWake();
+  const isAwake = wakeState === "awake";
   const [requested, setRequested] = useState(false);
   const [open, setOpen] = useState(false);
   const [stores, setStores] = useState<StoreSummary[]>([]);
@@ -50,17 +53,17 @@ export function LandingPaletteTrigger() {
   useIntent(ref, {
     distance: 160,
     once: true,
-    enabled: !requested,
+    enabled: isAwake && !requested,
     onIntent: warm,
   });
 
   useEffect(() => {
-    if (!shouldIdlePreload(policy)) {
+    if (!isAwake || !shouldIdlePreload(policy)) {
       return;
     }
     const t = window.setTimeout(warm, 4000);
     return () => window.clearTimeout(t);
-  }, [policy, warm]);
+  }, [isAwake, policy, warm]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -92,7 +95,7 @@ export function LandingPaletteTrigger() {
           onClick={triggerOpen}
           className="min-h-[44px] items-center gap-2 border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 text-xs text-[var(--ink-muted)] hover:border-[var(--ink)] hover:text-[var(--ink)]"
         >
-          <Icon name="search" size={14} />
+          <Icon name="search" size={20} />
           <span>Jump…</span>
           <Kbd>Ctrl K</Kbd>
         </Button>

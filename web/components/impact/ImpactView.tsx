@@ -106,11 +106,11 @@ export function ImpactView() {
               CV)
             </span>
             {apiSyncState === "synced" ? (
-              <span className="rounded border border-[var(--grass)] bg-[var(--grass-soft)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--ink)]">
+              <span className="rounded border border-[var(--grass)] bg-[var(--grass-soft)] px-2 py-0.5 font-mono text-xs font-semibold text-[var(--ink)]">
                 API synced
               </span>
             ) : apiSyncState === "syncing" ? (
-              <span className="rounded border border-[var(--border-sand)] bg-[var(--bg-paper-warm)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink-muted)]">
+              <span className="rounded border border-[var(--border-sand)] bg-[var(--bg-paper-warm)] px-2 py-0.5 font-mono text-xs text-[var(--ink-muted)]">
                 Recalculating…
               </span>
             ) : null}
@@ -129,14 +129,14 @@ export function ImpactView() {
         <div
           role="group"
           aria-label="Store scope toggle"
-          className="inline-flex shrink-0 rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] p-1"
+          className="inline-flex max-w-full flex-wrap gap-1 rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] p-1"
         >
           <button
             type="button"
             data-testid="impact-scope-chain"
             aria-pressed={isChain}
             onClick={() => setScope("chain")}
-            className={`min-h-[38px] rounded-md px-3 text-xs font-semibold transition-colors ${
+            className={`min-h-[44px] rounded-md px-3 text-xs font-semibold transition-colors ${
               isChain
                 ? "bg-[var(--tomato)] text-[var(--tomato-ink)]"
                 : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
@@ -149,7 +149,7 @@ export function ImpactView() {
             data-testid="impact-scope-dev"
             aria-pressed={!isChain}
             onClick={() => setScope("dev")}
-            className={`min-h-[38px] rounded-md px-3 text-xs font-semibold transition-colors ${
+            className={`min-h-[44px] rounded-md px-3 text-xs font-semibold transition-colors ${
               !isChain
                 ? "bg-[var(--tomato)] text-[var(--tomato-ink)]"
                 : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
@@ -415,7 +415,7 @@ export function ImpactView() {
               }
               className="mt-2 w-full accent-[var(--tomato)]"
             />
-            <div className="flex justify-between font-mono text-[11px] text-[var(--ink-muted)]">
+            <div className="flex justify-between font-mono text-xs text-[var(--ink-muted)]">
               <span>1.0 min (low band)</span>
               <span>base 1.5</span>
               <span>3.0 min (high band)</span>
@@ -447,7 +447,7 @@ export function ImpactView() {
               }
               className="mt-2 w-full accent-[var(--tomato)]"
             />
-            <div className="flex justify-between font-mono text-[11px] text-[var(--ink-muted)]">
+            <div className="flex justify-between font-mono text-xs text-[var(--ink-muted)]">
               <span>₹120/hr</span>
               <span>base ₹180</span>
               <span>₹260/hr</span>
@@ -479,7 +479,7 @@ export function ImpactView() {
               }
               className="mt-2 w-full accent-[var(--tomato)]"
             />
-            <div className="flex justify-between font-mono text-[11px] text-[var(--ink-muted)]">
+            <div className="flex justify-between font-mono text-xs text-[var(--ink-muted)]">
               <span>50%</span>
               <span>base 70%</span>
               <span>90%</span>
@@ -511,7 +511,7 @@ export function ImpactView() {
               }
               className="mt-2 w-full accent-[var(--tomato)]"
             />
-            <div className="flex justify-between font-mono text-[11px] text-[var(--ink-muted)]">
+            <div className="flex justify-between font-mono text-xs text-[var(--ink-muted)]">
               <span>10%</span>
               <span>base 25%</span>
               <span>45%</span>
@@ -545,7 +545,7 @@ export function ImpactView() {
                 >
                   <td className="px-2.5 py-2 font-semibold text-[var(--ink)]">
                     {row.name}
-                    <div className="font-mono text-[11px] font-normal text-[var(--ink-muted)]">
+                    <div className="font-mono text-xs font-normal text-[var(--ink-muted)]">
                       {row.source}
                     </div>
                   </td>

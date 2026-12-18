@@ -229,9 +229,7 @@ export default function SkuDrawer({
             <>
               <div className="grid grid-cols-3 gap-2">
                 <div className="rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] p-2.5">
-                  <p className="text-[11px] text-[var(--ink-muted)]">
-                    28d rate
-                  </p>
+                  <p className="text-xs text-[var(--ink-muted)]">28d rate</p>
                   <p className="font-mono text-base font-bold">
                     {series.usual_rate_28d !== null
                       ? `${series.usual_rate_28d.toFixed(2)}/d`
@@ -239,15 +237,13 @@ export default function SkuDrawer({
                   </p>
                 </div>
                 <div className="rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] p-2.5">
-                  <p className="text-[11px] text-[var(--ink-muted)]">
-                    Silent run
-                  </p>
+                  <p className="text-xs text-[var(--ink-muted)]">Silent run</p>
                   <p className="font-mono text-base font-bold text-[var(--tomato)]">
                     {series.silent_run_days}d
                   </p>
                 </div>
                 <div className="rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] p-2.5">
-                  <p className="text-[11px] text-[var(--ink-muted)]">Window</p>
+                  <p className="text-xs text-[var(--ink-muted)]">Window</p>
                   <p className="font-mono text-base font-bold">
                     {series.rows.length}d
                   </p>

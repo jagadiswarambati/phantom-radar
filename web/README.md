@@ -1,36 +1,40 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Phantom Radar Web (`web/`)
 
-## Getting Started
+Next.js App Router frontend for **Phantom Radar** (Daily Shelf Verification, Retail R1).
 
-First, run the development server:
+## Environment Variables
+
+- `NEXT_PUBLIC_DATA_SOURCE`: `"snapshot"` (static synthetic fixture demo) or `"api"` (live FastAPI backend via `/api` rewrite).
+- `BACKEND_URL`: Target origin for same-origin `/api/:path*` rewrites (defaults to `http://localhost:8000`).
+- `NEXT_DIST_DIR`: Optional build output directory (`".next"` default; `".next-api"` for the mocked API E2E build).
+
+## Local Development
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+corepack enable
+pnpm install --frozen-lockfile
+pnpm dev --port 3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Phase Gate Commands
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Run these from the repo root (or with `cd web` for the `pnpm` commands):
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+1. `make lint-web` (`pnpm lint && pnpm exec prettier --check .`)
+2. `make typecheck-web` (`pnpm exec next typegen && pnpm exec tsc --noEmit`)
+3. `make test-web` (`pnpm test`)
+4. `make e2e` (builds both `.next` snapshot and `.next-api` api bundles, then runs Playwright)
+5. `cd web && pnpm audit --audit-level high --prod`
 
-## Learn More
+_(On Windows without GNU `make`, execute the underlying `pnpm` commands directly from `web/`.)_
 
-To learn more about Next.js, take a look at the following resources:
+## Wake-on-Interaction Gate
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+First paint ships `<html data-wake="asleep">`, hiding top-level page containers via CSS opacity (`pointer-events: none`) while leaving the page background visible and keeping all DOM nodes accessible. The first trusted pointer move (`>= 6 px` cumulative travel), wheel, touch, pointerdown, real scroll (`>= 2 px` after `400 ms`), keydown, or focusin wakes the UI (`data-wake="awake"`) and triggers staggered section reveals via a single shared `IntersectionObserver`. Reduced motion keeps the gate with opacity-only `120 ms` transitions; `<noscript>` and `@media print` force all content visible.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Comfort Sizing Rules
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Body text `>= 16 px`; metadata, badges, stamps, stickers, tooltips, toasts, and chart labels `>= 14 px` (enforced via `@theme` overrides in `app/globals.css`).
+- Form inputs (`input`, `select`, `textarea`) render at `>= 16 px` to prevent iOS zoom-on-focus.
+- Interactive targets are `>= 44 × 44 px` (`>= 48 px` under `pointer: coarse`); primary buttons default to `52 px` (`md`), hero CTAs to `60 px` (`lg`).
+- A Vitest source-scan guard fails on `text-[<n>px]` (`n < 14`), `min-h-[<n>px]` (`n < 44`), and bare `focus:outline-none`.

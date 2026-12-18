@@ -108,15 +108,35 @@ function TodayListInner() {
         if (!active) return;
         setStores(res.stores);
         let chosenStore = res.stores[0]?.store_id ?? "";
-        for (const candidate of res.stores.slice(0, 30)) {
+        if (chosenStore) {
+          let firstHasDates = false;
           try {
-            const datesRes = await ds.getDates(candidate.store_id);
-            if (datesRes.dates.length > 0) {
-              chosenStore = candidate.store_id;
-              break;
-            }
+            const firstDates = await ds.getDates(chosenStore);
+            firstHasDates = firstDates.dates.length > 0;
           } catch {
-            // Try next store
+            firstHasDates = false;
+          }
+          if (!firstHasDates && res.stores.length > 1) {
+            const rest = res.stores.slice(1, 30);
+            const settled = await Promise.allSettled(
+              rest.map((s) =>
+                ds.getDates(s.store_id).then((d) => ({
+                  storeId: s.store_id,
+                  count: d.dates.length,
+                })),
+              ),
+            );
+            const match = settled.find(
+              (
+                r,
+              ): r is PromiseFulfilledResult<{
+                storeId: string;
+                count: number;
+              }> => r.status === "fulfilled" && r.value.count > 0,
+            );
+            if (match) {
+              chosenStore = match.value.storeId;
+            }
           }
         }
         setSelectedStore(chosenStore);
@@ -318,11 +338,32 @@ function TodayListInner() {
   // j / k row navigation, Enter opens drawer, v jumps to verify mode.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      if (
+        e.repeat ||
+        e.shiftKey ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        drawerSkuId
+      ) {
+        return;
+      }
       const target = e.target;
       const editable =
         target instanceof HTMLElement &&
-        ["input", "textarea", "select"].includes(target.tagName.toLowerCase());
-      if (editable || e.metaKey || e.ctrlKey || e.altKey || drawerSkuId) return;
+        (["input", "textarea", "select"].includes(
+          target.tagName.toLowerCase(),
+        ) ||
+          target.isContentEditable);
+      if (editable) {
+        return;
+      }
+      if (
+        document.querySelector("dialog[open]") ||
+        document.querySelector("[popover]:popover-open")
+      ) {
+        return;
+      }
       if (e.key === "j") {
         setActiveRowIdx((prev) =>
           filteredItems.length === 0
@@ -432,14 +473,14 @@ function TodayListInner() {
             placeholder="Filter SKU or reason…"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="min-h-[40px] w-44 rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 text-xs text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none"
+            className="min-h-[44px] w-44 rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 text-xs text-[var(--ink)] focus:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
           />
           {categories.length > 0 ? (
             <select
               aria-label="Filter by category"
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
-              className="min-h-[40px] rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--ink)]"
+              className="min-h-[44px] rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--ink)]"
             >
               <option value="all">All categories</option>
               {categories.map((c) => (
@@ -453,7 +494,7 @@ function TodayListInner() {
             aria-label="Sort rows"
             value={sortMode}
             onChange={(e) => setSortMode(e.target.value as SortMode)}
-            className="min-h-[40px] rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--ink)]"
+            className="min-h-[44px] rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--ink)]"
           >
             <option value="rank">Sort: Rank</option>
             <option value="strength">Sort: Evidence strength</option>
@@ -464,23 +505,23 @@ function TodayListInner() {
             variant="secondary"
             disabled={filteredItems.length === 0}
             onClick={handleExportCsv}
-            className="min-h-[40px] px-3 text-xs"
+            className="min-h-[44px] px-3 text-xs"
           >
-            <Icon name="download" size={14} className="mr-1.5" />
+            <Icon name="download" size={20} className="mr-1.5" />
             CSV
           </Button>
           <Link
             href="/app/floor"
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--bg-paper-warm)]"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--bg-paper-warm)]"
           >
-            <Icon name="floor" size={14} />
+            <Icon name="floor" size={20} />
             Floor
           </Link>
           <Link
             href="/app/verify"
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[var(--tomato)] px-3 text-xs font-semibold text-[var(--tomato-ink)] hover:bg-[var(--tomato-hover)]"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[var(--tomato)] px-3 text-xs font-semibold text-[var(--tomato-ink)] hover:bg-[var(--tomato-hover)]"
           >
-            <Icon name="verify" size={14} />
+            <Icon name="verify" size={20} />
             Verify
           </Link>
         </div>
@@ -526,6 +567,7 @@ function TodayListInner() {
         <>
           {/* Mobile cards */}
           <div
+            role="list"
             className="space-y-3 md:hidden"
             aria-label="Today's 20 mobile cards"
           >
@@ -535,54 +577,56 @@ function TodayListInner() {
                 item.reason,
               );
               return (
-                <Card key={`m-${item.sku_id}`} className="p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <span className="font-mono text-xs font-bold text-[var(--tomato)]">
-                        #{item.rank}
-                      </span>{" "}
-                      <Link
-                        href={detailHref}
-                        transitionTypes={["nav-forward"]}
-                        className="font-semibold text-[var(--ink)] underline decoration-[var(--border-sand)] underline-offset-4"
-                      >
-                        {item.sku_name}
-                      </Link>
-                      <p className="mt-0.5 font-mono text-xs text-[var(--ink-muted)]">
-                        {item.sku_id}
-                        {item.category ? ` · ${item.category}` : ""}
-                      </p>
-                    </div>
-                    <span className="shrink-0 font-mono text-xs font-bold">
-                      {(item.confidence * 100).toFixed(1)}%
-                    </span>
-                  </div>
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <Badge kind={item.predicted_type || "unclassified"} />
-                    {evidenceStrength ? (
-                      <span className="font-mono text-[11px] text-[var(--ink-muted)]">
-                        {evidenceStrength}
+                <div role="listitem" key={`m-${item.sku_id}`}>
+                  <Card className="p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="font-mono text-xs font-bold text-[var(--tomato)]">
+                          #{item.rank}
+                        </span>{" "}
+                        <Link
+                          href={detailHref}
+                          transitionTypes={["nav-forward"]}
+                          className="font-semibold text-[var(--ink)] underline decoration-[var(--border-sand)] underline-offset-4"
+                        >
+                          {item.sku_name}
+                        </Link>
+                        <p className="mt-0.5 font-mono text-xs text-[var(--ink-muted)]">
+                          {item.sku_id}
+                          {item.category ? ` · ${item.category}` : ""}
+                        </p>
+                      </div>
+                      <span className="shrink-0 font-mono text-xs font-bold">
+                        {(item.confidence * 100).toFixed(1)}%
                       </span>
-                    ) : null}
-                  </div>
-                  <p className="mt-2 text-xs leading-relaxed text-[var(--ink)]">
-                    {mainText}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => openDrawer(item.sku_id)}
-                    className="mt-2.5 inline-flex min-h-[40px] items-center font-mono text-xs font-semibold text-[var(--tomato)] underline underline-offset-4"
-                  >
-                    Open quick drawer &rarr;
-                  </button>
-                </Card>
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <Badge kind={item.predicted_type || "unclassified"} />
+                      {evidenceStrength ? (
+                        <span className="font-mono text-xs text-[var(--ink-muted)]">
+                          {evidenceStrength}
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="mt-2 text-xs leading-relaxed text-[var(--ink)]">
+                      {mainText}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => openDrawer(item.sku_id)}
+                      className="mt-2.5 inline-flex min-h-[44px] items-center font-mono text-xs font-semibold text-[var(--tomato)] underline underline-offset-4"
+                    >
+                      Open quick drawer &rarr;
+                    </button>
+                  </Card>
+                </div>
               );
             })}
           </div>
 
           {/* Desktop table */}
           <Card className="hidden overflow-x-auto p-0 md:block">
-            <table className="w-full min-w-[740px] border-collapse text-left text-sm">
+            <table className="w-full min-w-[880px] border-collapse text-left text-sm">
               <caption className="sr-only">
                 Ranked top 20 SKU shelf checks for {listData.store_id} on{" "}
                 {listData.date}
@@ -628,20 +672,25 @@ function TodayListInner() {
                       key={item.sku_id}
                       data-active-row={isActive ? "true" : "false"}
                       onMouseEnter={() => {
-                        setActiveRowIdx(idx);
                         void loadSkuDrawer();
                       }}
                       onClick={() => openDrawer(item.sku_id)}
                       className={`cursor-pointer border-b border-[var(--border-subtle)] transition-colors last:border-b-0 ${
                         isActive
                           ? "bg-[var(--bg-paper-warm)]"
-                          : "hover:bg-[var(--bg-surface-hover)]"
+                          : "bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-hover)]"
                       }`}
                     >
-                      <td className="sticky left-0 z-10 bg-inherit px-4 py-3 font-mono font-semibold text-[var(--ink)]">
+                      <td
+                        className={`sticky left-0 z-10 px-4 py-4 font-mono font-semibold text-[var(--ink)] ${
+                          isActive
+                            ? "bg-[var(--bg-paper-warm)]"
+                            : "bg-[var(--bg-surface)]"
+                        }`}
+                      >
                         #{item.rank}
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-4">
                         <Link
                           href={detailHref}
                           transitionTypes={["nav-forward"]}
@@ -657,13 +706,13 @@ function TodayListInner() {
                           {item.category ? ` · ${item.category}` : ""}
                         </div>
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
+                      <td className="px-4 py-4 whitespace-nowrap">
                         <Badge kind={item.predicted_type || "unclassified"} />
                       </td>
-                      <td className="px-4 py-3 font-mono font-semibold">
+                      <td className="px-4 py-4 font-mono font-semibold">
                         {(item.confidence * 100).toFixed(1)}%
                       </td>
-                      <td className="px-4 py-3 text-[var(--ink)]">
+                      <td className="px-4 py-4 text-[var(--ink)]">
                         <span>{mainText}</span>
                         {evidenceStrength ? (
                           <span className="ml-2 inline-block font-mono text-xs text-[var(--ink-muted)]">
@@ -671,14 +720,14 @@ function TodayListInner() {
                           </span>
                         ) : null}
                       </td>
-                      <td className="px-4 py-3 text-right">
+                      <td className="px-4 py-4 text-right">
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             openDrawer(item.sku_id);
                           }}
-                          className="inline-flex min-h-[34px] items-center rounded border border-[var(--border-sand)] bg-[var(--bg-surface)] px-2.5 font-mono text-[11px] font-semibold text-[var(--ink)] hover:border-[var(--ink)]"
+                          className="inline-flex min-h-[44px] items-center rounded border border-[var(--border-sand)] bg-[var(--bg-surface)] px-2.5 font-mono text-xs font-semibold text-[var(--ink)] hover:border-[var(--ink)]"
                         >
                           Drawer
                         </button>

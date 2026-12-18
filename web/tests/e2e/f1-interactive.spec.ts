@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { interceptSnapshotFixture } from "./helpers";
+import { interceptSnapshotFixture, gotoAwake, revealAll } from "./helpers";
 
 const SCREENS_F1_DIR = path.resolve(__dirname, "../../../reports/screens/F1");
 const PERF_DIR = path.resolve(__dirname, "../../../reports/perf");
@@ -28,7 +28,7 @@ test("persistent sidebar DOM node, command palette, shortcuts, and mobile bottom
   const { consoleErrors, pageErrors } = attachErrorCollectors(page);
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/app", { waitUntil: "networkidle" });
+  await gotoAwake(page, "/app", { waitUntil: "networkidle" });
   await expect(
     page.getByRole("heading", { name: /Today's 20 Shelf Checks/i }),
   ).toBeVisible();
@@ -116,7 +116,7 @@ test("landing lazy-loading policy: acts 2–8 deferred and ECharts/palette load 
   });
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/", { waitUntil: "networkidle" });
+  await gotoAwake(page, "/", { waitUntil: "networkidle" });
 
   const initialJsCount = requestedJsUrls.length;
   // Acts 2 to 8 must NOT be mounted before scrolling near.
@@ -197,7 +197,7 @@ test("reduced-motion & hover:none emulation behave cleanly", async ({
   });
   const rmPage = await rmContext.newPage();
   await interceptSnapshotFixture(rmPage);
-  await rmPage.goto("/", { waitUntil: "domcontentloaded" });
+  await gotoAwake(rmPage, "/", { waitUntil: "domcontentloaded" });
   const rmMatch = await rmPage.evaluate(
     () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
@@ -210,7 +210,7 @@ test("reduced-motion & hover:none emulation behave cleanly", async ({
   });
   const touchPage = await touchContext.newPage();
   await interceptSnapshotFixture(touchPage);
-  await touchPage.goto("/", { waitUntil: "domcontentloaded" });
+  await gotoAwake(touchPage, "/", { waitUntil: "domcontentloaded" });
   await expect(
     touchPage.getByRole("heading", {
       name: /Find the shelves your system thinks are full/i,
@@ -225,12 +225,12 @@ test("auth screens: snapshot-mode disabled state, tabs, and fragment token scrub
   await interceptSnapshotFixture(page);
   const { consoleErrors, pageErrors } = attachErrorCollectors(page);
 
-  await page.goto("/login", { waitUntil: "domcontentloaded" });
+  await gotoAwake(page, "/login", { waitUntil: "domcontentloaded" });
   await expect(page.getByText(/sign-in is off/i)).toBeVisible();
   await expect(page.locator("#login-username")).toBeDisabled();
   await expect(page.locator("#login-password")).toBeDisabled();
 
-  await page.goto("/signup", { waitUntil: "networkidle" });
+  await gotoAwake(page, "/signup", { waitUntil: "networkidle" });
   const inviteTab = page.getByRole("tab", { name: "Invite code" });
   await expect(inviteTab).toBeVisible();
   const requestTab = page.getByRole("tab", { name: "Request access" });
@@ -238,15 +238,15 @@ test("auth screens: snapshot-mode disabled state, tabs, and fragment token scrub
   await expect(requestTab).toHaveAttribute("aria-selected", "true");
   await expect(page.locator("#request-username")).toBeDisabled();
 
-  await page.goto("/access-request", { waitUntil: "domcontentloaded" });
+  await gotoAwake(page, "/access-request", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#ar-username")).toBeDisabled();
 
-  await page.goto("/pending", { waitUntil: "domcontentloaded" });
+  await gotoAwake(page, "/pending", { waitUntil: "domcontentloaded" });
   await expect(
     page.getByRole("heading", { name: /Your request is in the queue/i }),
   ).toBeVisible();
 
-  await page.goto("/reset-password#token=demo-reset-token-123456", {
+  await gotoAwake(page, "/reset-password#token=demo-reset-token-123456", {
     waitUntil: "domcontentloaded",
   });
   await page.waitForTimeout(200);
@@ -274,7 +274,8 @@ test("axe accessibility audit (no serious/critical) on /, /login, /signup, /app"
       },
     ]);
     for (const route of routes) {
-      await page.goto(route, { waitUntil: "networkidle" });
+      await gotoAwake(page, route, { waitUntil: "networkidle" });
+      await revealAll(page);
       const results = await new AxeBuilder({ page }).analyze();
       const blocking = results.violations.filter(
         (v) => v.impact === "serious" || v.impact === "critical",
@@ -326,7 +327,8 @@ test("capture F1 screenshots (light & dark, 1440x900 & 390x844) and mobile perf 
     for (const vp of viewports) {
       await page.setViewportSize({ width: vp.width, height: vp.height });
       for (const route of shotRoutes) {
-        await page.goto(route.url, { waitUntil: "networkidle" });
+        await gotoAwake(page, route.url, { waitUntil: "networkidle" });
+        await revealAll(page);
         await page.waitForTimeout(250);
         await page.screenshot({
           path: path.join(
@@ -338,7 +340,7 @@ test("capture F1 screenshots (light & dark, 1440x900 & 390x844) and mobile perf 
       }
 
       // App with command palette open
-      await page.goto("/app", { waitUntil: "networkidle" });
+      await gotoAwake(page, "/app", { waitUntil: "networkidle" });
       await page.keyboard.press("Control+k");
       await expect(page.getByTestId("command-palette")).toBeVisible();
       await page.waitForTimeout(200);
@@ -398,7 +400,7 @@ test("capture F1 screenshots (light & dark, 1440x900 & 390x844) and mobile perf 
         // unsupported
       }
     });
-    await page.goto(route, { waitUntil: "networkidle" });
+    await gotoAwake(page, route, { waitUntil: "networkidle" });
     await page.waitForTimeout(400);
     const data = await page.evaluate(
       () =>

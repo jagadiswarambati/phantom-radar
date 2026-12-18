@@ -63,9 +63,9 @@ const PIPELINE_STEPS = [
 /** Act 2: Six-step timeline with scroll-driven connector line (`view()` timeline). */
 export function TimelineAct() {
   return (
-    <div id="how-it-works" className="space-y-6">
+    <div className="space-y-6">
       <div>
-        <p className="font-mono text-xs font-semibold uppercase tracking-wide text-[var(--teal)]">
+        <p className="font-mono text-xs font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
           ACT 02 · HOW IT FINDS IT
         </p>
         <h2 className="mt-1 font-display text-2xl font-extrabold sm:text-3xl">
@@ -84,21 +84,23 @@ export function TimelineAct() {
         />
         <ol className="space-y-3">
           {PIPELINE_STEPS.map((item, idx) => (
-            <Reveal key={item.step} index={idx} variant="rise">
-              <li className="rounded-xl border border-[var(--border-sand)] bg-[var(--bg-surface)] px-5 py-4">
-                <div className="grid gap-2 sm:grid-cols-12 sm:items-baseline">
-                  <span className="font-mono text-xs font-bold text-[var(--tomato)] sm:col-span-1">
-                    {item.step}
-                  </span>
-                  <h3 className="font-display text-base font-bold sm:col-span-4">
-                    {item.title}
-                  </h3>
-                  <p className="text-sm text-[var(--ink-muted)] sm:col-span-7">
-                    {item.detail}
-                  </p>
+            <li key={item.step}>
+              <Reveal index={idx} variant="rise">
+                <div className="rounded-xl border border-[var(--border-sand)] bg-[var(--bg-surface)] px-5 py-4">
+                  <div className="grid gap-2 sm:grid-cols-12 sm:items-baseline">
+                    <span className="font-mono text-xs font-bold text-[var(--tomato)] sm:col-span-1">
+                      {item.step}
+                    </span>
+                    <h3 className="font-display text-base font-bold sm:col-span-4">
+                      {item.title}
+                    </h3>
+                    <p className="text-sm text-[var(--ink-muted)] sm:col-span-7">
+                      {item.detail}
+                    </p>
+                  </div>
                 </div>
-              </li>
-            </Reveal>
+              </Reveal>
+            </li>
           ))}
         </ol>
       </div>
@@ -150,7 +152,7 @@ export function MiniTodayListAct() {
       category: "Pantry",
       predicted_type: "phantom",
       confidence: 0.914,
-      reason: "No sales for 9d despite 3.2/d expected; 7 units on hand",
+      reason: "No sales for 7d despite 3.2/d expected; 7 units on hand",
       known_label: null,
     },
     {
@@ -191,7 +193,7 @@ export function MiniTodayListAct() {
   );
 
   return (
-    <div id="manager-preview" className="space-y-5">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="font-mono text-xs font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
@@ -291,7 +293,7 @@ export function TypologyAct() {
   return (
     <div className="space-y-5">
       <div>
-        <p className="font-mono text-xs font-semibold uppercase tracking-wide text-[var(--sunflower-border)]">
+        <p className="font-mono text-xs font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
           ACT 04 · NOT EVERY SILENCE IS A PHANTOM
         </p>
         <h2 className="mt-1 font-display text-2xl font-extrabold sm:text-3xl">
@@ -306,17 +308,14 @@ export function TypologyAct() {
             <div
               key={card.id}
               data-flipped={isFlipped ? "true" : "false"}
-              className="pr-flip-card min-h-[200px]"
+              className="pr-flip-card"
             >
-              <button
-                type="button"
-                aria-pressed={isFlipped}
-                onClick={() =>
-                  setFlipped((prev) => ({ ...prev, [card.id]: !prev[card.id] }))
-                }
-                className="pr-flip-inner block h-full min-h-[200px] w-full cursor-pointer text-left"
-              >
-                <span className="pr-flip-face pr-flip-front absolute inset-0 flex flex-col justify-between rounded-xl border-2 border-[var(--ink)] bg-[var(--bg-surface)] p-5">
+              <div className="pr-flip-inner">
+                <div
+                  aria-hidden={isFlipped}
+                  inert={isFlipped ? true : undefined}
+                  className="pr-flip-face pr-flip-front flex flex-col justify-between gap-4 rounded-xl border-2 border-[var(--ink)] bg-[var(--bg-surface)] p-5"
+                >
                   <div className="space-y-2">
                     <Stamp tone={card.tone}>{card.id}</Stamp>
                     <h3 className="font-display text-lg font-extrabold text-[var(--ink)]">
@@ -326,23 +325,41 @@ export function TypologyAct() {
                       {card.front}
                     </p>
                   </div>
-                  <span className="font-mono text-xs font-semibold text-[var(--tomato)]">
+                  <button
+                    type="button"
+                    aria-expanded={isFlipped}
+                    onClick={() =>
+                      setFlipped((prev) => ({ ...prev, [card.id]: true }))
+                    }
+                    className="inline-flex min-h-[44px] w-fit items-center font-mono text-xs font-semibold text-[var(--tomato)] underline underline-offset-4"
+                  >
                     Click / press Enter to flip &rarr;
-                  </span>
-                </span>
+                  </button>
+                </div>
 
-                <span className="pr-flip-face pr-flip-back absolute inset-0 flex flex-col justify-between rounded-xl border-2 border-[var(--ink)] bg-[var(--bg-paper-warm)] p-5">
+                <div
+                  aria-hidden={!isFlipped}
+                  inert={!isFlipped ? true : undefined}
+                  className="pr-flip-face pr-flip-back flex flex-col justify-between gap-4 rounded-xl border-2 border-[var(--ink)] bg-[var(--bg-paper-warm)] p-5"
+                >
                   <div className="space-y-2">
                     <Stamp tone={card.tone}>how to act</Stamp>
                     <p className="text-sm leading-relaxed text-[var(--ink)]">
                       {card.back}
                     </p>
                   </div>
-                  <span className="font-mono text-xs font-semibold text-[var(--ink-muted)]">
+                  <button
+                    type="button"
+                    aria-expanded={isFlipped}
+                    onClick={() =>
+                      setFlipped((prev) => ({ ...prev, [card.id]: false }))
+                    }
+                    className="inline-flex min-h-[44px] w-fit items-center font-mono text-xs font-semibold text-[var(--ink)] underline underline-offset-4"
+                  >
                     Flip back &larr;
-                  </span>
-                </span>
-              </button>
+                  </button>
+                </div>
+              </div>
             </div>
           );
         })}
@@ -367,7 +384,7 @@ export function ChainGridAct() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="font-mono text-xs font-semibold uppercase tracking-wide text-[var(--sky)]">
+          <p className="font-mono text-xs font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
             ACT 05 · ONE STORE OR THE WHOLE CHAIN
           </p>
           <h2 className="mt-1 font-display text-2xl font-extrabold sm:text-3xl">
@@ -436,7 +453,7 @@ export function ChainGridAct() {
 /** Act 6: Proof backed directly by LandingEvidenceCard (no hard-coded fake claims). */
 export function ProofAct() {
   return (
-    <div id="evidence" className="space-y-6">
+    <div className="space-y-6">
       <div>
         <p className="font-mono text-xs font-semibold uppercase tracking-wide text-[var(--tomato)]">
           ACT 06 · PROOF
@@ -499,7 +516,7 @@ export function RupeeMiniCalcAct() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="font-mono text-xs font-semibold uppercase tracking-wide text-[var(--grass)]">
+          <p className="font-mono text-xs font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
             ACT 07 · RUPEES
           </p>
           <h2 className="mt-1 font-display text-2xl font-extrabold sm:text-3xl">
@@ -570,7 +587,7 @@ export function RupeeMiniCalcAct() {
           </p>
           <Link
             href="/app/impact"
-            className="mt-2 inline-flex min-h-[40px] items-center font-mono text-xs font-bold text-[var(--tomato)] underline underline-offset-4"
+            className="mt-2 inline-flex min-h-[44px] items-center font-mono text-xs font-bold text-[var(--tomato)] underline underline-offset-4"
           >
             Open full sensitivity &amp; Monte Carlo model &rarr;
           </Link>

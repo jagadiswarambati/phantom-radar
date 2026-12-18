@@ -46,7 +46,7 @@ export function PasswordInput({
           onChange={(e) => onChange(e.target.value)}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${id}-error` : undefined}
-          className="min-h-[44px] w-full rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] py-2 pr-12 pl-3 text-sm text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+          className="min-h-[44px] w-full rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] py-2 pr-12 pl-3 text-sm text-[var(--ink)] focus:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-60"
         />
         <button
           type="button"
@@ -56,7 +56,7 @@ export function PasswordInput({
           aria-pressed={shown}
           className="absolute top-0 right-0 inline-flex h-[44px] w-11 items-center justify-center rounded-r-lg text-[var(--ink-muted)] hover:text-[var(--ink)] disabled:opacity-40"
         >
-          <Icon name={shown ? "eyeOff" : "eye"} size={17} />
+          <Icon name={shown ? "eyeOff" : "eye"} size={20} />
         </button>
       </div>
       {error ? (

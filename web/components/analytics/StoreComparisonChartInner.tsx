@@ -1,10 +1,25 @@
 "use client";
 
-import * as echarts from "echarts";
+import { BarChart } from "echarts/charts";
+import {
+  GridComponent,
+  LegendComponent,
+  TooltipComponent,
+} from "echarts/components";
+import * as echarts from "echarts/core";
+import { CanvasRenderer } from "echarts/renderers";
 import { useEffect, useRef } from "react";
 import { useTheme } from "@/components/ThemeProvider";
 import type { StoreOverviewRow } from "@/lib/data";
 import { getChartPalette } from "@/lib/tokens";
+
+echarts.use([
+  BarChart,
+  GridComponent,
+  LegendComponent,
+  TooltipComponent,
+  CanvasRenderer,
+]);
 
 export interface StoreComparisonChartProps {
   stores: StoreOverviewRow[];
@@ -78,23 +93,23 @@ export default function StoreComparisonChartInner({
         axisPointer: { type: "shadow" },
         backgroundColor: pal.surface,
         borderColor: pal.border,
-        textStyle: { color: pal.text },
+        textStyle: { color: pal.text, fontSize: 15 },
       },
       legend: {
         top: 0,
-        textStyle: { color: pal.text },
+        textStyle: { color: pal.text, fontSize: 15 },
       },
       grid: {
-        left: 96,
-        right: 24,
-        top: 38,
-        bottom: 30,
+        left: 108,
+        right: 32,
+        top: 48,
+        bottom: 56,
       },
       xAxis: {
         type: "value",
         name: "Alerts",
-        nameTextStyle: { color: pal.muted },
-        axisLabel: { color: pal.muted },
+        nameTextStyle: { color: pal.muted, fontSize: 14 },
+        axisLabel: { color: pal.muted, fontSize: 14 },
         splitLine: { lineStyle: { color: pal.gridLine } },
       },
       yAxis: {
@@ -103,6 +118,7 @@ export default function StoreComparisonChartInner({
         axisLabel: {
           color: pal.text,
           fontFamily: "monospace",
+          fontSize: 14,
           fontWeight: 600,
           formatter: (val: string) =>
             val === selectedStoreId ? `▶ ${val}` : val,
@@ -119,8 +135,6 @@ export default function StoreComparisonChartInner({
       }
     });
 
-    const handleResize = () => chart.resize();
-    window.addEventListener("resize", handleResize);
     const observer =
       typeof ResizeObserver !== "undefined"
         ? new ResizeObserver(() => chart.resize())
@@ -128,21 +142,25 @@ export default function StoreComparisonChartInner({
     observer?.observe(el);
 
     return () => {
-      window.removeEventListener("resize", handleResize);
       observer?.disconnect();
       chart.dispose();
     };
   }, [stores, selectedStoreId, resolvedTheme]);
 
-  const dynamicHeight = Math.max(260, Math.min(540, stores.length * 34 + 90));
+  const dynamicHeight = Math.max(384, Math.min(620, stores.length * 40 + 110));
+  const summary = `Horizontal stacked bar chart comparing alert breakdowns across ${stores.length} stores (selected store: ${selectedStoreId}).`;
 
   return (
-    <div
-      ref={containerRef}
-      style={{ height: `${dynamicHeight}px` }}
-      data-testid="analytics-store-chart"
-      aria-label="Store alert breakdown horizontal stacked bar chart"
-      className="w-full rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] p-2"
-    />
+    <div className="w-full">
+      <div
+        ref={containerRef}
+        role="img"
+        style={{ height: `${dynamicHeight}px` }}
+        data-testid="analytics-store-chart"
+        aria-label={summary}
+        className="w-full rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] p-3"
+      />
+      <p className="sr-only">{summary}</p>
+    </div>
   );
 }

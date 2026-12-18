@@ -278,6 +278,10 @@ export default function VerifyModePage() {
     swipeStartXRef.current = e.clientX;
   }
 
+  function resetSwipe() {
+    swipeStartXRef.current = null;
+  }
+
   function handlePointerUp(e: React.PointerEvent) {
     if (swipeStartXRef.current === null || phantomPromptOpen) return;
     const dx = e.clientX - swipeStartXRef.current;
@@ -319,7 +323,7 @@ export default function VerifyModePage() {
             variant="secondary"
             disabled={syncing}
             onClick={() => void syncQueue()}
-            className="min-h-[36px] px-3 text-xs"
+            className="min-h-[44px] px-3 text-xs"
           >
             {syncing ? "Syncing…" : "Sync now"}
           </Button>
@@ -377,7 +381,9 @@ export default function VerifyModePage() {
           data-testid="verify-card"
           onPointerDown={handlePointerDown}
           onPointerUp={handlePointerUp}
-          className="space-y-4 border-2 border-[var(--ink)] p-5 select-none"
+          onPointerCancel={resetSwipe}
+          onPointerLeave={resetSwipe}
+          className="touch-pan-y space-y-4 border-2 border-[var(--ink)] p-5 select-none"
         >
           <div className="flex items-start justify-between gap-2">
             <div>
@@ -443,7 +449,7 @@ export default function VerifyModePage() {
                   Couldn&apos;t check
                 </Button>
               </div>
-              <p className="text-center font-mono text-[11px] text-[var(--ink-muted)]">
+              <p className="text-center font-mono text-xs text-[var(--ink-muted)]">
                 Swipe right = phantom · Swipe left = fine · buttons work too
               </p>
             </div>
@@ -459,7 +465,7 @@ export default function VerifyModePage() {
                     type="button"
                     aria-pressed={phantomCause === cause}
                     onClick={() => setPhantomCause(cause)}
-                    className={`min-h-[40px] rounded-md border px-3 text-xs font-semibold ${
+                    className={`min-h-[44px] rounded-md border px-3 text-xs font-semibold ${
                       phantomCause === cause
                         ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--bg-paper)]"
                         : "border-[var(--border-sand)] bg-[var(--bg-surface)] text-[var(--ink)]"
@@ -516,7 +522,7 @@ export default function VerifyModePage() {
             type="button"
             data-testid="verify-undo-btn"
             onClick={() => void handleUndo()}
-            className="min-h-[36px] shrink-0 font-bold text-[var(--tomato)] underline underline-offset-4"
+            className="min-h-[44px] shrink-0 font-bold text-[var(--tomato)] underline underline-offset-4"
           >
             Undo
           </button>

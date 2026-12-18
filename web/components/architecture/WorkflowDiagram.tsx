@@ -46,10 +46,10 @@ export function WorkflowDiagram({
               >
                 <div className="space-y-1">
                   <div className="flex items-center justify-between gap-1">
-                    <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--tomato)]">
+                    <span className="font-mono text-xs font-bold uppercase tracking-wider text-[var(--tomato)]">
                       {stage.zone}
                     </span>
-                    <span className="font-mono text-[10px] text-[var(--ink-muted)]">
+                    <span className="font-mono text-xs text-[var(--ink-muted)]">
                       0{stage.order}
                     </span>
                   </div>
@@ -57,7 +57,7 @@ export function WorkflowDiagram({
                     {stage.label.replace(/^\d+\.\s*/, "")}
                   </p>
                 </div>
-                <p className="mt-2 font-mono text-[11px] leading-snug text-[var(--ink-muted)]">
+                <p className="mt-2 font-mono text-xs leading-snug text-[var(--ink-muted)]">
                   {stage.shortSubtitle}
                 </p>
               </button>
@@ -106,7 +106,7 @@ export function WorkflowDiagram({
                 >
                   <span className="text-[var(--ink-muted)]">{m.label}:</span>
                   <strong className="text-[var(--ink)]">{m.value}</strong>
-                  <span className="text-[10px] font-bold text-[var(--teal)]">
+                  <span className="text-xs font-bold text-[var(--teal)]">
                     [{m.tag}]
                   </span>
                 </span>
@@ -128,7 +128,7 @@ export function WorkflowDiagram({
               </div>
 
               <div className="rounded-lg border border-[var(--teal)] bg-[var(--teal-soft)] p-3">
-                <p className="font-mono text-[11px] font-bold uppercase text-[var(--ink)]">
+                <p className="font-mono text-xs font-bold uppercase text-[var(--ink)]">
                   Guarantee / Invariant
                 </p>
                 <p className="mt-1 text-sm font-medium text-[var(--ink)]">
@@ -146,7 +146,7 @@ export function WorkflowDiagram({
                   {activeStage.files.map((filePath) => (
                     <li
                       key={filePath}
-                      className="max-w-full break-all rounded border border-[var(--border-sand)] bg-[var(--bg-paper)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink)]"
+                      className="max-w-full break-all rounded border border-[var(--border-sand)] bg-[var(--bg-paper)] px-2 py-0.5 font-mono text-xs text-[var(--ink)]"
                     >
                       {filePath}
                     </li>
@@ -162,7 +162,7 @@ export function WorkflowDiagram({
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[11px] font-bold uppercase text-[var(--tomato)]">
+                  <span className="font-mono text-xs font-bold uppercase text-[var(--tomato)]">
                     &ldquo;Say this&rdquo; cue
                   </span>
                   {presenterMode ? (

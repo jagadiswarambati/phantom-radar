@@ -597,7 +597,7 @@ export function AnalyticsView({ initialStoreId = "" }: AnalyticsViewProps) {
                       <button
                         type="button"
                         onClick={() => toggleSort(key)}
-                        className="inline-flex min-h-[36px] items-center gap-1 font-bold hover:underline"
+                        className="inline-flex min-h-[44px] items-center gap-1 font-bold hover:underline"
                       >
                         <span>{label}</span>
                         {sortKey === key ? (
@@ -794,7 +794,7 @@ export function AnalyticsView({ initialStoreId = "" }: AnalyticsViewProps) {
                                   >
                                     {sku.sku_name}
                                   </Link>
-                                  <p className="font-mono text-[11px] text-[var(--ink-muted)]">
+                                  <p className="font-mono text-xs text-[var(--ink-muted)]">
                                     {sku.sku_id}
                                     {sku.category ? ` · ${sku.category}` : ""} ·
                                     avg {(sku.mean_confidence * 100).toFixed(0)}
