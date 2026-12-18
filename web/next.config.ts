@@ -18,6 +18,7 @@ const WEB_CSP = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
+  distDir: process.env.NEXT_DIST_DIR ?? ".next",
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

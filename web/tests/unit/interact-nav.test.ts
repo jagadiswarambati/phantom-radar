@@ -25,6 +25,7 @@ function collectWebSourceFiles(dir: string, out: string[] = []): string[] {
     if (
       entry === "node_modules" ||
       entry === ".next" ||
+      entry === ".next-api" ||
       entry === "dist" ||
       entry === "coverage" ||
       entry === "tests"

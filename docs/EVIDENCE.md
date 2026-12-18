@@ -2,6 +2,27 @@
 
 Every metric reported in this repository is traced directly to a reproducible command and dataset fingerprint.
 
+## Prompt F2 — Product Screens (2D, NO 3D) — 2026-12-19
+
+- **Plan:** [docs/plans/PROMPT-F2.md](./plans/PROMPT-F2.md)
+- **Dual production builds:**
+  - Snapshot build (`NEXT_PUBLIC_DATA_SOURCE=snapshot NEXT_DIST_DIR=.next`): Next.js `16.5.2` (Turbopack), `26/26` routes compiled cleanly.
+  - API build (`NEXT_PUBLIC_DATA_SOURCE=api NEXT_DIST_DIR=.next-api`): Next.js `16.5.2` (Turbopack), `26/26` routes compiled cleanly.
+- **Emulated mobile performance (`reports/perf/f2-mobile-perf.json`, `2026-12-18T20:43:03.545Z`):**
+  - Tool: Playwright `PerformanceObserver` (`390×844` emulated mobile, production `next start`, snapshot mode).
+  - `/app`: `LCP = 56 ms`, `CLS = 0.0049`.
+  - `/app/floor`: `LCP = 64 ms`, `CLS = 0.0283`.
+  - `/app/verify`: `LCP = 364 ms`, `CLS = 0.0002`.
+  - `/app/hq`: `LCP = 368 ms`, `CLS = 0`.
+  - *Real-device smoothness unverified until tested on a physical phone.*
+- **Accessibility & Dual-Project E2E (`web/tests/e2e/`):**
+  - Playwright (`PLAYWRIGHT_WITH_API=1`, ports `3017`/`3018`, local `chromium_headless_shell-1255`): **`21 passed (59.6s)`** — both `chromium` (snapshot read-only + F1/F2/F3/smoke) and `api-mocked` (Zod-validated `/api/v1/**` mocks for `store_manager`, `regional_analyst`, and `admin`).
+  - `@axe-core/playwright`: **0 serious or critical violations** across `/app/floor`, `/app/verify`, `/app/hq`, `/app/blind-spots`, `/app/health`, `/app/lab`, and `/app/admin` in both light and dark themes (in addition to F1's `/`, `/login`, `/signup`, `/app`).
+- **Design review (`reports/screens/F2/`):**
+  - Captured light and dark screenshots at `1440×900` and `390×844` for the F2 product screens (`floor`, `verify`, `hq`, `blind-spots`, `health`, `lab`, `admin`).
+  - Visually checked `floor` (desktop light & mobile dark), `verify` (mobile light & mobile dark), `hq` (desktop light), `blind-spots` (desktop dark), `health` (desktop light), `lab` (desktop light), and `admin` (desktop light & desktop dark): bright `#FFF7E8` light and `#14171F` stockroom dark bases, flat retail borders and stickers (`SYNTHETIC`, `ESTIMATE`, `DEMO, NOT SAVED`, `ONLINE`), crisp coral/tomato accent, zero purple/violet/indigo, zero gradients, zero glows, zero glassmorphism, zero emoji.
+  - Minor honest observations: `floor` groups ranks 3–20 under `Uncategorized` in `snapshot.sample.json` because the sample fixture omits `category` on those rows (true to data); `floor` aisle label reads `1 reported tiles` (singular/plural polish deferred); `verify` `"Couldn't check"` button wraps cleanly onto 2 lines at `390px` with `>= 44 px` target height.
+
 ## Prompt F1 — Interactive Experience Layer (2D, NO 3D) — 2026-12-19
 
 - **ADR:** [docs/adr/0010-frontend-interaction-system.md](./adr/0010-frontend-interaction-system.md)

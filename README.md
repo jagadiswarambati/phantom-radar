@@ -15,7 +15,7 @@ A store's ERP says SKU X has 6 units in stock, so the system stops reordering an
 1. **Official Ranked List (`submission/R1_predictions.csv`):** `date, store_id, sku_id, rank, confidence, reason, predicted_type` covering all 25 stores across `2026-09-03..2026-09-30`.
 2. **Evidence-Based Reasons & Stretch Typing:** Template-rendered plain-English reasons plus `predicted_type` (`phantom`, `misplaced`, `delisted`, or blank) with delisted decoy demotion.
 3. **Assumption-Tagged Rupee Impact ([docs/IMPACT.md](docs/IMPACT.md)):** Transparent financial arithmetic, Monte-Carlo range over assumptions only, and sensitivity table.
-4. **Scoped Web App & API:** FastAPI service (`/healthz`, `/v1/auth/*`, `/v1/stores`, `/v1/stores/{store_id}/daily-list`, `/v1/analytics/*`, `/v1/evidence`) with Argon2id sessions, RBAC + store scoping, CSRF, and tamper-evident audit chain behind a Next.js App Router frontend (`/`, `/app`, `/app/analytics`, `/app/impact`, `/app/architecture`, `/app/sku`, `/app/about`, `/skeleton`).
+4. **Scoped Web App & API:** FastAPI service (`/healthz`, `/v1/auth/*`, `/v1/stores`, `/v1/stores/{store_id}/daily-list`, `/v1/analytics/*`, `/v1/insights/*`, `/v1/impact`, `/v1/model-lab/summary`, `/v1/admin/*`, `/v1/datasets`, `/v1/runs/*`, `/v1/evidence`) with Argon2id sessions, RBAC + store scoping, CSRF, and tamper-evident audit chain behind a Next.js App Router frontend (`/`, `/app`, `/app/floor`, `/app/verify`, `/app/analytics`, `/app/health`, `/app/impact`, `/app/hq`, `/app/blind-spots`, `/app/lab`, `/app/admin`, `/app/architecture`, `/app/sku`, `/app/about`, `/login`, `/signup`, `/access-request`, `/pending`, `/reset-password`).
 
 ---
 
@@ -110,7 +110,7 @@ uv --directory server run python ../scripts/verify_asof.py --data-dir /path/to/R
    corepack pnpm dev --port 3000
    ```
 4. *(Optional snapshot mode)* Export static demo data to `web/public/demo/snapshot.json` (git-ignored) via `uv --directory server run python -m cli.export_snapshot`, or run in live `api` mode (`ALLOWED_ORIGINS=http://127.0.0.1:3000,http://localhost:3000`).
-5. Open `http://127.0.0.1:3000/` (landing), `/app` (morning checklist), `/app/analytics`, `/app/impact`, `/app/architecture`, `/app/sku`, or `/app/about`, and sign in with the admin account (or an admin-issued single-use invite).
+5. Open `http://127.0.0.1:3000/` (landing), `/app` (Today's 20), `/app/floor`, `/app/verify`, `/app/analytics`, `/app/health`, `/app/impact`, `/app/hq`, `/app/blind-spots`, `/app/lab`, `/app/admin`, `/app/architecture`, `/app/sku`, or `/app/about`, and sign in with the admin account (or an admin-issued single-use invite). For dual-build E2E testing (`snapshot` + mocked `api` mode), run `make e2e` (builds `.next` and `.next-api`, then launches Playwright with `PLAYWRIGHT_WITH_API=1`).
 
 ---
 

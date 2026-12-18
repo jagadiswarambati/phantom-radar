@@ -1,13 +1,9 @@
 import { ApiDataSource, DataSource } from "./apiSource";
+import { getDataMode, type DataMode } from "./mode";
 import { SnapshotDataSource } from "./snapshotSource";
 
-export type DataMode = "api" | "snapshot";
-
-export function getDataMode(): DataMode {
-  return process.env.NEXT_PUBLIC_DATA_SOURCE === "snapshot"
-    ? "snapshot"
-    : "api";
-}
+export type { DataMode };
+export { getDataMode };
 
 export function createDataSource(mode: DataMode = getDataMode()): DataSource {
   if (mode === "snapshot") {
@@ -17,5 +13,7 @@ export function createDataSource(mode: DataMode = getDataMode()): DataSource {
 }
 
 export * from "./apiSource";
+export * from "./f2Client";
+export * from "./f2Schemas";
 export * from "./schemas";
 export * from "./snapshotSource";

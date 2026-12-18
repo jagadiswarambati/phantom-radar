@@ -28,7 +28,7 @@ test("persistent sidebar DOM node, command palette, shortcuts, and mobile bottom
   const { consoleErrors, pageErrors } = attachErrorCollectors(page);
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/app", { waitUntil: "domcontentloaded" });
+  await page.goto("/app", { waitUntil: "networkidle" });
   await expect(
     page.getByRole("heading", { name: /Today's 20 Shelf Checks/i }),
   ).toBeVisible();

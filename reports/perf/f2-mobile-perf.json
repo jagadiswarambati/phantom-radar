@@ -1,0 +1,21 @@
+{
+  "capturedAt": "2026-12-18T20:43:03.545Z",
+  "tool": "Playwright PerformanceObserver (390x844 emulated mobile, production next start, snapshot mode)",
+  "deviceSmoothnessNote": "real-device smoothness unverified until tested on a physical phone",
+  "/app": {
+    "lcpMs": 56,
+    "cls": 0.0049
+  },
+  "/app/floor": {
+    "lcpMs": 64,
+    "cls": 0.0283
+  },
+  "/app/verify": {
+    "lcpMs": 364,
+    "cls": 0.0002
+  },
+  "/app/hq": {
+    "lcpMs": 368,
+    "cls": 0
+  }
+}

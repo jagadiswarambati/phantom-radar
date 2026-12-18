@@ -44,7 +44,7 @@ test-web:
 	cd web && pnpm test
 
 e2e:
-	cd web && NEXT_PUBLIC_DATA_SOURCE=snapshot pnpm build && NEXT_PUBLIC_DATA_SOURCE=snapshot CI=1 pnpm exec playwright test
+	cd web && NEXT_PUBLIC_DATA_SOURCE=snapshot NEXT_DIST_DIR=.next pnpm build && NEXT_PUBLIC_DATA_SOURCE=api NEXT_DIST_DIR=.next-api pnpm build && NEXT_PUBLIC_DATA_SOURCE=snapshot PLAYWRIGHT_WITH_API=1 CI=1 pnpm exec playwright test
 
 audit: audit-server audit-web
 

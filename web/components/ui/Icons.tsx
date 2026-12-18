@@ -31,7 +31,15 @@ export type IconName =
   | "shield"
   | "layers"
   | "barcode"
-  | "refresh";
+  | "refresh"
+  | "floor"
+  | "verify"
+  | "hq"
+  | "blindSpots"
+  | "health"
+  | "lab"
+  | "admin"
+  | "upload";
 
 interface IconProps extends SVGProps<SVGSVGElement> {
   name: IconName;
@@ -268,6 +276,63 @@ export function Icon({ name, size = 18, className = "", ...rest }: IconProps) {
         <svg {...common}>
           <path d="M16 10a6 6 0 1 1-1.7-4.2L16 7.5" />
           <path d="M16 3.5v4h-4" />
+        </svg>
+      );
+    case "floor":
+      return (
+        <svg {...common}>
+          <rect x="3" y="3" width="5.5" height="5.5" rx="1" />
+          <rect x="11.5" y="3" width="5.5" height="5.5" rx="1" />
+          <rect x="3" y="11.5" width="5.5" height="5.5" rx="1" />
+          <rect x="11.5" y="11.5" width="5.5" height="5.5" rx="1" />
+        </svg>
+      );
+    case "verify":
+      return (
+        <svg {...common}>
+          <rect x="3.5" y="3.5" width="13" height="13" rx="2" />
+          <path d="M7 10l2.2 2.2L13.5 8" />
+        </svg>
+      );
+    case "hq":
+      return (
+        <svg {...common}>
+          <path d="M3 16.5h14M5 16.5V5.5l5-2.5 5 2.5v11" />
+          <path d="M8.5 8.5h3M8.5 11.5h3M9 16.5v-2.5h2v2.5" />
+        </svg>
+      );
+    case "blindSpots":
+      return (
+        <svg {...common}>
+          <path d="M3 5h3v3H3zM8.5 5h3v3h-3zM14 5h3v3h-3zM3 12h3v3H3zM8.5 12h3v3h-3z" />
+          <path d="M14 12h3v3h-3z" strokeDasharray="2 2" />
+        </svg>
+      );
+    case "health":
+      return (
+        <svg {...common}>
+          <path d="M2.5 10.5h3l2-4.5 3.5 8 2.5-5.5 1.5 2h2.5" />
+        </svg>
+      );
+    case "lab":
+      return (
+        <svg {...common}>
+          <path d="M8 3h4M9 3v5L4.5 15.5a1.5 1.5 0 0 0 1.3 2h8.4a1.5 1.5 0 0 0 1.3-2L11 8V3" />
+          <path d="M6.8 13h6.4" />
+        </svg>
+      );
+    case "admin":
+      return (
+        <svg {...common}>
+          <circle cx="10" cy="10" r="2.75" />
+          <path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4" />
+        </svg>
+      );
+    case "upload":
+      return (
+        <svg {...common}>
+          <path d="M10 13.5v-9M6.5 8L10 4.5 13.5 8" />
+          <path d="M4 15.5h12" />
         </svg>
       );
   }

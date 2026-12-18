@@ -1,0 +1,10 @@
+# Plan: PROMPT F2 — Product Screens (2D, NO 3D)
+
+1. T0: Verified `docs/openapi.json` schemas, `Role` (`store_manager|regional_analyst|hq_planner|admin`), `VerdictReasonCode` (`found_phantom|shelf_fine|misplaced|delisted|skipped`), and Next 16.5.2 guides.
+2. T1: Build `web/lib/request.ts` (AbortController, dedup, SWR cache), `web/lib/offlineQueue.ts` (IndexedDB + pure state machine, zero tokens), `web/lib/roles.ts` + `RoleGuard.tsx`, and extend `web/lib/data/` with Zod schemas & dual `api`/`snapshot` methods (in-memory demo writes).
+3. T2: Update `web/lib/nav.ts` with role-aware routes (`/app`, `/app/floor`, `/app/verify`, `/app/hq`, `/app/blind-spots`, `/app/health`, `/app/analytics`, `/app/impact`, `/app/lab`, `/app/admin`, `/app/about`, `/app/architecture`); add `distDir` in `next.config.ts` and ignore `.next-api`.
+4. T3–T4: Upgrade `/app` (filters, search, sort, `j`/`k`/Enter/`v`, CSV export, empty-slot note, `PriceTag` rows, evidence strength tooltip) and add URL-synced `SkuDrawer` (`?sku=`) with lazy ECharts + fix card + recovery gate.
+5. T5–T6: Build `/app/floor` (2D CSS grid aisle wall, event delegation, `LazyMount`, roving arrow navigation, hover popover, list alternative) and `/app/verify` (mobile-first swipe/button card deck, inline SVG progress ring, undo, offline IndexedDB queue).
+6. T7–T9: Build `/app/hq`, `/app/blind-spots` (heat grid, print CSS, CSV, coverage wording), `/app/health` + `[store]`; extend `/app/impact` (debounced API recalc + fallback); build `/app/lab` (CI whiskers, ablation, compare toggle, unavoidable synthetic/real badge).
+7. T10–T11: Build `/app/admin` (overview, invites, access requests, users, datasets with XHR upload progress + run polling + cancel + compare, config versions, audit verify, jobs + run-detect-now, confirm dialogs) + per-segment `loading`/`error`/`not-found` + print styles.
+8. T12–T16: Extend Vitest (queue, request, roles, CSV, nav), add Playwright snapshot + api-mocked (`.next-api`) E2E suites + axe + perf traces + `reports/screens/F2/`, update `ci.yml`, `Makefile`, `docs/FRONTEND.md`, `docs/EVIDENCE.md`, run full gate.

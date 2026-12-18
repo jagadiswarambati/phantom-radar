@@ -146,7 +146,7 @@ def scan_web_files(repo_root: Path) -> list[str]:
     for path in web_root.rglob("*"):
         if not path.is_file():
             continue
-        if any(p in path.parts for p in ("node_modules", ".next", "dist", "coverage")):
+        if any(p in path.parts for p in ("node_modules", ".next", ".next-api", "dist", "coverage")):
             continue
         if path.suffix not in {".ts", ".tsx", ".js", ".mjs", ".cjs"}:
             continue

@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Badge, Banner, Button, Card } from "@/components/ui";
+import { getDataMode, recalculateImpact } from "@/lib/data";
 import {
   BASE_ASSUMPTIONS,
   BASE_DATA_INPUTS,
@@ -28,6 +29,43 @@ export function ImpactView() {
   const [scope, setScope] = useState<"chain" | "dev">("chain");
   const [assumptions, setAssumptions] =
     useState<ImpactAssumptions>(BASE_ASSUMPTIONS);
+  const [apiSyncState, setApiSyncState] = useState<
+    "idle" | "syncing" | "synced" | "fallback"
+  >("idle");
+
+  // Debounced POST /v1/impact/recalculate in live api mode (aborts stale requests).
+  useEffect(() => {
+    if (getDataMode() !== "api") {
+      return;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      setApiSyncState("syncing");
+      recalculateImpact(
+        {
+          scope_mode: scope,
+          checks_per_store_per_year: assumptions.checksPerStorePerYear,
+          minutes_per_check: assumptions.minutesPerCheck,
+          wage_per_hour_inr: assumptions.wagePerHourInr,
+          substitution_rate: assumptions.substitutionRate,
+          recovery_rate: assumptions.recoveryRate,
+          store_similarity_scale: assumptions.storeSimilarityScale,
+        },
+        controller.signal,
+      )
+        .then(() => {
+          if (!controller.signal.aborted) setApiSyncState("synced");
+        })
+        .catch((err) => {
+          if (err instanceof DOMException && err.name === "AbortError") return;
+          if (!controller.signal.aborted) setApiSyncState("fallback");
+        });
+    }, 280);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [assumptions, scope]);
 
   const isChain = scope === "chain";
   const baselineStatic = isChain
@@ -67,6 +105,15 @@ export function ImpactView() {
               {IMPACT_PROVENANCE.impactPrecisionAt20.toFixed(4)} (5-fold store
               CV)
             </span>
+            {apiSyncState === "synced" ? (
+              <span className="rounded border border-[var(--grass)] bg-[var(--grass-soft)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--ink)]">
+                API synced
+              </span>
+            ) : apiSyncState === "syncing" ? (
+              <span className="rounded border border-[var(--border-sand)] bg-[var(--bg-paper-warm)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink-muted)]">
+                Recalculating…
+              </span>
+            ) : null}
           </div>
           <h1 className="font-display text-2xl font-extrabold sm:text-3xl">
             Annual Rupee Impact &amp; Arithmetic

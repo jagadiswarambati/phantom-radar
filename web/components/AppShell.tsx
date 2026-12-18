@@ -304,6 +304,10 @@ function AppShellInner({
     () => visibleNav.filter((i) => i.showInSidebar && i.section === "primary"),
     [visibleNav],
   );
+  const hqNav = useMemo(
+    () => visibleNav.filter((i) => i.showInSidebar && i.section === "hq"),
+    [visibleNav],
+  );
   const referenceNav = useMemo(
     () =>
       visibleNav.filter((i) => i.showInSidebar && i.section === "reference"),
@@ -450,6 +454,52 @@ function AppShellInner({
           </nav>
 
           <div className="my-2.5 border-t border-[var(--border-subtle)]" />
+
+          {hqNav.length > 0 ? (
+            <>
+              <nav aria-label="HQ and admin navigation" className="space-y-1">
+                {!isCompactRail ? (
+                  <p className="px-2.5 pt-0.5 pb-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--ink-muted)]">
+                    HQ &amp; Lab
+                  </p>
+                ) : null}
+                {hqNav.map((item) => {
+                  const isActive = resolvedNav.id === item.id;
+                  return (
+                    <Link
+                      key={item.id}
+                      href={item.href}
+                      transitionTypes={["nav-forward"]}
+                      aria-current={isActive ? "page" : undefined}
+                      aria-label={item.label}
+                      title={isCompactRail ? item.label : undefined}
+                      onClick={() => setMobileOpen(false)}
+                      className={`relative flex min-h-[40px] items-center rounded-lg px-2.5 py-1.5 text-[13px] font-semibold leading-snug transition-colors ${
+                        isCompactRail ? "justify-center" : "gap-2.5"
+                      } ${
+                        isActive
+                          ? "bg-[var(--bg-paper-warm)] text-[var(--ink)]"
+                          : "text-[var(--ink-muted)] hover:bg-[var(--bg-paper)] hover:text-[var(--ink)]"
+                      }`}
+                    >
+                      {isActive ? (
+                        <span
+                          aria-hidden="true"
+                          style={{ viewTransitionName: "nav-active-pill" }}
+                          className="absolute top-2 bottom-2 left-0 w-[3px] rounded-r bg-[var(--tomato)]"
+                        />
+                      ) : null}
+                      <Icon name={item.icon} size={17} />
+                      {!isCompactRail ? (
+                        <span className="min-w-0 truncate">{item.label}</span>
+                      ) : null}
+                    </Link>
+                  );
+                })}
+              </nav>
+              <div className="my-2.5 border-t border-[var(--border-subtle)]" />
+            </>
+          ) : null}
 
           <nav aria-label="Architecture navigation" className="space-y-1">
             {referenceNav.map((item) => {
@@ -841,8 +891,8 @@ function AppShellInner({
         side="bottom"
         testId="mobile-more-sheet"
       >
-        <div className="space-y-3">
-          {referenceNav.map((item) => (
+        <div className="space-y-2.5">
+          {[...primaryNav.slice(4), ...hqNav, ...referenceNav].map((item) => (
             <Link
               key={item.id}
               href={item.href}

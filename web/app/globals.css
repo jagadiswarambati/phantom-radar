@@ -701,3 +701,24 @@ dialog.pr-sheet::backdrop {
     transform: none;
   }
 }
+
+/* ── Print Stylesheets (HQ, Blind Spots, Store Health digests) ─────── */
+@media print {
+  aside[data-testid="desktop-sidebar"],
+  nav[data-testid="mobile-bottom-tabs"],
+  header,
+  footer,
+  .pr-no-print {
+    display: none !important;
+  }
+
+  main {
+    padding: 0 !important;
+  }
+
+  body,
+  html {
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+}

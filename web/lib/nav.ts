@@ -1,9 +1,8 @@
 import type { IconName } from "@/components/ui/Icons";
+import { ADMIN_ROLES, ALL_APP_ROLES, HQ_ROLES, type AppRole } from "./roles";
 
-export type NavRole =
-  "store_manager" | "hq_planner" | "analyst" | "admin" | "viewer";
-
-export type NavSection = "primary" | "reference" | "detail";
+export type NavRole = AppRole;
+export type NavSection = "primary" | "hq" | "reference" | "detail";
 
 export interface NavItem {
   readonly id: string;
@@ -11,8 +10,15 @@ export interface NavItem {
   readonly shortLabel: string;
   readonly href:
     | "/app"
+    | "/app/floor"
+    | "/app/verify"
+    | "/app/hq"
+    | "/app/blind-spots"
+    | "/app/health"
     | "/app/analytics"
     | "/app/impact"
+    | "/app/lab"
+    | "/app/admin"
     | "/app/about"
     | "/app/architecture"
     | "/app/sku";
@@ -26,18 +32,11 @@ export interface NavItem {
   readonly showInBottomBar: boolean;
 }
 
-export const ALL_NAV_ROLES: ReadonlyArray<NavRole> = [
-  "store_manager",
-  "hq_planner",
-  "analyst",
-  "admin",
-  "viewer",
-];
+export const ALL_NAV_ROLES: ReadonlyArray<NavRole> = ALL_APP_ROLES;
 
 /**
  * Single source of truth for workspace navigation routes.
- * Lists ONLY routes that exist today in `web/app/app/`.
- * Prompt F2 appends its routes here.
+ * Store managers never see HQ or admin; analysts see HQ views; admins see all.
  */
 export const NAV_ITEMS: ReadonlyArray<NavItem> = [
   {
@@ -46,7 +45,7 @@ export const NAV_ITEMS: ReadonlyArray<NavItem> = [
     shortLabel: "Today",
     href: "/app",
     icon: "today",
-    roles: ALL_NAV_ROLES,
+    roles: ALL_APP_ROLES,
     section: "primary",
     keywords: [
       "checklist",
@@ -62,12 +61,38 @@ export const NAV_ITEMS: ReadonlyArray<NavItem> = [
     showInBottomBar: true,
   },
   {
+    id: "floor",
+    label: "Store Floor",
+    shortLabel: "Floor",
+    href: "/app/floor",
+    icon: "floor",
+    roles: ALL_APP_ROLES,
+    section: "primary",
+    keywords: ["aisle", "shelf", "wall", "grid", "map", "category", "tiles"],
+    shortcut: "f",
+    showInSidebar: true,
+    showInBottomBar: true,
+  },
+  {
+    id: "verify",
+    label: "Verify Mode",
+    shortLabel: "Verify",
+    href: "/app/verify",
+    icon: "verify",
+    roles: ALL_APP_ROLES,
+    section: "primary",
+    keywords: ["swipe", "audit", "check", "verdict", "offline", "mobile"],
+    shortcut: "v",
+    showInSidebar: true,
+    showInBottomBar: true,
+  },
+  {
     id: "analytics",
     label: "Analytics",
     shortLabel: "Analytics",
     href: "/app/analytics",
     icon: "analytics",
-    roles: ALL_NAV_ROLES,
+    roles: ALL_APP_ROLES,
     section: "primary",
     keywords: ["stores", "comparison", "chain", "trends", "drilldown", "chart"],
     shortcut: "a",
@@ -75,12 +100,25 @@ export const NAV_ITEMS: ReadonlyArray<NavItem> = [
     showInBottomBar: true,
   },
   {
+    id: "health",
+    label: "Store Health",
+    shortLabel: "Health",
+    href: "/app/health",
+    icon: "health",
+    roles: ALL_APP_ROLES,
+    section: "primary",
+    keywords: ["weekly", "digest", "rate", "trend", "cause", "uncertainty"],
+    shortcut: "s",
+    showInSidebar: true,
+    showInBottomBar: false,
+  },
+  {
     id: "impact",
     label: "Impact (₹)",
     shortLabel: "Impact",
     href: "/app/impact",
     icon: "impact",
-    roles: ALL_NAV_ROLES,
+    roles: ALL_APP_ROLES,
     section: "primary",
     keywords: [
       "rupee",
@@ -93,7 +131,59 @@ export const NAV_ITEMS: ReadonlyArray<NavItem> = [
     ],
     shortcut: "i",
     showInSidebar: true,
-    showInBottomBar: true,
+    showInBottomBar: false,
+  },
+  {
+    id: "hq",
+    label: "HQ Queue",
+    shortLabel: "HQ",
+    href: "/app/hq",
+    icon: "hq",
+    roles: HQ_ROLES,
+    section: "hq",
+    keywords: ["systemic", "chain", "outage", "supply", "escalation"],
+    shortcut: "h",
+    showInSidebar: true,
+    showInBottomBar: false,
+  },
+  {
+    id: "blind-spots",
+    label: "Blind Spots",
+    shortLabel: "Blind Spots",
+    href: "/app/blind-spots",
+    icon: "blindSpots",
+    roles: HQ_ROLES,
+    section: "hq",
+    keywords: ["coverage", "heatmap", "cycle count", "cadence", "slow"],
+    shortcut: "b",
+    showInSidebar: true,
+    showInBottomBar: false,
+  },
+  {
+    id: "lab",
+    label: "Model Lab",
+    shortLabel: "Lab",
+    href: "/app/lab",
+    icon: "lab",
+    roles: HQ_ROLES,
+    section: "hq",
+    keywords: ["backtest", "baseline", "ablation", "ci", "calibration"],
+    shortcut: "l",
+    showInSidebar: true,
+    showInBottomBar: false,
+  },
+  {
+    id: "admin",
+    label: "Admin Console",
+    shortLabel: "Admin",
+    href: "/app/admin",
+    icon: "admin",
+    roles: ADMIN_ROLES,
+    section: "hq",
+    keywords: ["users", "invites", "datasets", "audit", "config", "jobs"],
+    shortcut: "d",
+    showInSidebar: true,
+    showInBottomBar: false,
   },
   {
     id: "about",
@@ -101,8 +191,8 @@ export const NAV_ITEMS: ReadonlyArray<NavItem> = [
     shortLabel: "Evidence",
     href: "/app/about",
     icon: "about",
-    roles: ALL_NAV_ROLES,
-    section: "primary",
+    roles: ALL_APP_ROLES,
+    section: "reference",
     keywords: [
       "methodology",
       "scores",
@@ -113,7 +203,7 @@ export const NAV_ITEMS: ReadonlyArray<NavItem> = [
     ],
     shortcut: "e",
     showInSidebar: true,
-    showInBottomBar: true,
+    showInBottomBar: false,
   },
   {
     id: "architecture",
@@ -121,7 +211,7 @@ export const NAV_ITEMS: ReadonlyArray<NavItem> = [
     shortLabel: "Arch",
     href: "/app/architecture",
     icon: "arch",
-    roles: ALL_NAV_ROLES,
+    roles: ALL_APP_ROLES,
     section: "reference",
     keywords: ["pipeline", "workflow", "hmm", "lightgbm", "security", "repo"],
     shortcut: "r",
@@ -134,7 +224,7 @@ export const NAV_ITEMS: ReadonlyArray<NavItem> = [
     shortLabel: "SKU",
     href: "/app/sku",
     icon: "sku",
-    roles: ALL_NAV_ROLES,
+    roles: ALL_APP_ROLES,
     section: "detail",
     keywords: ["item", "product", "series", "chart", "60-day", "reason"],
     showInSidebar: false,
@@ -149,20 +239,13 @@ export function parseSidebarCollapsedCookie(raw?: string | null): boolean {
 }
 
 export function resolveActiveNavItem(pathname: string): NavItem {
-  if (pathname.startsWith("/app/analytics")) {
-    return NAV_ITEMS.find((i) => i.id === "analytics")!;
-  }
-  if (pathname.startsWith("/app/impact")) {
-    return NAV_ITEMS.find((i) => i.id === "impact")!;
-  }
-  if (pathname.startsWith("/app/about")) {
-    return NAV_ITEMS.find((i) => i.id === "about")!;
-  }
-  if (pathname.startsWith("/app/architecture")) {
-    return NAV_ITEMS.find((i) => i.id === "architecture")!;
-  }
-  if (pathname.startsWith("/app/sku")) {
-    return NAV_ITEMS.find((i) => i.id === "sku")!;
+  const ordered = [...NAV_ITEMS].sort((a, b) => b.href.length - a.href.length);
+  for (const item of ordered) {
+    if (item.href === "/app") {
+      if (pathname === "/app") return item;
+    } else if (pathname === item.href || pathname.startsWith(`${item.href}/`)) {
+      return item;
+    }
   }
   return NAV_ITEMS.find((i) => i.id === "today")!;
 }
@@ -174,8 +257,8 @@ export function filterNavForRole(
     return NAV_ITEMS;
   }
   const normalized = role.trim().toLowerCase() as NavRole;
-  if (!ALL_NAV_ROLES.includes(normalized)) {
-    return NAV_ITEMS;
+  if (!ALL_APP_ROLES.includes(normalized)) {
+    return [];
   }
   return NAV_ITEMS.filter((item) => item.roles.includes(normalized));
 }
