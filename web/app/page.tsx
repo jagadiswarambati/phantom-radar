@@ -44,17 +44,20 @@ const PIPELINE_STEPS = [
   },
 ] as const;
 
+const SHELL_CONTAINER =
+  "mx-auto w-full max-w-[1640px] px-5 sm:px-8 lg:px-12 xl:px-14";
+
 function HeroShelfSvg() {
   return (
     <div
       aria-label="Retail shelf bay illustration showing stocked SKUs beside one invisible missing phantom slot under radar scan"
-      className="relative overflow-hidden rounded-xl border border-[var(--border-sand)] bg-[var(--bg-surface)] p-4 sm:p-5"
+      className="relative w-full overflow-hidden rounded-xl border border-[var(--border-sand)] bg-[var(--bg-surface)] p-5 sm:p-6 lg:p-7"
     >
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2.5">
-        <span className="font-mono text-xs font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
+        <span className="font-mono text-xs font-semibold uppercase tracking-wide text-[var(--ink-muted)] sm:text-sm">
           Bay A-14 · Morning shelf scan
         </span>
-        <span className="rounded-md border border-[var(--tomato)] bg-[var(--tomato-soft)] px-2.5 py-0.5 font-mono text-xs font-semibold text-[var(--ink)]">
+        <span className="rounded-md border border-[var(--tomato)] bg-[var(--tomato-soft)] px-3 py-1 font-mono text-xs font-semibold text-[var(--ink)] sm:text-sm">
           No sales for 9 days · system shows 7
         </span>
       </div>
@@ -239,8 +242,9 @@ function HeroShelfSvg() {
               SHELF: 0
             </text>
             <text
-              x="204"
-              y="144"
+              x="230"
+              y="142"
+              textAnchor="middle"
               fill="var(--ink-muted)"
               fontSize="10"
               fontFamily="monospace"
@@ -386,9 +390,11 @@ export default function LandingPage() {
   const isSnapshot = getDataMode() === "snapshot";
 
   return (
-    <div className="min-h-svh flex flex-col bg-[var(--bg-paper)] text-[var(--ink)]">
+    <div className="flex min-h-[100svh] flex-col bg-[var(--bg-paper)] text-[var(--ink)]">
       <header className="sticky top-0 z-30 border-b border-[var(--border-sand)] bg-[var(--bg-surface)]">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-4">
+        <div
+          className={`${SHELL_CONTAINER} flex h-14 items-center justify-between gap-4 sm:h-16`}
+        >
           <Link
             href="/"
             aria-label="Phantom Radar home"
@@ -404,7 +410,7 @@ export default function LandingPage() {
 
           <nav
             aria-label="Landing sections"
-            className="hidden items-center gap-5 text-sm font-medium text-[var(--ink-muted)] md:flex"
+            className="hidden items-center gap-6 text-sm font-medium text-[var(--ink-muted)] md:flex lg:gap-8"
           >
             <a
               href="#how-it-works"
@@ -426,17 +432,17 @@ export default function LandingPage() {
             </a>
           </nav>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <ThemeToggle />
             <Link
               href="/login"
-              className="hidden min-h-[44px] items-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--bg-paper-warm)] sm:inline-flex"
+              className="hidden min-h-[44px] items-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-3.5 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--bg-paper-warm)] sm:inline-flex"
             >
               Log in
             </Link>
             <Link
               href={isSnapshot ? "/app" : "/login"}
-              className="inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-lg bg-[var(--tomato)] px-3.5 text-sm font-semibold text-[var(--tomato-ink)] hover:bg-[var(--tomato-hover)]"
+              className="inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-lg bg-[var(--tomato)] px-4 text-sm font-semibold text-[var(--tomato-ink)] hover:bg-[var(--tomato-hover)]"
             >
               {isSnapshot ? "Open the demo" : "Open app"}
             </Link>
@@ -444,55 +450,57 @@ export default function LandingPage() {
         </div>
       </header>
 
-      <main className="flex-1">
+      <main className="flex flex-1 flex-col">
         {/* Hero */}
-        <section className="mx-auto flex min-h-[calc(100svh-3.5rem)] max-w-6xl items-center px-4 py-8 sm:py-12">
-          <div className="grid w-full items-center gap-8 lg:grid-cols-12">
-            <div className="space-y-5 lg:col-span-7">
-              <p className="inline-flex items-center gap-2 rounded-md border border-[var(--sunflower-border)] bg-[var(--sunflower)] px-3 py-1 font-mono text-xs font-semibold text-[var(--accent-ink)]">
+        <section
+          className={`${SHELL_CONTAINER} flex flex-1 items-center py-10 sm:py-14 lg:min-h-[88svh] lg:py-16`}
+        >
+          <div className="grid w-full items-center gap-10 lg:grid-cols-12 lg:gap-12 xl:gap-16">
+            <div className="min-w-0 space-y-6 lg:col-span-6">
+              <p className="inline-flex max-w-full flex-wrap items-center gap-2 rounded-md border border-[var(--sunflower-border)] bg-[var(--sunflower)] px-3.5 py-1.5 font-mono text-xs font-semibold text-[var(--accent-ink)] sm:text-sm">
                 RETAIL RT-01 · TOP-20 DAILY SHELF VERIFICATION
               </p>
 
-              <h1 className="font-display text-3xl leading-[1.08] font-extrabold tracking-tight sm:text-5xl">
+              <h1 className="font-display text-[clamp(2.25rem,4.4vw,4.35rem)] leading-[1.05] font-extrabold tracking-tight">
                 Find the shelves your system thinks are full
               </h1>
 
-              <p className="max-w-xl text-base leading-relaxed text-[var(--ink-muted)] sm:text-lg">
+              <p className="max-w-[50ch] text-base leading-relaxed text-[var(--ink-muted)] sm:text-lg lg:text-[1.1875rem] xl:text-xl">
                 Your ERP says 7 units are sitting on the shelf, so automatic
                 reordering never fires. Phantom Radar catches empty bays from
                 silent sales up to yesterday and hands store managers one clean
                 list of 20 shelves to verify each morning.
               </p>
 
-              <div className="flex flex-wrap items-center gap-3 pt-1">
+              <div className="flex flex-wrap items-center gap-3.5 pt-1">
                 <Link
                   href={isSnapshot ? "/app" : "/login"}
-                  className="inline-flex min-h-[44px] items-center rounded-lg bg-[var(--tomato)] px-5 py-2.5 text-sm font-semibold text-[var(--tomato-ink)] hover:bg-[var(--tomato-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+                  className="inline-flex min-h-[48px] items-center rounded-lg bg-[var(--tomato)] px-6 py-3 text-base font-semibold text-[var(--tomato-ink)] hover:bg-[var(--tomato-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
                 >
                   {isSnapshot ? "Open the demo" : "Log in to open workspace"}
                 </Link>
                 <a
                   href="#how-it-works"
-                  className="inline-flex min-h-[44px] items-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-4 py-2.5 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--bg-paper-warm)]"
+                  className="inline-flex min-h-[48px] items-center rounded-lg border border-[var(--border-sand)] bg-[var(--bg-surface)] px-5 py-3 text-base font-semibold text-[var(--ink)] hover:bg-[var(--bg-paper-warm)]"
                 >
                   See how it works
                 </a>
                 <Link
                   href="/signup"
-                  className="inline-flex min-h-[44px] items-center px-2 text-sm font-semibold text-[var(--ink-muted)] underline decoration-[var(--border-sand)] underline-offset-4 hover:text-[var(--ink)]"
+                  className="inline-flex min-h-[44px] items-center px-2.5 text-sm font-semibold text-[var(--ink-muted)] underline decoration-[var(--border-sand)] underline-offset-4 hover:text-[var(--ink)] sm:text-base"
                 >
                   Invite sign-up
                 </Link>
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-[var(--border-sand)] pt-4 font-mono text-xs text-[var(--ink-muted)]">
+              <div className="flex flex-wrap items-center gap-x-7 gap-y-2 border-t border-[var(--border-sand)] pt-5 font-mono text-[13px] text-[var(--ink-muted)] sm:text-sm">
                 <span>Max 20 checks / store-day</span>
                 <span>Strict D&minus;1 causality</span>
                 <span>Template-only plain-English reasons</span>
               </div>
             </div>
 
-            <div className="min-w-0 lg:col-span-5">
+            <div className="min-w-0 lg:col-span-6">
               <HeroShelfSvg />
             </div>
           </div>
@@ -501,9 +509,9 @@ export default function LandingPage() {
         {/* Section 1: Problem in ten seconds */}
         <section
           aria-labelledby="problem-heading"
-          className="border-t border-[var(--border-sand)] bg-[var(--bg-paper-warm)] py-12"
+          className="border-t border-[var(--border-sand)] bg-[var(--bg-paper-warm)] py-14 lg:py-20"
         >
-          <div className="mx-auto max-w-6xl space-y-6 px-4">
+          <div className={`${SHELL_CONTAINER} space-y-6`}>
             <div>
               <p className="font-mono text-xs font-semibold uppercase tracking-wide text-[var(--tomato)]">
                 THE PROBLEM IN TEN SECONDS
@@ -569,7 +577,7 @@ export default function LandingPage() {
         {/* Section 2: Six steps */}
         <section
           id="how-it-works"
-          className="mx-auto max-w-6xl space-y-6 px-4 py-12"
+          className={`${SHELL_CONTAINER} space-y-6 py-14 lg:py-20`}
         >
           <div>
             <p className="font-mono text-xs font-semibold uppercase tracking-wide text-[var(--teal)]">
@@ -603,9 +611,9 @@ export default function LandingPage() {
         {/* Section 3: What a manager sees */}
         <section
           id="manager-preview"
-          className="border-t border-[var(--border-sand)] bg-[var(--bg-paper-warm)] py-12"
+          className="border-t border-[var(--border-sand)] bg-[var(--bg-paper-warm)] py-14 lg:py-20"
         >
-          <div className="mx-auto max-w-6xl space-y-4 px-4">
+          <div className={`${SHELL_CONTAINER} space-y-5`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="font-mono text-xs font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
@@ -696,7 +704,7 @@ export default function LandingPage() {
         {/* Section 4: Why you can trust it */}
         <section
           id="evidence"
-          className="mx-auto max-w-6xl space-y-5 px-4 py-12"
+          className={`${SHELL_CONTAINER} space-y-6 py-14 lg:py-20`}
         >
           <div>
             <p className="font-mono text-xs font-semibold uppercase tracking-wide text-[var(--tomato)]">
@@ -732,8 +740,10 @@ export default function LandingPage() {
         </section>
       </main>
 
-      <footer className="border-t border-[var(--border-sand)] bg-[var(--bg-surface)] py-6 text-xs text-[var(--ink-muted)]">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4">
+      <footer className="border-t border-[var(--border-sand)] bg-[var(--bg-surface)] py-7 text-xs text-[var(--ink-muted)] sm:text-sm">
+        <div
+          className={`${SHELL_CONTAINER} flex flex-wrap items-center justify-between gap-3`}
+        >
           <p className="font-semibold text-[var(--ink)]">
             Built for ZENITH 2026 · Phantom Radar (Retail RT-01)
           </p>

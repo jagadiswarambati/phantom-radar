@@ -537,7 +537,7 @@ export function AppShell({ children, activePath = "/app" }: AppShellProps) {
       >
         <main
           data-testid="app-main-workspace"
-          className="mx-auto min-w-0 w-full max-w-[1440px] flex-1 space-y-4 px-4 py-4 sm:px-6 lg:px-7 lg:pt-4 lg:pb-6 2xl:max-w-[1600px]"
+          className="min-w-0 w-full max-w-none flex-1 space-y-4 px-4 py-4 sm:px-5 lg:px-6 lg:pt-4 lg:pb-6"
         >
           {bannerText ? <Banner tone="warning">{bannerText}</Banner> : null}
           {authFailure ? (
@@ -549,7 +549,7 @@ export function AppShell({ children, activePath = "/app" }: AppShellProps) {
         </main>
 
         <footer className="border-t border-[var(--border-sand)] bg-[var(--bg-surface)] py-4 text-xs text-[var(--ink-muted)]">
-          <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-2 px-4 sm:px-6 lg:px-7 2xl:max-w-[1600px]">
+          <div className="flex w-full max-w-none flex-wrap items-center justify-between gap-2 px-4 sm:px-5 lg:px-6">
             <span>Phantom Radar · Daily Store Verification</span>
             <span className="font-mono">Data cutoff: strictly D&minus;1</span>
           </div>
