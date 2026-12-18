@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import argparse
 import re
+import shutil
 import subprocess
-import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -79,8 +79,9 @@ def _is_benign_context(file_path: str, line: str) -> bool:
 
 def scan_git_history(repo_root: Path) -> list[SecretFinding]:
     """Walk `git log -p --all` and return redacted `(commit, file_path, kind)` findings."""
-    proc = subprocess.run(
-        ["git", "-C", str(repo_root), "log", "-p", "--all"],
+    git_bin = shutil.which("git") or "git"
+    proc = subprocess.run(  # noqa: S603 - fixed git executable and arguments on repo root
+        [git_bin, "-C", str(repo_root), "log", "-p", "--all"],
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -112,7 +113,9 @@ def scan_git_history(repo_root: Path) -> list[SecretFinding]:
                 key = (current_commit, current_file, kind)
                 if key not in seen:
                     seen.add(key)
-                    findings.append(SecretFinding(commit=current_commit, file_path=current_file, kind=kind))
+                    findings.append(
+                        SecretFinding(commit=current_commit, file_path=current_file, kind=kind)
+                    )
     return findings
 
 

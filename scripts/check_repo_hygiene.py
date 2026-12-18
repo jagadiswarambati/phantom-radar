@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import argparse
 import re
+import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 REQUIRED_README_HEADINGS: tuple[str, ...] = (
@@ -25,8 +25,9 @@ FORBIDDEN_TRACKED_PREFIXES: tuple[str, ...] = ("data/raw/", "data/parquet/", "mo
 
 
 def _git_ls_files(repo_root: Path) -> list[str]:
-    proc = subprocess.run(
-        ["git", "-C", str(repo_root), "ls-files"],
+    git_bin = shutil.which("git") or "git"
+    proc = subprocess.run(  # noqa: S603 - fixed git executable and arguments on repo root
+        [git_bin, "-C", str(repo_root), "ls-files"],
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -98,9 +99,7 @@ def check_hygiene(repo_root: Path) -> list[str]:
         required_aliases = _extract_settings_aliases(settings_py)
         missing_keys = sorted(required_aliases - example_keys)
         if missing_keys:
-            errors.append(
-                f".env.example missing settings variable(s): {', '.join(missing_keys)}"
-            )
+            errors.append(f".env.example missing settings variable(s): {', '.join(missing_keys)}")
 
     readme = repo_root / "README.md"
     if not readme.is_file():

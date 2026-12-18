@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import ast
 import re
-import sys
 from pathlib import Path
 
 FORBIDDEN_PY_NAMES = frozenset({"eval", "exec", "compile", "__import__"})
@@ -99,9 +98,7 @@ def scan_python_file(path: Path, repo_root: Path) -> list[str]:
                 if shell_true:
                     violations.append(f"{rel}:{node.lineno}: subprocess call with shell=True")
                 elif rel not in FORBIDDEN_SUBPROCESS_ALLOWLIST:
-                    violations.append(
-                        f"{rel}:{node.lineno}: subprocess call outside allowlist"
-                    )
+                    violations.append(f"{rel}:{node.lineno}: subprocess call outside allowlist")
             for kw in node.keywords:
                 if (
                     kw.arg == "verify"
@@ -136,7 +133,13 @@ def scan_web_files(repo_root: Path) -> list[str]:
 def check_repository(repo_root: Path) -> list[str]:
     """Run all AST and web pattern checks across `server/` (non-tests), `scripts/`, and `web/`."""
     violations: list[str] = []
-    for scan_dir in (repo_root / "server" / "app", repo_root / "server" / "cli", repo_root / "server" / "engine", repo_root / "scripts"):
+    scan_dirs = (
+        repo_root / "server" / "app",
+        repo_root / "server" / "cli",
+        repo_root / "server" / "engine",
+        repo_root / "scripts",
+    )
+    for scan_dir in scan_dirs:
         if not scan_dir.is_dir():
             continue
         for py_file in sorted(scan_dir.rglob("*.py")):
