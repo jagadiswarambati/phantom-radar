@@ -415,17 +415,20 @@ def run_train(
         min(as_of_date - timedelta(days=1), max_dev_end) if as_of_date is not None else max_dev_end
     )
 
-    truth_df = pd.read_csv(truth_path, dtype=str, keep_default_na=False)
-    truth_df["date"] = pd.to_datetime(truth_df["date"]).dt.strftime("%Y-%m-%d")
-    truth_df = truth_df[truth_df["date"] <= label_cutoff.isoformat()].copy()
+    raw_truth_df: pd.DataFrame = pd.read_csv(truth_path, dtype=str, keep_default_na=False)
+    raw_truth_df["date"] = pd.to_datetime(raw_truth_df["date"]).dt.strftime("%Y-%m-%d")
+    truth_df: pd.DataFrame = pd.DataFrame(
+        raw_truth_df.loc[raw_truth_df["date"] <= label_cutoff.isoformat()].copy()
+    )
     if not truth_df.empty:
         max_truth_date = date.fromisoformat(str(truth_df["date"].max()))
         label_cutoff = min(label_cutoff, max_truth_date)
 
     # Safety assertion (T9): never permit test_hidden store IDs in training truth
     hidden_stores = {s for s, sp in label_splits.items() if sp != "dev_labelled"}
+    truth_stores = {str(s) for s in truth_df["store_id"]}
     if not truth_df.empty and hidden_stores:
-        leaked = set(truth_df["store_id"].unique()) & hidden_stores
+        leaked = truth_stores & hidden_stores
         if leaked:
             raise ValueError(f"Hidden test stores found in training labels: {sorted(leaked)}")
 
@@ -433,7 +436,9 @@ def run_train(
         s for s, sp in label_splits.items() if sp == "dev_labelled" and s in store_formats
     )
     if not dev_stores:
-        dev_stores = sorted(truth_df["store_id"].unique().tolist())
+        dev_stores = sorted(truth_stores)
+    if truth_df.empty or not dev_stores:
+        raise ValueError("Cannot train learned ranker: no dev-labelled truth rows found.")
 
     con = duckdb.connect(":memory:")
     try:
@@ -473,7 +478,7 @@ def run_train(
         skus_arr = np.array(sku_ids, dtype=str)
 
         dev_start = (
-            min(date.fromisoformat(d) for d in truth_df["date"].unique())
+            min(date.fromisoformat(str(d)) for d in truth_df["date"])
             if (use_sample and not truth_df.empty)
             else date.fromisoformat(cfg.official_dev_start)
         )
@@ -542,8 +547,8 @@ def run_train(
         rng = np.random.default_rng(shuffle_labels_seed)
         shuffled_skus = rng.permutation(sku_ids)
         sku_remap = dict(zip(sku_ids, shuffled_skus, strict=True))
-        truth_df = truth_df.copy()
-        truth_df["sku_id"] = truth_df["sku_id"].map(lambda x: sku_remap.get(x, x))
+        truth_df = pd.DataFrame(truth_df.copy())
+        truth_df["sku_id"] = [sku_remap.get(str(x), str(x)) for x in truth_df["sku_id"]]
 
     truth_lookup: dict[tuple[date, str, str], str] = {
         (date.fromisoformat(str(d)), str(s), str(k)): str(lbl)
@@ -714,11 +719,13 @@ def run_train(
                 }
             )
 
-    held_truth_df = truth_df[
-        truth_df.set_index(["date", "store_id"]).index.isin(heldout_store_dates)
-    ].copy()
-    rules_df = pd.DataFrame(rules_heldout_rows)
-    learned_df = pd.DataFrame(learned_heldout_rows)
+    held_truth_df: pd.DataFrame = pd.DataFrame(
+        truth_df.loc[
+            truth_df.set_index(["date", "store_id"]).index.isin(heldout_store_dates)
+        ].copy()
+    )
+    rules_df: pd.DataFrame = pd.DataFrame(rules_heldout_rows)
+    learned_df: pd.DataFrame = pd.DataFrame(learned_heldout_rows)
 
     rules_m = summarize_predictions_with_ci("Rules (Prompt 8)", rules_df, held_truth_df, config=cfg)
     learned_m = summarize_predictions_with_ci(
@@ -728,12 +735,20 @@ def run_train(
     per_format_comp: list[dict[str, Any]] = []
     worst_format_drop = 0.0
     fmt_groups: dict[str, list[str]] = defaultdict(list)
-    for sid in held_truth_df["store_id"].unique():
-        fmt_groups[store_formats.get(str(sid), "Unknown")].append(str(sid))
+    for sid in sorted({str(s) for s in held_truth_df["store_id"]}):
+        fmt_groups[store_formats.get(sid, "Unknown")].append(sid)
     for fmt_name, sids in sorted(fmt_groups.items()):
-        tf = held_truth_df[held_truth_df["store_id"].isin(sids)]
-        rf = rules_df[rules_df["store_id"].isin(sids)] if not rules_df.empty else rules_df
-        lf = learned_df[learned_df["store_id"].isin(sids)] if not learned_df.empty else learned_df
+        tf: pd.DataFrame = pd.DataFrame(held_truth_df.loc[held_truth_df["store_id"].isin(sids)])
+        rf: pd.DataFrame = (
+            pd.DataFrame(rules_df.loc[rules_df["store_id"].isin(sids)])
+            if not rules_df.empty
+            else rules_df
+        )
+        lf: pd.DataFrame = (
+            pd.DataFrame(learned_df.loc[learned_df["store_id"].isin(sids)])
+            if not learned_df.empty
+            else learned_df
+        )
         rm_f = summarize_predictions_with_ci(fmt_name, rf, tf, config=cfg)
         lm_f = summarize_predictions_with_ci(fmt_name, lf, tf, config=cfg)
         delta_f = round(lm_f.precision_at_20 - rm_f.precision_at_20, 6)
@@ -776,6 +791,8 @@ def run_train(
             f_tr_yt.append(yt)
 
     x_ftr = np.vstack(f_tr_x) if f_tr_x else np.empty((0, len(FEATURE_NAMES)))
+    if len(x_ftr) == 0:
+        raise ValueError("Cannot train learned ranker: candidate training batch is empty.")
     yr_ftr = np.concatenate(f_tr_yr) if f_tr_yr else np.empty(0, dtype=np.int64)
     yt_ftr = np.concatenate(f_tr_yt) if f_tr_yt else np.empty(0, dtype=np.int64)
     x_fva = np.vstack(f_va_x) if f_va_x else np.empty((0, len(FEATURE_NAMES)))

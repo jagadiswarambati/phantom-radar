@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import duckdb
+import numpy as np
 import pandas as pd
 from app.settings import resolve_r1_data_dir
 from engine.config import EngineConfig
@@ -76,31 +77,38 @@ def measure_pack_impact_inputs(
 
     stores_df = pd.read_csv(stores_csv, dtype=str, keep_default_na=False)
     total_chain_stores = len(stores_df)
-    dev_stores_count = int((stores_df["label_split"] == "dev_labelled").sum())
+    dev_store_ids = sorted(
+        str(sid)
+        for sid, sp in zip(stores_df["store_id"], stores_df["label_split"], strict=True)
+        if str(sp) == "dev_labelled"
+    )
+    dev_stores_count = len(dev_store_ids)
     dev_window_days = (
         date.fromisoformat(cfg.official_dev_end) - date.fromisoformat(cfg.official_dev_start)
     ).days + 1
 
     labels_df = pd.read_csv(labels_csv)
-    pos_ep = labels_df[labels_df["counts_as_positive"].astype(bool)].copy()
-    starts_in_win = int(
-        (
-            (pos_ep["episode_start_date"] >= cfg.official_dev_start)
-            & (pos_ep["episode_start_date"] <= cfg.official_dev_end)
-        ).sum()
+    pos_ep: pd.DataFrame = pd.DataFrame(
+        labels_df.loc[labels_df["counts_as_positive"].astype(bool)].copy()
+    )
+    starts_in_win = sum(
+        1
+        for d in pos_ep["episode_start_date"]
+        if cfg.official_dev_start <= str(d) <= cfg.official_dev_end
     )
     annual_factor = 365.0 / float(dev_window_days)
     starts_per_store_year = (starts_in_win / float(dev_stores_count)) * annual_factor
 
     truth_df = pd.read_csv(truth_csv, dtype=str, keep_default_na=False)
-    truth_pos = truth_df[truth_df["label_type"].isin(["phantom", "misplaced"])].copy()
+    truth_pos: pd.DataFrame = pd.DataFrame(
+        truth_df.loc[truth_df["label_type"].isin(["phantom", "misplaced"])].copy()
+    )
 
     skus_df = pd.read_csv(skus_csv)
-    catalog_mean_margin = float(skus_df["unit_margin_inr"].mean())
+    catalog_mean_margin = float(np.mean(skus_df["unit_margin_inr"].to_numpy(dtype=np.float64)))
 
     sub_df = pd.read_csv(submission_csv, dtype={"date": str, "store_id": str, "sku_id": str})
-    dev_store_ids = set(stores_df[stores_df["label_split"] == "dev_labelled"]["store_id"])
-    sub_dev = sub_df[sub_df["store_id"].isin(dev_store_ids)].copy()
+    sub_dev: pd.DataFrame = pd.DataFrame(sub_df.loc[sub_df["store_id"].isin(dev_store_ids)].copy())
 
     con = duckdb.connect(":memory:")
     try:

@@ -136,6 +136,42 @@ def export_submission_csv(
     return total_written
 
 
+def _has_trainable_truth(
+    data_dir: Path,
+    *,
+    use_sample: bool,
+    as_of_date: date | None,
+    cfg: EngineConfig,
+) -> bool:
+    """Return True iff `data_dir` contains >= 1 usable dev-labelled truth row for training."""
+    truth_file = data_dir / ("truth_sample.csv" if use_sample else "dev_truth.csv")
+    if not truth_file.is_file():
+        return False
+
+    store_file = data_dir / ("stores_sample.csv" if use_sample else "store_master.csv")
+    hidden_stores: set[str] = set()
+    if store_file.is_file():
+        with store_file.open("r", encoding="utf-8", newline="") as sh:
+            for row in csv.DictReader(sh):
+                sid = str(row.get("store_id") or "").strip()
+                split_val = str(row.get("label_split") or "dev_labelled").strip()
+                if sid and split_val != "dev_labelled":
+                    hidden_stores.add(sid)
+
+    max_dev_end = date.fromisoformat(cfg.official_dev_end)
+    cutoff = (
+        min(as_of_date - timedelta(days=1), max_dev_end) if as_of_date is not None else max_dev_end
+    )
+    cutoff_str = cutoff.isoformat()
+    with truth_file.open("r", encoding="utf-8", newline="") as th:
+        for row in csv.DictReader(th):
+            r_date = str(row.get("date") or "").strip()
+            r_store = str(row.get("store_id") or "").strip()
+            if r_date and r_date[:10] <= cutoff_str and r_store not in hidden_stores:
+                return True
+    return False
+
+
 def _load_master_metadata(
     data_dir: Path,
     *,
@@ -284,6 +320,12 @@ def run_submit(
         sku_meta_map, store_meta_map, _ls, _cv, _sv, holidays = load_learned_static_metadata(
             resolved_data, use_sample=use_sample
         )
+        trainable = _has_trainable_truth(
+            resolved_data,
+            use_sample=use_sample,
+            as_of_date=as_of_date,
+            cfg=cfg,
+        )
         default_model = (
             model_path
             if model_path is not None
@@ -297,40 +339,48 @@ def run_submit(
                 )
             )
         )
-        if as_of_date is not None:
-            with tempfile.TemporaryDirectory() as tmp_m:
-                as_of_model, _rep = run_train(
-                    data_dir=resolved_data,
-                    use_sample=use_sample,
-                    as_of_date=as_of_date,
-                    model_out_path=Path(tmp_m) / cfg.learned_model_filename,
-                    report_out_dir=Path(tmp_m),
-                    write_docs=False,
-                    config=cfg,
-                )
-                learned_bundle = LearnedModelBundle.from_json_str(
-                    as_of_model.read_text(encoding="utf-8")
-                )
-        else:
-            if not default_model.is_file():
-                if use_sample:
-                    with tempfile.TemporaryDirectory() as tmp_rep:
-                        run_train(
-                            data_dir=resolved_data,
-                            use_sample=True,
-                            model_out_path=default_model,
-                            report_out_dir=Path(tmp_rep),
-                            write_docs=False,
-                            config=cfg,
-                        )
-                else:
-                    run_train(
+        if model_path is not None and model_path.is_file():
+            learned_bundle = LearnedModelBundle.from_json_str(
+                model_path.read_text(encoding="utf-8")
+            )
+        elif as_of_date is not None:
+            if trainable:
+                with tempfile.TemporaryDirectory() as tmp_m:
+                    as_of_model, _rep = run_train(
                         data_dir=resolved_data,
-                        use_sample=False,
-                        model_out_path=default_model,
+                        use_sample=use_sample,
+                        as_of_date=as_of_date,
+                        model_out_path=Path(tmp_m) / cfg.learned_model_filename,
+                        report_out_dir=Path(tmp_m),
                         write_docs=False,
                         config=cfg,
                     )
+                    learned_bundle = LearnedModelBundle.from_json_str(
+                        as_of_model.read_text(encoding="utf-8")
+                    )
+        elif default_model.is_file() and (data_dir is None or trainable):
+            learned_bundle = LearnedModelBundle.from_json_str(
+                default_model.read_text(encoding="utf-8")
+            )
+        elif trainable:
+            if use_sample or data_dir is not None:
+                with tempfile.TemporaryDirectory() as tmp_rep:
+                    run_train(
+                        data_dir=resolved_data,
+                        use_sample=use_sample,
+                        model_out_path=default_model,
+                        report_out_dir=Path(tmp_rep),
+                        write_docs=False,
+                        config=cfg,
+                    )
+            else:
+                run_train(
+                    data_dir=resolved_data,
+                    use_sample=False,
+                    model_out_path=default_model,
+                    write_docs=False,
+                    config=cfg,
+                )
             learned_bundle = LearnedModelBundle.from_json_str(
                 default_model.read_text(encoding="utf-8")
             )

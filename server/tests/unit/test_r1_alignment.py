@@ -263,12 +263,14 @@ def test_as_of_truncation_matches_full_run_and_role_ingest(tmp_path: Path) -> No
         "date,store_id,sku_id,label_type,episode_id\n", encoding="utf-8"
     )
 
+    ci_clean_cfg = EngineConfig(learned_model_filename="__ci_missing_model__.json")
     full_test_csv = tmp_path / "full_test.csv"
     run_submit(
         data_dir=data_dir,
         test_output_path=full_test_csv,
         dev_output_path=tmp_path / "full_dev.csv",
         run_official_eval=False,
+        config=ci_clean_cfg,
     )
 
     # Create a physically truncated parquet folder ending on 2026-09-12
@@ -314,6 +316,7 @@ def test_as_of_truncation_matches_full_run_and_role_ingest(tmp_path: Path) -> No
         test_output_path=trunc_test_csv,
         dev_output_path=tmp_path / "trunc_dev.csv",
         run_official_eval=False,
+        config=ci_clean_cfg,
     )
 
     with full_test_csv.open("r", encoding="utf-8") as h:
